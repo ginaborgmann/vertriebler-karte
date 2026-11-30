@@ -129,6 +129,21 @@
     .delete-account { background:#351a23; color:#ffced6; border-color:#a75365 }
     .admin-entry { background:#141517; color:#e4e4e8; border-color:#4c4d52 }
     #error { color:#ffb7c3 }
+    .santa-orbit { position:relative; display:grid; place-items:center; width:min(100%,25rem); height:clamp(10rem,39vw,14rem); margin:auto }
+    .santa-orbit .interruption-emoji { font-size:clamp(3.5rem,14vw,7rem) }
+    .santa-orbit::before { content:""; position:absolute; inset:10% 16%; border:1px dashed #edc78a4d; border-radius:50%; pointer-events:none }
+    .santa-sleigh,.santa-sleigh:not(:disabled):hover {
+      position:absolute; z-index:1; background:#211d19; color:#ffe9bc; border:1px solid #edc78a9c;
+      border-radius:999px; padding:.25rem .4rem; min-height:44px; filter:none;
+      font-size:clamp(.85rem,3.6vw,1.4rem); white-space:nowrap;
+      offset-path:ellipse(34% 40% at 50% 50%); offset-rotate:0deg;
+      animation:santa-flight 12s linear infinite;
+    }
+    .santa-sleigh:focus-visible,.santa-sleigh[data-paused="true"] { animation-play-state:paused }
+    @keyframes santa-flight { from { offset-distance:0% } to { offset-distance:100% } }
+    @media (prefers-reduced-motion:reduce) {
+      .santa-sleigh:not([data-paused="false"]) { animation-play-state:paused }
+    }
   </style>
 </head>
 <body>
@@ -393,7 +408,8 @@ function render() {
     '<label>Schichtende<input required name="end" type="time" value="'+(shift?.shift_end.slice(0,5) ?? '16:30')+'"></label>'+
     '<label>Pausenbudget (Min.)<input name="budget" required type="number" min="0" max="600" value="'+(shift?.budget ?? 30)+'"></label>'+
     '</div><button>'+(shift ? 'Schichtdaten aktualisieren' : 'Schicht speichern')+'</button></form>'+
-    (interrupted ? '<div class="interruption"><span class="interruption-emoji" aria-hidden="true">😁</span>'+
+    (interrupted ? '<div class="interruption"><div class="santa-orbit"><span class="interruption-emoji" aria-hidden="true">😁</span>'+
+      '<button id="santaSleigh" class="santa-sleigh" type="button" aria-label="Schlittenflug anhalten" title="Schlittenflug anhalten"><span aria-hidden="true">🦌🦌🛷🎅</span></button></div>'+
       '<p class="interruption-status" role="status">Sie haben Ihre Arbeitszeit unterbrochen.</p>'+
       '<button data-status="ready">Arbeitszeit starten</button></div>'+
       '<p class="interruption-info">Restpause <strong>'+
@@ -404,6 +420,17 @@ function render() {
       '</div>' : '')+
     '<button id="logout" class="secondary">Abmelden</button>';
   byId("shiftForm").hidden = active;
+  const sleigh = byId("santaSleigh");
+  if (sleigh) {
+    const setFlightPaused = paused => {
+      sleigh.dataset.paused = String(paused);
+      const label = paused ? "Schlittenflug starten" : "Schlittenflug anhalten";
+      sleigh.setAttribute("aria-label", label);
+      sleigh.title = label;
+    };
+    setFlightPaused(matchMedia("(prefers-reduced-motion: reduce)").matches);
+    sleigh.onclick = () => setFlightPaused(sleigh.dataset.paused !== "true");
+  }
   bindForm("shiftForm", async form => {
     accept(await call("shift", {...Object.fromEntries(form),token}));
     render();
