@@ -12,13 +12,13 @@
     .scene { position:fixed; z-index:-1; inset:0; background:
       linear-gradient(180deg,#08100f57 0%,#10161524 40%,#101615e8 94%),
       #172121 url("portal-winterwald.jpg") center / cover no-repeat }
-    main { min-height:100svh; width:min(100% - 2rem,64rem); margin-inline:auto; display:grid; grid-template-rows:auto 1fr auto; align-items:end;
-      gap:clamp(1.75rem,5vh,3rem); padding:clamp(4rem,14vh,8rem) 0 clamp(2rem,8vh,4rem) }
+    main { min-height:100svh; width:min(100% - 2rem,64rem); margin-inline:auto; display:grid; align-content:center;
+      gap:clamp(2rem,8vh,4.25rem); padding:2.75rem 0 clamp(4rem,12vh,7rem) }
     h1 { max-width:100%; margin:0; text-align:center; font:500 clamp(2rem,7.5vw,5.5rem)/1.02 Georgia,serif;
       letter-spacing:-.045em; text-shadow:0 .15rem 1.3rem #000,0 .25rem 2.3rem #000 }
     h1 span { display:block; margin-top:.75rem; color:#ffdfaa; font:650 clamp(.78rem,2.5vw,1.2rem)/1.35 system-ui,sans-serif;
       letter-spacing:clamp(.08em,.9vw,.24em); text-transform:uppercase }
-    .menu { display:grid; grid-row:3; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(.85rem,2.5vw,1.5rem) }
+    .menu { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(.85rem,2.5vw,1.5rem) }
     .menu-card { display:grid; align-content:start; gap:.7rem; padding:clamp(1rem,2.7vw,1.65rem);
       min-height:clamp(9rem,15vw,11rem); background:linear-gradient(150deg,#242b27ef,#141918f5);
       color:#fff9ee; border:1px solid #edc98e62; border-radius:1.35rem; text-decoration:none;
@@ -30,7 +30,7 @@
     .menu-title { font-size:clamp(1.15rem,2.65vw,1.85rem); letter-spacing:-.04em; line-height:1.12; font-weight:750 }
     .menu-description { font-size:1rem; color:#e3dfd4; line-height:1.45 }
     @media (max-width:44rem) {
-      main { display:flex; flex-direction:column; align-items:stretch; justify-content:space-between; gap:3.5rem; padding-block:3rem 1.5rem }
+      main { display:flex; flex-direction:column; align-items:stretch; justify-content:center; gap:2rem; padding-block:3rem 2rem }
       .menu { grid-template-columns:1fr }
       .menu-card { min-height:0; gap:.45rem }
       .menu-icon { width:2.65rem; height:2.65rem; font-size:1.22rem }
