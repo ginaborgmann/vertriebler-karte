@@ -17,6 +17,10 @@
     button { border:1px solid #125466; border-radius:.5rem; padding:.6rem .9rem; background:#125466; color:white; font:inherit; cursor:pointer }
     button.secondary { background:white; color:#125466 }
     .action-icon { display:inline-block; margin-inline-end:.4em; font-size:1.2em; line-height:1 }
+    .interruption { text-align:center; padding:clamp(1.5rem,6vw,3rem) .5rem }
+    .interruption-emoji { display:block; font-size:clamp(4.5rem,18vw,8rem); line-height:1.1 }
+    .interruption-status { margin:1rem 0; font-size:clamp(1.2rem,4vw,1.55rem); font-weight:650 }
+    .interruption-info { border-top:1px solid #d8e3eb; padding-top:1rem; color:#40596a; font-variant-numeric:tabular-nums }
     .icon-button .action-icon { margin-inline-end:0 }
     button:disabled { opacity:.55; cursor:wait }
     label { display:block; font-weight:600; margin-bottom:.8rem }
@@ -213,17 +217,22 @@ function render() {
   }
 
   const shift = state.shift;
+  const interrupted = shift?.status === "interrupt";
   const active = shift && shift.status !== "ready";
   view.innerHTML = '<h2>'+escapeHtml(state.name)+'</h2><p>Schicht am '+formatDay(shift?.day ?? state.day)+
     (shift && shift.status !== "interrupt" ? ' · '+labels[shift.status] : '')+'</p>'+
-    (shift?.status === "interrupt" ? '<p role="status">Sie haben Ihre Arbeitszeit unterbrochen.</p>' : '')+
     '<form id="shiftForm"><div class="fields">'+
     '<label>Schichtbeginn<input required name="start" type="time" value="'+(shift?.shift_start.slice(0,5) ?? '08:00')+'"></label>'+
     '<label>Schichtende<input required name="end" type="time" value="'+(shift?.shift_end.slice(0,5) ?? '16:30')+'"></label>'+
     '<label>Pausenbudget (Min.)<input name="budget" required type="number" min="0" max="600" value="'+(shift?.budget ?? 30)+'"></label>'+
     '</div><button>'+(shift ? 'Schichtdaten aktualisieren' : 'Schicht speichern')+'</button></form>'+
-    (shift ? '<div id="metrics"></div><div class="actions">'+
-      (active ? '<button data-status="ready">'+(shift.status === "pause" ? '<span class="action-icon" aria-hidden="true">☕</span>Pause beenden' : 'Arbeitszeit starten')+'</button>'
+    (interrupted ? '<div class="interruption"><span class="interruption-emoji" aria-hidden="true">😁</span>'+
+      '<p class="interruption-status" role="status">Sie haben Ihre Arbeitszeit unterbrochen.</p>'+
+      '<button data-status="ready">Arbeitszeit starten</button></div>'+
+      '<p class="interruption-info">Restpause <strong>'+
+      formatTime(shift.budget * 60 - shift.pause_seconds)+'</strong></p>'
+    : shift ? '<div id="metrics"></div><div class="actions">'+
+      (active ? '<button data-status="ready"><span class="action-icon" aria-hidden="true">☕</span>Pause beenden</button>'
       : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary icon-button" data-status="interrupt" aria-label="Arbeitszeit unterbrechen" title="Arbeitszeit unterbrechen"><span class="action-icon" aria-hidden="true">😁</span></button>')+
       '</div>' : '')+'<button id="logout" class="secondary">Abmelden</button>';
   byId("shiftForm").hidden = active;
