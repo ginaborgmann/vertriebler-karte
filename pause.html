@@ -260,7 +260,7 @@ function render() {
       formatTime(shift.budget * 60 - shift.pause_seconds)+'</strong></p>'
     : shift ? '<div id="metrics"></div><div class="actions">'+
       (active ? '<button data-status="ready"><span class="action-icon" aria-hidden="true">☕</span>Pause beenden</button>'
-      : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary" data-status="interrupt"><span class="action-icon" aria-hidden="true">😁</span>Arbeitszeit unterbrochen</button>')+
+      : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary" data-status="interrupt"><span class="action-icon" aria-hidden="true">😁</span>Arbeitszeit unterbrechen</button>')+
       '</div>' : '')+'<button id="logout" class="secondary">Abmelden</button>';
   byId("shiftForm").hidden = active;
   bindForm("shiftForm", async form => {
