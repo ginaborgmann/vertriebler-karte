@@ -2,51 +2,59 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vertriebler-Karte</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101615">
+  <title>My Solar Express · Terminierungsabteilung</title>
+  <style>
+    :root { color-scheme:dark; font-family:system-ui,sans-serif; background:#101615; color:#fff9ee }
+    *, *::before, *::after { box-sizing:border-box }
+    body { min-height:100vh; margin:0 }
+    .scene { position:fixed; z-index:-1; inset:0; background:
+      linear-gradient(180deg,#08100f57 0%,#10161524 40%,#101615e8 94%),
+      #172121 url("portal-winterwald.jpg") center / cover no-repeat }
+    main { min-height:100svh; width:min(100% - 2rem,64rem); margin-inline:auto; display:grid; align-content:center;
+      gap:clamp(2rem,5vw,4rem); padding-block:clamp(3rem,9vh,7rem) }
+    h1 { max-width:100%; margin:0; text-align:center; font:500 clamp(2rem,7.5vw,5.5rem)/1.02 Georgia,serif;
+      letter-spacing:-.045em; text-shadow:0 .15rem 1.3rem #000,0 .25rem 2.3rem #000 }
+    h1 span { display:block; margin-top:.75rem; color:#ffdfaa; font:650 clamp(.78rem,2.5vw,1.2rem)/1.35 system-ui,sans-serif;
+      letter-spacing:clamp(.08em,.9vw,.24em); text-transform:uppercase }
+    .menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(.85rem,2.5vw,1.5rem) }
+    .menu-card { display:grid; align-content:start; gap:.7rem; padding:clamp(1.2rem,4vw,2.4rem);
+      min-height:clamp(10rem,22vw,15rem); background:linear-gradient(150deg,#242b27ef,#141918f5);
+      color:#fff9ee; border:1px solid #edc98e62; border-radius:1.35rem; text-decoration:none;
+      box-shadow:0 1rem 3rem #0008; transition:transform .2s,border-color .2s,background .2s }
+    .menu-card:hover { transform:translateY(-.3rem); border-color:#f3cb90; background:linear-gradient(150deg,#323a30,#1e2520) }
+    .menu-card:focus-visible { outline:3px solid #ffd18a; outline-offset:4px }
+    .menu-icon { display:grid; place-items:center; width:3.35rem; height:3.35rem; border-radius:.85rem;
+      background:#efc58520; border:1px solid #efc58550; font-size:1.5rem; margin-bottom:.2rem }
+    .menu-title { font-size:clamp(1.38rem,3.4vw,2.12rem); letter-spacing:-.04em; line-height:1.12; font-weight:750 }
+    .menu-description { font-size:1rem; color:#e3dfd4; line-height:1.45 }
+    @media (max-width:37rem) {
+      main { gap:1.7rem }
+      .menu { grid-template-columns:1fr }
+      .menu-card { min-height:0; gap:.45rem }
+      .menu-icon { width:2.65rem; height:2.65rem; font-size:1.22rem }
+      .scene { background-position:center,56% center }
+    }
+    @media (prefers-reduced-motion:reduce) { .menu-card { transition:none } .menu-card:hover { transform:none } }
+  </style>
 </head>
 <body>
-  <header>
-    <h1>Vertriebler-Karte</h1>
-    <p><a href="route.html">🗺️ Zum Routenplaner</a> · <a href="pause.html">☕ Pausentool</a></p>
-    <p>Name + PLZ einfügen, speichern, PLZ suchen.</p>
-  </header>
-
+  <div class="scene" aria-hidden="true"></div>
   <main>
-    <section class="card">
-      <h2>PLZ suchen</h2>
-      <div class="row">
-        <input id="searchPlz" placeholder="z. B. 48143" maxlength="5">
-        <button id="searchBtn">Nächsten Vertriebler suchen</button>
-      </div>
-      <div id="result" class="result">Noch keine Suche.</div>
-    </section>
-
-    <section class="card">
-      <h2>Vertriebler importieren</h2>
-      <p>Kopiere aus Excel/Sheets einfach zwei Spalten: <b>Name</b> und <b>PLZ</b>.</p>
-      <textarea id="bulkInput" rows="7" placeholder="Max Mustermann    48143&#10;Anna Müller    50667"></textarea>
-      <div class="row">
-        <button id="saveBtn">Alle speichern</button>
-        <button id="reloadBtn" class="secondary">Neu laden</button>
-      </div>
-      <div id="status" class="status"></div>
-    </section>
-
-    <section class="grid">
-      <div id="map"></div>
-      <div class="card listcard">
-        <h2>Gespeicherte Vertriebler</h2>
-        <div id="list">Lade...</div>
-      </div>
-    </section>
+    <h1>My Solar Express <span>Terminierungsabteilung</span></h1>
+    <nav class="menu" aria-label="Hauptmenü">
+      <a class="menu-card" href="vertrieblerkarte.html">
+        <span class="menu-icon" aria-hidden="true">🗺️</span>
+        <span class="menu-title">Vertrieblerkarte</span>
+        <span class="menu-description">Standorte ansehen und Routen planen</span>
+      </a>
+      <a class="menu-card" href="pause.html">
+        <span class="menu-icon" aria-hidden="true">☕</span>
+        <span class="menu-title">Pausentool</span>
+        <span class="menu-description">Schicht, Pausen und Unterbrechungen erfassen</span>
+      </a>
+    </nav>
   </main>
-
-  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
- <script src="config.js?v=..."></script>
-<script src="app.js?v=..."></script>
 </body>
 </html>
