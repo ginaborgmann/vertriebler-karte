@@ -163,6 +163,7 @@ const labels = { ready:"Verfügbar", pause:"In Pause", interrupt:"Arbeitszeitunt
 let token = localStorage.getItem(storageKey), adminToken = null;
 let adminDay = "";
 let accounts = [];
+let pauseRoster = [];
 let mode = "employee", state = null, rows = [], busy = false, refreshing = false, generation = 0, offset = 0;
 
 async function call(action, data = {}) {
@@ -184,10 +185,8 @@ function accept(result) {
     token = result.token;
     localStorage.setItem(storageKey, token);
   }
-  const rosterChanged = JSON.stringify(state?.pause_roster) !== JSON.stringify(result.pause_roster);
   state = result;
   syncTime(result);
-  if (rosterChanged) renderPauseRoster();
 }
 function syncTime(result) {
   offset = Date.parse(result.now) - Date.now();
@@ -268,7 +267,7 @@ function tick() {
 function renderPauseRoster() {
   const roster = byId("pauseRoster");
   if (!roster) return;
-  const people = state.pause_roster ?? [];
+  const people = pauseRoster;
   roster.innerHTML = people.length ? '<ul>'+people.map(person =>
     '<li><span>'+escapeHtml(person.name)+'</span><span class="pause-state'+(person.in_pause ? ' active' : '')+'">'+
     (person.in_pause ? 'In Pause' : 'Nicht in Pause')+'</span></li>'
@@ -296,6 +295,10 @@ function renderAccounts() {
 }
 function acceptAdmin(result) {
   rows = result.rows;
+  if (JSON.stringify(pauseRoster) !== JSON.stringify(result.pause_roster)) {
+    pauseRoster = result.pause_roster ?? [];
+    renderPauseRoster();
+  }
   syncTime(result);
   if (JSON.stringify(accounts) !== JSON.stringify(result.accounts)) {
     accounts = result.accounts;
@@ -315,10 +318,12 @@ function render() {
   byId("admin").setAttribute("aria-pressed", mode === "admin");
   if (mode === "admin") {
     view.innerHTML = '<h2>Admin-Live-Übersicht</h2>'+
-      (adminToken ? '<button class="secondary" id="adminLogout">Admin abmelden</button><label class="admin-date">Schichtdatum<input id="adminDay" type="date"></label><button class="secondary" id="adminToday">Heute live</button><details><summary>Nutzer verwalten</summary><div id="accounts"></div></details><div id="team"></div>'
+      (adminToken ? '<button class="secondary" id="adminLogout">Admin abmelden</button><label class="admin-date">Schichtdatum<input id="adminDay" type="date"></label><button class="secondary" id="adminToday">Heute live</button><details><summary>Nutzer verwalten</summary><div id="accounts"></div></details>' + '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle"><span aria-hidden="true">🎄 </span>Pausenstatus im Team</h3>'+
+    '<div id="pauseRoster" aria-live="polite"></div></section>'+ '<div id="team"></div>'
       : '<form id="adminForm"><label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label><button>Übersicht öffnen</button></form>');
     if (adminToken) {
       renderAccounts();
+      renderPauseRoster();
       byId("adminDay").value = adminDay;
       const selectDay = day => perform(async () => {
         const result = await call("admin", {token:adminToken,day});
@@ -334,6 +339,7 @@ function render() {
         adminDay = "";
         rows = [];
         accounts = [];
+        pauseRoster = [];
         render();
       });
       tick();
@@ -396,10 +402,7 @@ function render() {
       (active ? '<button data-status="ready"><span class="action-icon" aria-hidden="true">☕</span>Pause beenden</button>'
       : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary" data-status="interrupt"><span class="action-icon" aria-hidden="true">😁</span>Arbeitszeit unterbrechen</button>')+
       '</div>' : '')+
-    '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle"><span aria-hidden="true">🎄 </span>Pausenstatus im Team</h3>'+
-    '<div id="pauseRoster" aria-live="polite"></div></section>'+
     '<button id="logout" class="secondary">Abmelden</button>';
-  renderPauseRoster();
   byId("shiftForm").hidden = active;
   bindForm("shiftForm", async form => {
     accept(await call("shift", {...Object.fromEntries(form),token}));
@@ -456,7 +459,7 @@ async function refresh() {
   } catch (failure) {
     if (version !== generation) return;
     if (failure.unauthorized) {
-      if (admin) { adminToken = null; adminDay = ""; rows = []; accounts = []; }
+      if (admin) { adminToken = null; adminDay = ""; rows = []; accounts = []; pauseRoster = []; }
       else forget();
       render();
     }
