@@ -23,6 +23,9 @@
     .interruption-info { border-top:1px solid #d8e3eb; padding-top:1rem; color:#40596a; font-variant-numeric:tabular-nums }
     .portal-footer { max-width:52rem; margin:1.5rem auto 0; padding:0 1rem 1.25rem; box-sizing:border-box; text-align:right }
     .admin-entry { background:transparent; border:0; color:#40596a; padding:.5rem; font-size:.875rem; text-decoration:underline }
+    .account-list { list-style:none; padding:0; margin-block:.75rem 1rem }
+    .account-list li { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; border-bottom:1px solid #d8e3eb; padding:.5rem 0 }
+    .delete-account { background:white; color:#9c1726; border-color:#9c1726 }
     .admin-date { max-width:15rem; margin-top:1rem }
     .activity-log { padding-inline-start:1.3rem; margin-block:.5rem 1rem }
     .activity-log li { margin-block:.35rem }
@@ -68,6 +71,7 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
 const labels = { ready:"Verfügbar", pause:"In Pause", interrupt:"Arbeitszeitunterbrechung" };
 let token = localStorage.getItem(storageKey), adminToken = null;
 let adminDay = "";
+let accounts = [];
 let mode = "employee", state = null, rows = [], busy = false, refreshing = false, generation = 0, offset = 0;
 
 async function call(action, data = {}) {
@@ -168,6 +172,34 @@ function tick() {
       metrics(shift, true)+activityLog(shift)+'</section>').join("") : "<p>Für diesen Tag sind keine Schichten erfasst.</p>";
   }
 }
+function renderAccounts() {
+  const list = byId("accounts");
+  list.innerHTML = accounts.length ? '<ul class="account-list">'+accounts.map(account =>
+    '<li><span>'+escapeHtml(account.name)+'</span><button class="delete-account" data-account="'+
+    escapeHtml(account.id)+'" aria-label="'+escapeHtml('Nutzer löschen: '+account.name)+'">Nutzer löschen</button></li>'
+  ).join("")+'</ul>' : '<p>Keine aktiven Nutzerkonten.</p>';
+  list.querySelectorAll("[data-account]").forEach(button => {
+    button.onclick = () => {
+      const account = accounts.find(item => item.id === button.dataset.account);
+      if (!account || !window.confirm('Nutzerkonto „'+account.name+'“ löschen? Der Kontozugang wird gesperrt. Das Zeitprotokoll bleibt erhalten.')) return;
+      perform(async () => {
+        await call("admin_delete", {token:adminToken,employeeId:account.id});
+        accounts = accounts.filter(item => item.id !== account.id);
+        renderAccounts();
+        acceptAdmin(await call("admin", {token:adminToken,day:adminDay}));
+        tick();
+      });
+    };
+  });
+}
+function acceptAdmin(result) {
+  rows = result.rows;
+  syncTime(result);
+  if (JSON.stringify(accounts) !== JSON.stringify(result.accounts)) {
+    accounts = result.accounts;
+    if (byId("accounts")) renderAccounts();
+  }
+}
 function bindForm(id, handler) {
   byId(id).onsubmit = event => {
     event.preventDefault();
@@ -181,15 +213,15 @@ function render() {
   byId("admin").setAttribute("aria-pressed", mode === "admin");
   if (mode === "admin") {
     view.innerHTML = '<h2>Admin-Live-Übersicht</h2>'+
-      (adminToken ? '<button class="secondary" id="adminLogout">Admin abmelden</button><label class="admin-date">Schichtdatum<input id="adminDay" type="date"></label><button class="secondary" id="adminToday">Heute live</button><div id="team"></div>'
+      (adminToken ? '<button class="secondary" id="adminLogout">Admin abmelden</button><label class="admin-date">Schichtdatum<input id="adminDay" type="date"></label><button class="secondary" id="adminToday">Heute live</button><details><summary>Nutzer verwalten</summary><div id="accounts"></div></details><div id="team"></div>'
       : '<form id="adminForm"><label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label><button>Übersicht öffnen</button></form>');
     if (adminToken) {
+      renderAccounts();
       byId("adminDay").value = adminDay;
       const selectDay = day => perform(async () => {
         const result = await call("admin", {token:adminToken,day});
         adminDay = day;
-        rows = result.rows;
-        syncTime(result);
+        acceptAdmin(result);
         render();
       });
       byId("adminDay").onchange = event => selectDay(event.target.value);
@@ -199,6 +231,7 @@ function render() {
         adminToken = null;
         adminDay = "";
         rows = [];
+        accounts = [];
         render();
       });
       tick();
@@ -208,8 +241,7 @@ function render() {
         try {
           const result = await call("admin", {token:login.token});
           adminToken = login.token;
-          rows = result.rows;
-          syncTime(result);
+          acceptAdmin(result);
           render();
         } catch (failure) {
           await call("logout", {token:login.token}).catch(() => {});
@@ -308,8 +340,7 @@ async function refresh() {
     const result = await call(admin ? "admin" : "get", admin ? {token:current,day:adminDay} : {token:current});
     if (version !== generation) return;
     if (admin) {
-      rows = result.rows;
-      syncTime(result);
+      acceptAdmin(result);
       tick();
     } else {
       const changed = result.day !== state.day || JSON.stringify(result.shift) !== JSON.stringify(state.shift);
@@ -319,7 +350,7 @@ async function refresh() {
   } catch (failure) {
     if (version !== generation) return;
     if (failure.unauthorized) {
-      if (admin) { adminToken = null; adminDay = ""; rows = []; }
+      if (admin) { adminToken = null; adminDay = ""; rows = []; accounts = []; }
       else forget();
       render();
     }
