@@ -38,6 +38,12 @@
     .metrics strong { display:block; font-size:clamp(1.15rem,4vw,1.75rem); font-variant-numeric:tabular-nums }
     .metrics .exceeded { color:#a41224; background:#ffe5e8 }
     .person { border-top:1px solid #d8e3eb; padding:1rem 0 .5rem }
+    .pause-roster { margin-block:1.5rem; padding-top:1rem; border-top:1px solid #d8e3eb }
+    .pause-roster h3 { margin-bottom:.5rem }
+    .pause-roster ul { list-style:none; padding:0; margin:0 }
+    .pause-roster li { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.35rem .75rem; padding:.5rem 0 }
+    .pause-state { color:#40596a; font-size:.875rem }
+    .pause-state.active { background:#fff1cc; color:#6d4300; padding:.2rem .55rem; border-radius:.45rem; font-weight:650 }
     #error { color:#9c1726; font-weight:600 }
     #error:empty { display:none }
     [hidden] { display:none!important }
@@ -93,8 +99,10 @@ function accept(result) {
     token = result.token;
     localStorage.setItem(storageKey, token);
   }
+  const rosterChanged = JSON.stringify(state?.pause_roster) !== JSON.stringify(result.pause_roster);
   state = result;
   syncTime(result);
+  if (rosterChanged) renderPauseRoster();
 }
 function syncTime(result) {
   offset = Date.parse(result.now) - Date.now();
@@ -171,6 +179,15 @@ function tick() {
       escapeHtml(shift.shift_end.slice(0,5))+' · '+labels[shift.status]+'</div>'+
       metrics(shift, true)+activityLog(shift)+'</section>').join("") : "<p>Für diesen Tag sind keine Schichten erfasst.</p>";
   }
+}
+function renderPauseRoster() {
+  const roster = byId("pauseRoster");
+  if (!roster) return;
+  const people = state.pause_roster ?? [];
+  roster.innerHTML = people.length ? '<ul>'+people.map(person =>
+    '<li><span>'+escapeHtml(person.name)+'</span><span class="pause-state'+(person.in_pause ? ' active' : '')+'">'+
+    (person.in_pause ? 'In Pause' : 'Nicht in Pause')+'</span></li>'
+  ).join("")+'</ul>' : '<p>Keine Mitarbeiterkonten vorhanden.</p>';
 }
 function renderAccounts() {
   const list = byId("accounts");
@@ -293,7 +310,11 @@ function render() {
     : shift ? '<div id="metrics"></div><div class="actions">'+
       (active ? '<button data-status="ready"><span class="action-icon" aria-hidden="true">☕</span>Pause beenden</button>'
       : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary" data-status="interrupt"><span class="action-icon" aria-hidden="true">😁</span>Arbeitszeit unterbrechen</button>')+
-      '</div>' : '')+'<button id="logout" class="secondary">Abmelden</button>';
+      '</div>' : '')+
+    '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle">Pausenstatus im Team</h3>'+
+    '<div id="pauseRoster" aria-live="polite"></div></section>'+
+    '<button id="logout" class="secondary">Abmelden</button>';
+  renderPauseRoster();
   byId("shiftForm").hidden = active;
   bindForm("shiftForm", async form => {
     accept(await call("shift", {...Object.fromEntries(form),token}));
