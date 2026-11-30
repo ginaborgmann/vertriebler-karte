@@ -21,7 +21,6 @@
     .interruption-emoji { display:block; font-size:clamp(4.5rem,18vw,8rem); line-height:1.1 }
     .interruption-status { margin:1rem 0; font-size:clamp(1.2rem,4vw,1.55rem); font-weight:650 }
     .interruption-info { border-top:1px solid #d8e3eb; padding-top:1rem; color:#40596a; font-variant-numeric:tabular-nums }
-    .icon-button .action-icon { margin-inline-end:0 }
     button:disabled { opacity:.55; cursor:wait }
     label { display:block; font-weight:600; margin-bottom:.8rem }
     input { display:block; width:100%; box-sizing:border-box; min-width:0; margin-top:.25rem; padding:.55rem; font:inherit; border:1px solid #708798; border-radius:.4rem; color:#142e40; background:white }
@@ -233,7 +232,7 @@ function render() {
       formatTime(shift.budget * 60 - shift.pause_seconds)+'</strong></p>'
     : shift ? '<div id="metrics"></div><div class="actions">'+
       (active ? '<button data-status="ready"><span class="action-icon" aria-hidden="true">☕</span>Pause beenden</button>'
-      : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary icon-button" data-status="interrupt" aria-label="Arbeitszeit unterbrechen" title="Arbeitszeit unterbrechen"><span class="action-icon" aria-hidden="true">😁</span></button>')+
+      : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary" data-status="interrupt"><span class="action-icon" aria-hidden="true">😁</span>Arbeitszeit unterbrochen</button>')+
       '</div>' : '')+'<button id="logout" class="secondary">Abmelden</button>';
   byId("shiftForm").hidden = active;
   bindForm("shiftForm", async form => {
