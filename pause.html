@@ -17,6 +17,7 @@
     button { border:1px solid #125466; border-radius:.5rem; padding:.6rem .9rem; background:#125466; color:white; font:inherit; cursor:pointer }
     button.secondary { background:white; color:#125466 }
     .action-icon { display:inline-block; margin-inline-end:.4em; font-size:1.2em; line-height:1 }
+    .icon-button .action-icon { margin-inline-end:0 }
     button:disabled { opacity:.55; cursor:wait }
     label { display:block; font-weight:600; margin-bottom:.8rem }
     input { display:block; width:100%; box-sizing:border-box; min-width:0; margin-top:.25rem; padding:.55rem; font:inherit; border:1px solid #708798; border-radius:.4rem; color:#142e40; background:white }
@@ -214,15 +215,16 @@ function render() {
   const shift = state.shift;
   const active = shift && shift.status !== "ready";
   view.innerHTML = '<h2>'+escapeHtml(state.name)+'</h2><p>Schicht am '+formatDay(shift?.day ?? state.day)+
-    (shift ? ' · '+ labels[shift.status] : '')+'</p>'+
+    (shift && shift.status !== "interrupt" ? ' · '+labels[shift.status] : '')+'</p>'+
+    (shift?.status === "interrupt" ? '<p role="status">Sie haben Ihre Arbeitszeit unterbrochen.</p>' : '')+
     '<form id="shiftForm"><div class="fields">'+
     '<label>Schichtbeginn<input required name="start" type="time" value="'+(shift?.shift_start.slice(0,5) ?? '08:00')+'"></label>'+
     '<label>Schichtende<input required name="end" type="time" value="'+(shift?.shift_end.slice(0,5) ?? '16:30')+'"></label>'+
     '<label>Pausenbudget (Min.)<input name="budget" required type="number" min="0" max="600" value="'+(shift?.budget ?? 30)+'"></label>'+
     '</div><button>'+(shift ? 'Schichtdaten aktualisieren' : 'Schicht speichern')+'</button></form>'+
     (shift ? '<div id="metrics"></div><div class="actions">'+
-      (active ? '<button data-status="ready">'+(shift.status === "pause" ? '<span class="action-icon" aria-hidden="true">☕</span>Pause beenden' : '<span class="action-icon" aria-hidden="true">✕</span>Arbeitszeitunterbrechung beenden')+'</button>'
-      : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary" data-status="interrupt"><span class="action-icon" aria-hidden="true">✕</span>Arbeitszeitunterbrechung starten</button>')+
+      (active ? '<button data-status="ready">'+(shift.status === "pause" ? '<span class="action-icon" aria-hidden="true">☕</span>Pause beenden' : 'Arbeitszeit starten')+'</button>'
+      : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary icon-button" data-status="interrupt" aria-label="Arbeitszeit unterbrechen" title="Arbeitszeit unterbrechen"><span class="action-icon" aria-hidden="true">😁</span></button>')+
       '</div>' : '')+'<button id="logout" class="secondary">Abmelden</button>';
   byId("shiftForm").hidden = active;
   bindForm("shiftForm", async form => {
