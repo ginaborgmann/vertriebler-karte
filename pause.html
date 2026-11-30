@@ -98,6 +98,37 @@
       .ornaments i:nth-child(2) { width:1rem }
       .ornaments i:nth-child(3) { display:none }
     }
+
+    :root { color-scheme:dark }
+    body { color:#f1f2f4; background:#090a0c }
+    .winter-sky {
+      background:linear-gradient(180deg,#0506099e,#08090b38 42%,#05060982),
+        #090a0c url("weihnachts-schneesturm.jpg") center 52% / cover no-repeat;
+    }
+    @media (max-width:36rem) {
+      .winter-sky { background-position:center, 70% center }
+    }
+    .portal-head a { color:#f9e9c4 }
+    .portal-panel { background:#101113f5; border-color:#ffffff29; box-shadow:0 1.4rem 3.5rem #000b }
+    .portal-panel h2 { color:#faf7ef }
+    .panel-snowflake { color:#e2bd80 }
+    button,nav button { background:#edc78a; border-color:#edc78a; color:#241806 }
+    button.secondary { background:#202124; border-color:#55575c; color:#f4f3ef }
+    input { color:#f8f8fa; background:#191a1d; border-color:#74777d }
+    input:autofill { color:#f8f8fa }
+    input:-webkit-autofill { -webkit-text-fill-color:#f8f8fa; box-shadow:0 0 0 100px #191a1d inset }
+    .metrics p,.metrics p:first-child { background:#1d1e21; color:#f3f3f4 }
+    .metrics p:first-child { background:#2e251a; color:#ffdfa9 }
+    .metrics p.exceeded { color:#ffd0d6; background:#4a1c28 }
+    .interruption { background:radial-gradient(ellipse at 50% 12%,#392b1e,#19191b 75%) }
+    .interruption-info,.person,.account-list li,.pause-roster li+li { border-color:#393a3f }
+    .interruption-info { color:#d1d0d4 }
+    .pause-roster { background:#17181a; border-color:#393a3f }
+    .pause-state { background:#282b2e; color:#e2e4e7 }
+    .pause-state.active { background:#48331c; color:#ffdfa9 }
+    .delete-account { background:#351a23; color:#ffced6; border-color:#a75365 }
+    .admin-entry { background:#141517; color:#e4e4e8; border-color:#4c4d52 }
+    #error { color:#ffb7c3 }
   </style>
 </head>
 <body>
