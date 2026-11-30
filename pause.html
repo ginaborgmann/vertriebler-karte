@@ -47,10 +47,77 @@
     #error { color:#9c1726; font-weight:600 }
     #error:empty { display:none }
     [hidden] { display:none!important }
+
+    :root { color-scheme:light }
+    body { min-height:100vh; background:#071f2a; font-family:system-ui,sans-serif; isolation:isolate }
+    .winter-sky {
+      position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none;
+      background:
+        radial-gradient(ellipse at 19% 12%, #216a68 0%, transparent 47%),
+        radial-gradient(ellipse at 83% 37%, #1d5166 0%, transparent 46%),
+        linear-gradient(166deg,#071a25 16%,#17394b 66%,#326276);
+    }
+    .winter-sky::before {
+      content:""; position:absolute; inset:0; opacity:.65;
+      background-image:radial-gradient(circle,#fff 1px,transparent 1.8px),radial-gradient(circle,#d7fbff 1.6px,transparent 2.2px);
+      background-size:61px 79px,137px 121px; background-position:5px 18px,34px 61px;
+    }
+    .winter-sky::after {
+      content:""; position:absolute; left:-18%; right:-22%; bottom:-9rem; height:15rem;
+      border-radius:52% 48% 0 0; background:linear-gradient(172deg,#82b4c7,#e7f2ef 82%);
+      box-shadow:9rem -1.75rem 0 #528396, -13rem -1.4rem 0 #a5c7d0;
+    }
+    .pine { position:absolute; bottom:3rem; width:clamp(5rem,13vw,13rem); height:clamp(8rem,20vw,19rem);
+      background:linear-gradient(105deg,#103f47,#0a2832); clip-path:polygon(50% 0,68% 26%,61% 26%,82% 52%,72% 52%,100% 82%,56% 82%,56% 100%,44% 100%,44% 82%,0 82%,28% 52%,18% 52%,39% 26%,32% 26%); }
+    .pine:first-child { left:2%; transform:rotate(-5deg) }
+    .pine:nth-child(2) { right:3%; transform:rotate(4deg) }
+    .pine:nth-child(3) { right:13%; bottom:2rem; transform:scale(.65); opacity:.75 }
+    .portal-head {
+      position:relative; max-width:52rem; box-sizing:border-box; margin:auto;
+      padding:clamp(1.8rem,6vw,3.5rem) clamp(1rem,4vw,2.4rem) 1rem; background:transparent; color:#fff;
+    }
+    .portal-head h1 { margin:.55rem 0 0; font-size:clamp(2rem,6vw,3.4rem); line-height:1.05; letter-spacing:-.05em }
+    .portal-head a { color:#e1f6f3; text-underline-offset:.2em }
+    .ornaments { position:absolute; right:clamp(1rem,5vw,3rem); top:0; display:flex; gap:.8rem; pointer-events:none }
+    .ornaments i { position:relative; margin-top:2rem; width:2rem; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 35% 24%,#ffcbba,#bd3c54 63%,#7d2943); box-shadow:0 0 1.5rem #ffd3b047 }
+    .ornaments i::before { content:""; position:absolute; left:50%; bottom:100%; height:2.8rem; width:1px; background:#f5d9a5 }
+    .ornaments i:nth-child(2) { margin-top:3.25rem; width:1.65rem; align-self:start; background:radial-gradient(circle at 30% 20%,#fff4bf,#d99d38 61%,#9b6230) }
+    .ornaments i:nth-child(3) { margin-top:1.55rem; width:1.25rem; align-self:start; background:radial-gradient(circle at 30% 20%,#c4f8e4,#36a68a 63%,#197061) }
+    main { padding:0 1rem 1rem }
+    nav { margin:.5rem 0 .85rem }
+    nav button { background:#dff5ec; color:#124a43; border-color:#dff5ec }
+    .portal-panel { position:relative; min-width:0; background:#fcfdfa; border-color:#fff; border-radius:1.4rem; padding:clamp(1rem,4vw,2.1rem); box-shadow:0 1.4rem 3.5rem #051b28a8 }
+    .portal-panel h2 { letter-spacing:-.035em; color:#14333b }
+    .panel-snowflake { float:right; margin-left:.6rem; color:#276b70; font-size:1.6rem; line-height:1 }
+    button { background:#176358; border-color:#176358; border-radius:.7rem; min-height:44px; font-weight:600 }
+    button:not(:disabled):hover { filter:brightness(1.08) }
+    button.secondary { color:#15584e; border-color:#91b8ac; background:#fff }
+    :is(button,input,a,summary):focus-visible { outline:3px solid #cc8a24; outline-offset:3px }
+    input { border-color:#8ca7a8; border-radius:.65rem; padding:.68rem .7rem }
+    .metrics p { background:#e9f4f0; padding:1rem; border-radius:1rem }
+    .metrics p:first-child { background:#dcefeb }
+    .metrics p.exceeded { color:#902231; background:#ffe5e8 }
+    .interruption { background:radial-gradient(ellipse at 50% 20%,#fff8df,#edf5ef 79%); border-radius:1rem; }
+    .pause-roster { background:#f2f7f4; border:1px solid #d8e7df; border-radius:1rem; padding:1rem; }
+    .pause-roster li+li { border-top:1px solid #dbe8e1 }
+    .pause-state { background:#e3eee8; color:#285247; padding:.2rem .55rem; border-radius:.5rem }
+    .pause-state.active { background:#f8e4bd; color:#6c3f14 }
+    .portal-footer { display:flex; align-items:center; justify-content:space-between; margin-top:.25rem }
+    .winter-footer { color:#fff3ce; font-size:1.15rem; text-shadow:0 1px 5px #081b27 }
+    .admin-entry { background:#113740; color:#e8fbf5; border:1px solid #39606a; border-radius:.55rem; font-weight:400 }
+    @media (max-width:36rem) {
+      .portal-head h1 { max-width:80% }
+      .ornaments { gap:.4rem }
+      .ornaments i { width:1.25rem }
+      .ornaments i:nth-child(2) { width:1rem }
+      .ornaments i:nth-child(3) { display:none }
+    }
   </style>
 </head>
 <body>
+<div class="winter-sky" aria-hidden="true"><span class="pine"></span><span class="pine"></span><span class="pine"></span></div>
 <header class="portal-head">
+  <div class="ornaments" aria-hidden="true"><i></i><i></i><i></i></div>
   <a href="index.html">Vertrieblerkarte</a>
   <h1>Mitarbeiterportal</h1>
 </header>
@@ -59,11 +126,12 @@
     <button id="employee">Mitarbeiter</button>
   </nav>
   <div class="portal-panel">
+    <span class="panel-snowflake" aria-hidden="true">❄</span>
     <p id="error" role="alert"></p>
     <div id="view"><p>Anmeldung wird geprüft …</p></div>
   </div>
 </main>
-<footer class="portal-footer"><button id="admin" class="admin-entry">Admin-Bereich</button></footer>
+<footer class="portal-footer"><span class="winter-footer" aria-hidden="true">🎁 ✦ 🌲</span><button id="admin" class="admin-entry">Admin-Bereich</button></footer>
 <script>
 "use strict";
 const endpoint = "https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/pausemanager";
@@ -311,7 +379,7 @@ function render() {
       (active ? '<button data-status="ready"><span class="action-icon" aria-hidden="true">☕</span>Pause beenden</button>'
       : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary" data-status="interrupt"><span class="action-icon" aria-hidden="true">😁</span>Arbeitszeit unterbrechen</button>')+
       '</div>' : '')+
-    '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle">Pausenstatus im Team</h3>'+
+    '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle"><span aria-hidden="true">🎄 </span>Pausenstatus im Team</h3>'+
     '<div id="pauseRoster" aria-live="polite"></div></section>'+
     '<button id="logout" class="secondary">Abmelden</button>';
   renderPauseRoster();
