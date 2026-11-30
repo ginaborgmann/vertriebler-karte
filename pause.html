@@ -155,6 +155,24 @@
     .history-type.interrupt { color:#c9d4fa }
     .history-running { color:#eac988 }
     @media (max-width:30rem) { .history-table td { font-size:.8125rem } }
+    .history-elf summary { display:flex; align-items:center; gap:.85rem; cursor:pointer; list-style:none; min-height:4rem }
+    .history-elf summary::-webkit-details-marker { display:none }
+    .history-elf summary::after { content:"+"; margin-left:auto; color:#efc78a; font-size:1.45rem }
+    .history-elf[open] summary::after { content:"−" }
+    .history-elf-name { display:block; font-size:1.1rem; font-weight:750; overflow-wrap:anywhere }
+    .history-elf-count { display:block; color:#c9c9ce; font-size:.875rem }
+    .history-elf-body { margin-top:.85rem }
+    .elf-avatar { position:relative; display:grid; place-items:center; flex:0 0 3.8rem; height:3.8rem; border-radius:50%; background:#493024; border:1px solid #ad7952 }
+    .elf-avatar.berry { background:#482337; border-color:#ac5e7b }
+    .elf-avatar.forest { background:#193d33; border-color:#5a9a76 }
+    .elf-avatar.frost { background:#233852; border-color:#678fbc }
+    .elf-face { font-size:2rem; animation:elf-bob 2.8s ease-in-out infinite; transform-origin:50% 85% }
+    .elf-trinket { position:absolute; bottom:-.18rem; right:-.16rem; font-size:1rem }
+    .elf-avatar.berry .elf-face { animation-delay:-.6s }
+    .elf-avatar.forest .elf-face { animation-delay:-1.2s }
+    .elf-avatar.frost .elf-face { animation-delay:-1.8s }
+    @keyframes elf-bob { 0%,100% { transform:translateY(1px) rotate(-6deg) } 50% { transform:translateY(-5px) rotate(6deg) } }
+    @media (prefers-reduced-motion:reduce) { .elf-face { animation:none } }
   </style>
 </head>
 <body>
@@ -273,30 +291,54 @@ function historyTime(value, day) {
   const dateLabel = shiftDate.format(date);
   return (dateLabel === day ? "" : formatDay(dateLabel)+" ") + activityTime.format(date);
 }
-function historyCard(shift) {
-  const heading = '<article class="history-card"><h3>'+escapeHtml(shift.name)+'</h3>';
-  if (!shift.periods?.length) return heading+'<p>Keine Einzelzeiten protokolliert.</p></article>';
-  const entries = shift.periods.map(period => {
+const historyElves = {
+  fatma:["🧝‍♀️","🎁","berry"],
+  sascha:["🧝‍♂️","🌲","forest"],
+  fares:["🧝‍♂️","❄️","frost"],
+  faris:["🧝‍♂️","❄️","frost"],
+  dummi:["🧝","⭐","amber"],
+  dami:["🧝","⭐","amber"]
+};
+function historyCard(name, periods) {
+  const key = name.toLocaleLowerCase("de-DE").trim();
+  const alternatives = [["🧝","🔔","amber"],["🧝","🍬","berry"],["🧝","✨","forest"],["🧝","⛄","frost"]];
+  const [face, trinket, color] = Object.hasOwn(historyElves,key) ? historyElves[key] :
+    alternatives[Array.from(key).reduce((sum, letter) => sum+letter.codePointAt(0), 0)%alternatives.length];
+  const count = periods.length === 1 ? "1 Eintrag" : periods.length+" Einträge";
+  const heading = '<details class="history-card history-elf" data-person="'+escapeHtml(name)+'"><summary>'+
+    '<span class="elf-avatar '+color+'" aria-hidden="true"><span class="elf-face">'+face+
+    '</span><span class="elf-trinket">'+trinket+'</span></span><span><span class="history-elf-name">'+
+    escapeHtml(name)+'</span><span class="history-elf-count">'+count+'</span></span></summary><div class="history-elf-body">';
+  if (!periods.length) return heading+'<p>Für dieses Schichtdatum sind keine Einzelzeiten protokolliert.</p></div></details>';
+  const entries = periods.map(period => {
     const interruption = period.kind === "interrupt";
     const end = period.ended_at;
     return '<tr><td><span class="history-type'+(interruption ? ' interrupt' : '')+'">'+
       (interruption ? 'Unterbrechung' : 'Pause')+'</span></td>'+
-      '<td>'+historyTime(period.started_at,shift.day)+'</td>'+
-      '<td>'+(end ? historyTime(end,shift.day) : '<span class="history-running">Läuft</span>')+'</td>'+
+      '<td>'+historyTime(period.started_at,adminDay)+'</td>'+
+      '<td>'+(end ? historyTime(end,adminDay) : '<span class="history-running">Läuft</span>')+'</td>'+
       '<td>'+(end ? formatTime((Date.parse(end)-Date.parse(period.started_at))/1000) : '—')+'</td></tr>';
   }).join("");
-  return heading+'<table class="history-table" aria-label="'+escapeHtml('Zeitprotokoll für '+shift.name)+'">'+
+  return heading+'<table class="history-table" aria-label="'+escapeHtml('Zeitprotokoll für '+name)+'">'+
     '<thead><tr><th scope="col">Vorgang</th><th scope="col">Beginn</th><th scope="col">Ende</th><th scope="col">Dauer</th></tr></thead>'+
-    '<tbody>'+entries+'</tbody></table></article>';
+    '<tbody>'+entries+'</tbody></table></div></details>';
 }
 function renderHistory() {
   const history = byId("historyEntries");
   if (!history) return;
-  const content = rows.length ? rows.map(historyCard).join("") : "<p>Für dieses Schichtdatum sind keine Zeiten erfasst.</p>";
-  if (history.dataset.rendered !== content) {
-    history.innerHTML = content;
-    history.dataset.rendered = content;
+  const people = new Map(accounts.map(account => [account.name, []]));
+  for (const row of rows) {
+    if (!people.has(row.name)) people.set(row.name, []);
+    people.get(row.name).push(...(row.periods ?? []));
   }
+  const content = Array.from(people).sort(([a],[b]) => a.localeCompare(b,"de")).map(([name, periods]) =>
+    historyCard(name, periods.sort((a,b) => Date.parse(a.started_at)-Date.parse(b.started_at)))
+  ).join("") || "<p>Für dieses Schichtdatum sind keine Zeiten erfasst.</p>";
+  if (history.dataset.rendered === content) return;
+  const open = new Set(Array.from(history.querySelectorAll("details[open]"), card => card.dataset.person));
+  history.innerHTML = content;
+  history.dataset.rendered = content;
+  for (const card of history.querySelectorAll("details")) card.open = open.has(card.dataset.person);
 }
 function tick() {
   const employeeMetrics = byId("metrics");
