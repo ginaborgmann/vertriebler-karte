@@ -16,6 +16,7 @@
     h2,h3 { margin-top:0 }
     button { border:1px solid #125466; border-radius:.5rem; padding:.6rem .9rem; background:#125466; color:white; font:inherit; cursor:pointer }
     button.secondary { background:white; color:#125466 }
+    .action-icon { display:inline-block; margin-inline-end:.4em; font-size:1.2em; line-height:1 }
     button:disabled { opacity:.55; cursor:wait }
     label { display:block; font-weight:600; margin-bottom:.8rem }
     input { display:block; width:100%; box-sizing:border-box; min-width:0; margin-top:.25rem; padding:.55rem; font:inherit; border:1px solid #708798; border-radius:.4rem; color:#142e40; background:white }
@@ -119,17 +120,19 @@ function formatTime(seconds) {
 function formatDay(day) {
   return day.split("-").reverse().join(".");
 }
-function metrics(shift) {
-  const elapsed = Math.max(0, (Date.now() + offset - Date.parse(shift.since))/1000);
+function metrics(shift, showInterruptions = false) {
+  const elapsed = shift.status === "pause" || (showInterruptions && shift.status === "interrupt")
+    ? Math.max(0, (Date.now() + offset - Date.parse(shift.since))/1000) : 0;
   const pause = shift.pause_seconds + (shift.status === "pause" ? elapsed : 0);
-  const interrupt = shift.interrupt_seconds + (shift.status === "interrupt" ? elapsed : 0);
   const remaining = shift.budget * 60 - pause;
   const over = remaining < 0;
   return '<div class="metrics"><p class="'+(over ? 'exceeded' : '')+'">'+
     (over ? 'Pause überzogen' : 'Restpause')+'<strong>'+(over ? '+' : '')+
     formatTime(over ? Math.ceil(-remaining) : Math.ceil(remaining))+'</strong></p>'+
     '<p>Pausenzeit<strong>'+formatTime(pause)+'</strong></p>'+
-    '<p>Unterbrechungen<strong>'+formatTime(interrupt)+'</strong></p></div>';
+    (showInterruptions ? '<p>Arbeitszeitunterbrechungen<strong>'+
+      formatTime(shift.interrupt_seconds + (shift.status === "interrupt" ? elapsed : 0))+
+      '</strong></p>' : '')+'</div>';
 }
 function tick() {
   const employeeMetrics = byId("metrics");
@@ -140,7 +143,7 @@ function tick() {
       '<section class="person"><strong>'+escapeHtml(shift.name)+'</strong><div>'+
       formatDay(shift.day)+' · '+escapeHtml(shift.shift_start.slice(0,5))+'–'+
       escapeHtml(shift.shift_end.slice(0,5))+' · '+labels[shift.status]+'</div>'+
-      metrics(shift)+'</section>').join("") : "<p>Für heute sind noch keine Schichten erfasst.</p>";
+      metrics(shift, true)+'</section>').join("") : "<p>Für heute sind noch keine Schichten erfasst.</p>";
   }
 }
 function bindForm(id, handler) {
@@ -218,8 +221,8 @@ function render() {
     '<label>Pausenbudget (Min.)<input name="budget" required type="number" min="0" max="600" value="'+(shift?.budget ?? 30)+'"></label>'+
     '</div><button>'+(shift ? 'Schichtdaten aktualisieren' : 'Schicht speichern')+'</button></form>'+
     (shift ? '<div id="metrics"></div><div class="actions">'+
-      (active ? '<button data-status="ready">'+(shift.status === "pause" ? 'Pause beenden' : 'Arbeitszeitunterbrechung beenden')+'</button>'
-      : '<button data-status="pause">Pause starten</button><button class="secondary" data-status="interrupt">Arbeitszeitunterbrechung starten</button>')+
+      (active ? '<button data-status="ready">'+(shift.status === "pause" ? '<span class="action-icon" aria-hidden="true">☕</span>Pause beenden' : '<span class="action-icon" aria-hidden="true">✕</span>Arbeitszeitunterbrechung beenden')+'</button>'
+      : '<button data-status="pause"><span class="action-icon" aria-hidden="true">☕</span>Pause starten</button><button class="secondary" data-status="interrupt"><span class="action-icon" aria-hidden="true">✕</span>Arbeitszeitunterbrechung starten</button>')+
       '</div>' : '')+'<button id="logout" class="secondary">Abmelden</button>';
   byId("shiftForm").hidden = active;
   bindForm("shiftForm", async form => {
