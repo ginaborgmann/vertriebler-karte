@@ -27,8 +27,6 @@
     .account-list li { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; border-bottom:1px solid #d8e3eb; padding:.5rem 0 }
     .delete-account { background:white; color:#9c1726; border-color:#9c1726 }
     .admin-date { max-width:15rem; margin-top:1rem }
-    .activity-log { padding-inline-start:1.3rem; margin-block:.5rem 1rem }
-    .activity-log li { margin-block:.35rem }
     button:disabled { opacity:.55; cursor:wait }
     label { display:block; font-weight:600; margin-bottom:.8rem }
     input { display:block; width:100%; box-sizing:border-box; min-width:0; margin-top:.25rem; padding:.55rem; font:inherit; border:1px solid #708798; border-radius:.4rem; color:#142e40; background:white }
@@ -144,6 +142,19 @@
     @media (prefers-reduced-motion:reduce) {
       .santa-sleigh:not([data-paused="false"]) { animation-play-state:paused }
     }
+    .admin-views { display:flex; gap:.5rem; flex-wrap:wrap; margin:0 0 1rem }
+    .history-controls { display:flex; align-items:end; flex-wrap:wrap; gap:.65rem; margin-bottom:1rem }
+    .history-controls .admin-date { margin:0 }
+    .history-card { background:#17181a; border:1px solid #393a3f; border-radius:1rem; padding:clamp(.65rem,3vw,1.15rem); margin:0 0 .85rem }
+    .history-card h3 { margin:0 0 .65rem; overflow-wrap:anywhere }
+    .history-card p { margin:0; color:#d1d0d4 }
+    .history-table { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums }
+    .history-table :is(th,td) { padding:.5rem .25rem; border-bottom:1px solid #393a3f; overflow-wrap:anywhere }
+    .history-table th { color:#d5b67f; font-size:.875rem }
+    .history-type { font-weight:650; color:#f2d4a2 }
+    .history-type.interrupt { color:#c9d4fa }
+    .history-running { color:#eac988 }
+    @media (max-width:30rem) { .history-table td { font-size:.8125rem } }
   </style>
 </head>
 <body>
@@ -255,28 +266,49 @@ function metrics(shift, showInterruptions = false) {
       formatTime(shift.interrupt_seconds + (shift.status === "interrupt" ? elapsed : 0))+
       '</strong></p>' : '')+'</div>';
 }
-const activityTime = new Intl.DateTimeFormat("de-DE", {
-  timeZone:"Europe/Berlin", dateStyle:"short", timeStyle:"medium"
-});
-function activityLog(shift) {
-  if (!shift.periods?.length) return '<p>Keine Einzelzeiten protokolliert.</p>';
-  return '<h3>Zeitprotokoll</h3><ul class="activity-log">'+shift.periods.map(period => {
-    const type = period.kind === "pause" ? "Pause" : "Arbeitszeitunterbrechung";
-    const start = activityTime.format(new Date(period.started_at));
-    const end = period.ended_at ? 'Ende '+activityTime.format(new Date(period.ended_at)) : 'läuft';
-    return '<li><strong>'+type+'</strong> · Beginn '+start+' · '+end+'</li>';
-  }).join("")+'</ul>';
+const shiftDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Europe/Berlin"});
+const activityTime = new Intl.DateTimeFormat("de-DE", {timeZone:"Europe/Berlin", timeStyle:"medium"});
+function historyTime(value, day) {
+  const date = new Date(value);
+  const dateLabel = shiftDate.format(date);
+  return (dateLabel === day ? "" : formatDay(dateLabel)+" ") + activityTime.format(date);
+}
+function historyCard(shift) {
+  const heading = '<article class="history-card"><h3>'+escapeHtml(shift.name)+'</h3>';
+  if (!shift.periods?.length) return heading+'<p>Keine Einzelzeiten protokolliert.</p></article>';
+  const entries = shift.periods.map(period => {
+    const interruption = period.kind === "interrupt";
+    const end = period.ended_at;
+    return '<tr><td><span class="history-type'+(interruption ? ' interrupt' : '')+'">'+
+      (interruption ? 'Unterbrechung' : 'Pause')+'</span></td>'+
+      '<td>'+historyTime(period.started_at,shift.day)+'</td>'+
+      '<td>'+(end ? historyTime(end,shift.day) : '<span class="history-running">Läuft</span>')+'</td>'+
+      '<td>'+(end ? formatTime((Date.parse(end)-Date.parse(period.started_at))/1000) : '—')+'</td></tr>';
+  }).join("");
+  return heading+'<table class="history-table" aria-label="'+escapeHtml('Zeitprotokoll für '+shift.name)+'">'+
+    '<thead><tr><th scope="col">Vorgang</th><th scope="col">Beginn</th><th scope="col">Ende</th><th scope="col">Dauer</th></tr></thead>'+
+    '<tbody>'+entries+'</tbody></table></article>';
+}
+function renderHistory() {
+  const history = byId("historyEntries");
+  if (!history) return;
+  const content = rows.length ? rows.map(historyCard).join("") : "<p>Für dieses Schichtdatum sind keine Zeiten erfasst.</p>";
+  if (history.dataset.rendered !== content) {
+    history.innerHTML = content;
+    history.dataset.rendered = content;
+  }
 }
 function tick() {
   const employeeMetrics = byId("metrics");
   if (employeeMetrics && state?.shift) employeeMetrics.innerHTML = metrics(state.shift);
+  renderHistory();
   const team = byId("team");
   if (team && adminToken) {
     team.innerHTML = rows.length ? rows.map(shift =>
       '<section class="person"><strong>'+escapeHtml(shift.name)+'</strong><div>'+
       formatDay(shift.day)+' · '+escapeHtml(shift.shift_start.slice(0,5))+'–'+
       escapeHtml(shift.shift_end.slice(0,5))+' · '+labels[shift.status]+'</div>'+
-      metrics(shift, true)+activityLog(shift)+'</section>').join("") : "<p>Für diesen Tag sind keine Schichten erfasst.</p>";
+      metrics(shift, true)+'</section>').join("") : "<p>Für diesen Tag sind keine Schichten erfasst.</p>";
   }
 }
 function renderPauseRoster() {
@@ -332,22 +364,39 @@ function render() {
   byId("employee").setAttribute("aria-pressed", mode !== "admin");
   byId("admin").setAttribute("aria-pressed", mode === "admin");
   if (mode === "admin") {
-    view.innerHTML = '<h2>Admin-Live-Übersicht</h2>'+
-      (adminToken ? '<button class="secondary" id="adminLogout">Admin abmelden</button><label class="admin-date">Schichtdatum<input id="adminDay" type="date"></label><button class="secondary" id="adminToday">Heute live</button><details><summary>Nutzer verwalten</summary><div id="accounts"></div></details>' + '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle"><span aria-hidden="true">🎄 </span>Pausenstatus im Team</h3>'+
-    '<div id="pauseRoster" aria-live="polite"></div></section>'+ '<div id="team"></div>'
+    view.innerHTML = '<h2>Admin-Bereich</h2>'+
+      (adminToken ? '<div class="admin-views" aria-label="Admin-Ansicht">'+
+        '<button id="adminLive" aria-pressed="'+(!adminDay)+'" class="'+(adminDay ? 'secondary' : '')+'">Live</button>'+
+        '<button id="adminHistory" aria-pressed="'+Boolean(adminDay)+'" class="'+(adminDay ? '' : 'secondary')+'">Historie</button>'+
+        '<button class="secondary" id="adminLogout">Admin abmelden</button></div>'+
+        (adminDay ? '<section aria-labelledby="historyTitle"><h3 id="historyTitle">Zeitprotokoll</h3>'+
+          '<div class="history-controls"><label class="admin-date">Schichtdatum<input id="adminDay" type="date" required></label>'+
+          '<button class="secondary" id="historyToday">Heute</button></div><div id="historyEntries"></div></section>'
+        : '<details><summary>Nutzer verwalten</summary><div id="accounts"></div></details>'+
+          '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle"><span aria-hidden="true">🎄 </span>Pausenstatus im Team</h3>'+
+          '<div id="pauseRoster" aria-live="polite"></div></section><div id="team"></div>')
       : '<form id="adminForm"><label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label><button>Übersicht öffnen</button></form>');
     if (adminToken) {
-      renderAccounts();
-      renderPauseRoster();
-      byId("adminDay").value = adminDay;
+      const today = shiftDate.format(new Date(Date.now()+offset));
       const selectDay = day => perform(async () => {
         const result = await call("admin", {token:adminToken,day});
         adminDay = day;
         acceptAdmin(result);
         render();
       });
-      byId("adminDay").onchange = event => selectDay(event.target.value);
-      byId("adminToday").onclick = () => selectDay("");
+      byId("adminLive").onclick = () => { if (adminDay) selectDay(""); };
+      byId("adminHistory").onclick = () => { if (!adminDay) selectDay(today); };
+      if (adminDay) {
+        byId("adminDay").value = adminDay;
+        byId("adminDay").onchange = event => {
+          if (event.target.value) selectDay(event.target.value);
+          else event.target.value = adminDay;
+        };
+        byId("historyToday").onclick = () => selectDay(today);
+      } else {
+        renderAccounts();
+        renderPauseRoster();
+      }
       byId("adminLogout").onclick = () => perform(async () => {
         await call("logout", {token:adminToken});
         adminToken = null;
