@@ -21,6 +21,11 @@
     .interruption-emoji { display:block; font-size:clamp(4.5rem,18vw,8rem); line-height:1.1 }
     .interruption-status { margin:1rem 0; font-size:clamp(1.2rem,4vw,1.55rem); font-weight:650 }
     .interruption-info { border-top:1px solid #d8e3eb; padding-top:1rem; color:#40596a; font-variant-numeric:tabular-nums }
+    .portal-footer { max-width:52rem; margin:1.5rem auto 0; padding:0 1rem 1.25rem; box-sizing:border-box; text-align:right }
+    .admin-entry { background:transparent; border:0; color:#40596a; padding:.5rem; font-size:.875rem; text-decoration:underline }
+    .admin-date { max-width:15rem; margin-top:1rem }
+    .activity-log { padding-inline-start:1.3rem; margin-block:.5rem 1rem }
+    .activity-log li { margin-block:.35rem }
     button:disabled { opacity:.55; cursor:wait }
     label { display:block; font-weight:600; margin-bottom:.8rem }
     input { display:block; width:100%; box-sizing:border-box; min-width:0; margin-top:.25rem; padding:.55rem; font:inherit; border:1px solid #708798; border-radius:.4rem; color:#142e40; background:white }
@@ -43,13 +48,13 @@
 <main>
   <nav aria-label="Portalbereiche">
     <button id="employee">Mitarbeiter</button>
-    <button id="admin" class="secondary">Admin-Live-Übersicht</button>
   </nav>
   <div class="portal-panel">
     <p id="error" role="alert"></p>
     <div id="view"><p>Anmeldung wird geprüft …</p></div>
   </div>
 </main>
+<footer class="portal-footer"><button id="admin" class="admin-entry">Admin-Bereich</button></footer>
 <script>
 "use strict";
 const endpoint = "https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/pausemanager";
@@ -62,6 +67,7 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
 }[c]));
 const labels = { ready:"Verfügbar", pause:"In Pause", interrupt:"Arbeitszeitunterbrechung" };
 let token = localStorage.getItem(storageKey), adminToken = null;
+let adminDay = "";
 let mode = "employee", state = null, rows = [], busy = false, refreshing = false, generation = 0, offset = 0;
 
 async function call(action, data = {}) {
@@ -138,6 +144,18 @@ function metrics(shift, showInterruptions = false) {
       formatTime(shift.interrupt_seconds + (shift.status === "interrupt" ? elapsed : 0))+
       '</strong></p>' : '')+'</div>';
 }
+const activityTime = new Intl.DateTimeFormat("de-DE", {
+  timeZone:"Europe/Berlin", dateStyle:"short", timeStyle:"medium"
+});
+function activityLog(shift) {
+  if (!shift.periods?.length) return '<p>Keine Einzelzeiten protokolliert.</p>';
+  return '<h3>Zeitprotokoll</h3><ul class="activity-log">'+shift.periods.map(period => {
+    const type = period.kind === "pause" ? "Pause" : "Arbeitszeitunterbrechung";
+    const start = activityTime.format(new Date(period.started_at));
+    const end = period.ended_at ? 'Ende '+activityTime.format(new Date(period.ended_at)) : 'läuft';
+    return '<li><strong>'+type+'</strong> · Beginn '+start+' · '+end+'</li>';
+  }).join("")+'</ul>';
+}
 function tick() {
   const employeeMetrics = byId("metrics");
   if (employeeMetrics && state?.shift) employeeMetrics.innerHTML = metrics(state.shift);
@@ -147,7 +165,7 @@ function tick() {
       '<section class="person"><strong>'+escapeHtml(shift.name)+'</strong><div>'+
       formatDay(shift.day)+' · '+escapeHtml(shift.shift_start.slice(0,5))+'–'+
       escapeHtml(shift.shift_end.slice(0,5))+' · '+labels[shift.status]+'</div>'+
-      metrics(shift, true)+'</section>').join("") : "<p>Für heute sind noch keine Schichten erfasst.</p>";
+      metrics(shift, true)+activityLog(shift)+'</section>').join("") : "<p>Für diesen Tag sind keine Schichten erfasst.</p>";
   }
 }
 function bindForm(id, handler) {
@@ -159,17 +177,27 @@ function bindForm(id, handler) {
 }
 function render() {
   byId("employee").classList.toggle("secondary", mode === "admin");
-  byId("admin").classList.toggle("secondary", mode !== "admin");
   byId("employee").setAttribute("aria-pressed", mode !== "admin");
   byId("admin").setAttribute("aria-pressed", mode === "admin");
   if (mode === "admin") {
     view.innerHTML = '<h2>Admin-Live-Übersicht</h2>'+
-      (adminToken ? '<button class="secondary" id="adminLogout">Admin abmelden</button><div id="team"></div>'
+      (adminToken ? '<button class="secondary" id="adminLogout">Admin abmelden</button><label class="admin-date">Schichtdatum<input id="adminDay" type="date"></label><button class="secondary" id="adminToday">Heute live</button><div id="team"></div>'
       : '<form id="adminForm"><label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label><button>Übersicht öffnen</button></form>');
     if (adminToken) {
+      byId("adminDay").value = adminDay;
+      const selectDay = day => perform(async () => {
+        const result = await call("admin", {token:adminToken,day});
+        adminDay = day;
+        rows = result.rows;
+        syncTime(result);
+        render();
+      });
+      byId("adminDay").onchange = event => selectDay(event.target.value);
+      byId("adminToday").onclick = () => selectDay("");
       byId("adminLogout").onclick = () => perform(async () => {
         await call("logout", {token:adminToken});
         adminToken = null;
+        adminDay = "";
         rows = [];
         render();
       });
@@ -277,7 +305,7 @@ async function refresh() {
   const version = generation;
   refreshing = true;
   try {
-    const result = await call(admin ? "admin" : "get", {token:current});
+    const result = await call(admin ? "admin" : "get", admin ? {token:current,day:adminDay} : {token:current});
     if (version !== generation) return;
     if (admin) {
       rows = result.rows;
@@ -291,7 +319,7 @@ async function refresh() {
   } catch (failure) {
     if (version !== generation) return;
     if (failure.unauthorized) {
-      if (admin) { adminToken = null; rows = []; }
+      if (admin) { adminToken = null; adminDay = ""; rows = []; }
       else forget();
       render();
     }
@@ -301,7 +329,10 @@ async function refresh() {
   }
 }
 byId("employee").onclick = () => switchMode("employee");
-byId("admin").onclick = () => switchMode("admin");
+byId("admin").onclick = () => {
+  switchMode("admin");
+  view.scrollIntoView({block:"start"});
+};
 if (token) restore();
 else render();
 setInterval(tick, 500);
