@@ -7,30 +7,62 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    .route-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
-    .route-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px;box-shadow:0 8px 22px rgba(0,0,0,.06)}
-    .point{border:1px solid #e5e7eb;border-radius:12px;padding:12px;margin:10px 0;background:#f9fafb}
-    .point-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
-    .row{display:grid;grid-template-columns:150px 1fr;gap:8px;margin:8px 0;align-items:center}
-    .row input,.row select{width:100%;padding:10px;border:1px solid #d1d5db;border-radius:10px}
-    .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-    button,.button{padding:10px 14px;border:0;border-radius:10px;background:#111827;color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
-    button.secondary,.button.secondary{background:#e5e7eb;color:#111827}
-    button.danger{background:#dc2626}
-    #routeMap{height:520px;border-radius:14px;border:1px solid #e5e7eb}
-    .result-line{padding:10px;border-bottom:1px solid #e5e7eb}
-    .total{font-weight:700;font-size:1.1rem;padding:12px;background:#ecfdf5;border-radius:12px;margin-top:10px}
-    @media(max-width:900px){.route-grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}#routeMap{height:420px}}
+    :root { background:#091712; color-scheme:dark }
+    body.winter-route { background:#091712; color:#eff8f2; font:1rem/1.55 system-ui,sans-serif }
+    .route-hero { min-height:clamp(17rem,38vw,29rem); display:flex; align-items:stretch; padding:0;
+      background:linear-gradient(180deg,#06181093,#06181015 34%,#09171252 66%,#091712),
+        #123b2e url("routenplaner-winterrelief.jpg") center 48% / cover no-repeat }
+    .route-hero-content { width:min(100% - 2rem,76rem); margin-inline:auto; display:flex; flex-direction:column;
+      justify-content:space-between; padding-top:clamp(1rem,3vw,2rem); padding-bottom:clamp(1.8rem,5vw,3rem) }
+    .route-hero nav { display:flex; flex-wrap:wrap; gap:.55rem }
+    .route-hero a { color:#ecfbf1; text-decoration:none; background:#0b241cea; border:1px solid #a7e4c45e;
+      border-radius:999px; padding:.48rem .85rem; font-size:.91rem; font-weight:650 }
+    .route-hero a:hover { background:#285641 }
+    .route-hero h1 { margin:0; color:#f3fff6; font-size:clamp(2.5rem,7vw,5.6rem); font-weight:760;
+      letter-spacing:-.065em; line-height:1.02; text-shadow:0 .15rem 1.4rem #041a10 }
+    .winter-route main { width:min(100% - 2rem,76rem); max-width:none; margin:.2rem auto 0; padding:0 0 2.5rem }
+    .route-grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:1rem; align-items:start }
+    .route-card { min-width:0; background:#112720; border:1px solid #315747; border-radius:1.05rem;
+      padding:clamp(1rem,3vw,1.4rem); box-shadow:0 .45rem 1.5rem #06120ba8 }
+    .route-card h2 { font-size:1.18rem; letter-spacing:-.025em }
+    .route-card p { color:#c9e2d3; margin-top:0 }
+    .point { border:1px solid #345947; border-radius:.85rem; padding:.8rem; margin:.65rem 0; background:#0e2019 }
+    .point-head { display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-bottom:.5rem }
+    .winter-route .row { display:grid; grid-template-columns:minmax(4rem,.6fr) minmax(0,1.4fr); gap:.5rem; margin:.5rem 0; align-items:center }
+    .winter-route .row input,.winter-route .row select { width:100%; min-width:0; max-width:none; padding:.65rem; color:#effbf4;
+      background:#0a1913; border:1px solid #5a8972; border-radius:.55rem; font:inherit }
+    .winter-route input::placeholder { color:#accdbc }
+    .btns { display:flex; gap:.55rem; flex-wrap:wrap; margin-top:.75rem }
+    .winter-route button { background:#aae8c8; color:#102a1b; font:700 .94rem/1.35 system-ui,sans-serif }
+    .winter-route button.secondary { background:#264c3c; color:#effaf3 }
+    .winter-route button.danger { background:#492c35; color:#ffdae1 }
+    .winter-route button:hover:not(:disabled) { filter:brightness(1.12) }
+    .winter-route button:disabled { opacity:.55; cursor:default }
+    .winter-route .status { margin:0 0 1rem; background:#19392c; color:#d7f6e5; border:1px solid #315747 }
+    .winter-route .status[data-state="error"] { background:#452731; color:#ffdce3; border-color:#80515c }
+    .route-map-card { margin-top:1rem }
+    #routeMap { height:32.5rem; border-radius:.85rem; border:1px solid #315747; color-scheme:light }
+    .result-line { padding:.7rem 0; border-bottom:1px solid #375949 }
+    .total { font-weight:750; padding:.75rem; color:#d9fae8; background:#1d4132; border-radius:.7rem; margin-top:.7rem }
+    .winter-route :is(a,button,input,select):focus-visible { outline:3px solid #dbffeb; outline-offset:3px }
+    @media(max-width:53rem) { .route-grid { grid-template-columns:1fr } #routeMap { height:clamp(23rem,66vw,30rem) } }
+    @media(max-width:28rem) { .winter-route .row { grid-template-columns:1fr } }
   </style>
 </head>
-<body>
-  <main class="container">
-    <header>
-      <h1>🗺️ Routenplaner</h1>
-      <p><a href="vertrieblerkarte.html">← Zur Vertriebler-Karte</a></p>
-    </header>
+<body class="winter-route">
+  <header class="route-hero">
+    <div class="route-hero-content">
+      <nav aria-label="Portal">
+        <a href="index.html">Startseite</a>
+        <a href="vertrieblerkarte.html" aria-label="Zur Vertriebler-Karte">Vertrieblerkarte</a>
+        <a href="pause.html">Pausentool</a>
+      </nav>
+      <h1>Routenplaner</h1>
+    </div>
+  </header>
 
-    <div id="status" class="status">Bereit.</div>
+  <main class="container">
+    <div id="status" role="status" class="status">Bereit.</div>
 
     <section class="route-grid">
       <div class="route-card">
@@ -51,14 +83,14 @@
       </div>
     </section>
 
-    <section class="route-card" style="margin-top:16px">
-      <div id="routeMap"></div>
+    <section class="route-card route-map-card">
+      <div id="routeMap" role="region" aria-label="Interaktive Routenkarte"></div>
     </section>
   </main>
 
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="config.js?v=50"></script>
-  <script src="route.js?v=1"></script>
+  <script src="route.js?v=2"></script>
 </body>
 </html>

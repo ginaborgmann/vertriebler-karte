@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 function setStatus(msg, type = 'ok') {
   const el = $('status');
   el.textContent = msg;
-  el.style.background = type === 'error' ? '#fee2e2' : '#dcfce7';
+  el.dataset.state = type;
 }
 
 function escapeHtml(s) {
