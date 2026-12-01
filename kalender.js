@@ -238,7 +238,6 @@ function planningCard(profile, name, postal) {
     ["Terminstart",profile.start+"–"+profile.end+" Uhr"],["Start-PLZ",postal || "Offen"],
     ["Max. Entfernung",num(profile.maxKm,"km")],["Max. Fahrzeit",num(profile.maxTravel,"Min.")],
     ["Max. Termine pro Tag",num(profile.maxDay,"Termine")],
-    ["Terminpuffer",profile.buffer ? profile.buffer+" Min. "+(profile.bufferMode==="min"?"inkl. Fahrt":"+ Fahrt") : "Fahrtzeit"]
   ];
   if (profile.satStart && profile.satEnd && profile.days.includes(6)) cards.push(["Terminstart Sa",profile.satStart+"–"+profile.satEnd+" Uhr"]);
   if (profile.windowEnd && profile.windowEnd!==profile.end) cards.push(["Terminzeit laut Vorgabe bis",profile.windowEnd+" Uhr"]);
@@ -319,8 +318,6 @@ function openProfile(calendar) {
   editingProfile = sharedRow(calendar);
   const profile = editingProfile?.data;
   for (const [field,key] of Object.entries(profileFields)) byId(field).value = profile?.[key] ?? "";
-  byId("profile-buffer").value = profile?.buffer ?? 0;
-  byId("profile-buffer-mode").value = profile?.bufferMode ?? "extra";
   byId("profile-save").disabled = !sharedAvailable;
   byId("profile-name").value = adviserName(calendar);
   byId("profile-postal").value = profile?.postal ?? "";
@@ -371,7 +368,7 @@ profileForm.onsubmit = async event => {
   const opened = editingProfile;
   const currentToken = token;
   const profile = {...extra,name,postal:byId("profile-postal").value.trim(),duration:Number(byId("profile-duration").value),start,end,
-    buffer:Number(byId("profile-buffer").value),bufferMode:byId("profile-buffer-mode").value,
+    buffer:0,bufferMode:"extra",
     days:Array.from(profileForm.querySelectorAll("[name=workday]:checked"),box => Number(box.value))};
   for (const key of ["maxKm","maxTravel","maxDay"]) profile[key] = profile[key] ? Number(profile[key]) : null;
   byId("profile-save").disabled = true;
@@ -685,11 +682,6 @@ function paddedMinutes(seconds) {
   return Math.ceil(seconds/900)*15;
 }
 const missingPostalTravelSeconds = 30*60;
-function plannedMinutes(seconds, profile, betweenAppointments, round) {
-  const travel = round ? paddedMinutes(seconds) : minutes(seconds);
-  if (!betweenAppointments || !profile?.buffer) return travel;
-  return profile.bufferMode==="min" ? Math.max(travel,profile.buffer) : travel+profile.buffer;
-}
 function gap(before, after, times, duration, lowerBound, upperBound, startLimits, profile) {
   if (!before?.timed || !after?.timed || before.end>=after.start) return null;
   const towardAssumed = !before.postal && !before.home;
@@ -700,10 +692,10 @@ function gap(before, after, times, duration, lowerBound, upperBound, startLimits
   if (profile?.maxTravel && Math.max(toward,onward)>profile.maxTravel*60) return null;
   const availableFrom = Math.max(lowerBound,before.end);
   const availableUntil = Math.min(upperBound,after.start);
-  const towardPadded = plannedMinutes(toward,profile,!before.home,true);
-  const onwardPadded = plannedMinutes(onward,profile,!after.endOfDay,true);
-  const rawArrival = availableFrom+plannedMinutes(toward,profile,!before.home,false)*60000;
-  const rawDeparture = availableUntil-(plannedMinutes(onward,profile,!after.endOfDay,false)+duration)*60000;
+  const towardPadded = paddedMinutes(toward);
+  const onwardPadded = paddedMinutes(onward);
+  const rawArrival = availableFrom+minutes(toward)*60000;
+  const rawDeparture = availableUntil-(minutes(onward)+duration)*60000;
   const rawStart = Math.max(rawArrival,startLimits?.first ?? -Infinity);
   const rawLast = Math.min(rawDeparture,startLimits?.last ?? Infinity);
   if (rawLast<rawStart) return null;
@@ -714,7 +706,7 @@ function gap(before, after, times, duration, lowerBound, upperBound, startLimits
   const tight = safeLast<safeStart;
   return {earliest:tight ? rawStart : safeStart,latestStart:tight ? rawLast : safeLast,
     waitFrom:tight ? rawArrival : safeArrival,waitUntil:tight ? rawDeparture : safeDeparture,
-    toward,onward,towardPadded,onwardPadded,towardAssumed,onwardAssumed,duration,tight,availableFrom,availableUntil,buffer:profile?.buffer ?? 0,
+    toward,onward,towardPadded,onwardPadded,towardAssumed,onwardAssumed,duration,tight,availableFrom,availableUntil,
     beforePostal:before.postal,afterPostal:after.postal,fromHome:Boolean(before.home),endOfDay:Boolean(after.endOfDay),
     rawSlack:Math.round((rawDeparture-rawArrival)/60000),paddedSlack:Math.round((safeLast-safeStart)/60000)};
 }
@@ -935,7 +927,7 @@ function renderFitSummary(slot,target) {
     (slot.endOfDay ? '<p>Danach ist kein weiterer Termin eingetragen.</p>'
       : '<p>'+escapeHtml(target)+' → nächster Termin'+(slot.afterPostal ? ': PLZ '+escapeHtml(slot.afterPostal) : ' ohne PLZ')+
         ': '+travelSummary(slot.onward,slot.onwardPadded,slot.onwardAssumed)+'</p>')+
-    (slot.buffer ? '<p>Terminpuffer laut Beraterprofil ist eingerechnet.</p>' : '')+'<p>'+remainder+'</p></div>';
+    '<p>'+remainder+'</p></div>';
 }
 async function openJourney(day, selectedSlot, scroll = true) {
   if (!selectedCalendar || !loadedWeek) return;

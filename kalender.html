@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=21" defer></script>
+<script src="kalender.js?v=22" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -93,8 +93,6 @@
       <label>Max. Entfernung (km)<input id="profile-max-km" type="number" min="1" max="1000"></label>
       <label>Max. Fahrzeit je Strecke (Min.)<input id="profile-max-travel" type="number" min="1" max="600"></label>
       <label>Max. Kundentermine pro Tag<input id="profile-max-day" type="number" min="1" max="50"></label>
-      <label>Terminpuffer (Min.)<input id="profile-buffer" type="number" min="0" max="480" required></label>
-      <label>Pufferberechnung<select id="profile-buffer-mode"><option value="extra">Zusätzlich zur Fahrtzeit</option><option value="min">Mindestens, inkl. Fahrtzeit</option></select></label>
       <label>Hinweise<input id="profile-note" type="text" maxlength="220"></label>
     </div>
     <fieldset><legend>Arbeitstage</legend><div class="profile-days">
