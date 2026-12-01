@@ -31,7 +31,7 @@ const geocodes = new Map();
 const drives = new Map();
 let geocodeQueue = Promise.resolve();
 let geocodeLast = 0;
-byId("day").value = dateFormatter.format(new Date());
+let selectedDay = dateFormatter.format(new Date());
 
 function calendarMidnight(day, addDays = 0, hour = 0) {
   const local = new Date(day+"T00:00:00Z");
@@ -159,7 +159,7 @@ function selectAdviser(calendar) {
 }
 function setDay(day) {
   if (!day) return;
-  byId("day").value = day;
+  selectedDay = day;
   if (loadedWeek === monday(day)) drawWeek();
   else { clearCalculation(); loadWeek(); }
 }
@@ -170,7 +170,7 @@ function eventQuery(from,to) {
 async function loadWeek(background = false) {
   if (!selectedCalendar || !token) return;
   const current = ++weekVersion;
-  const from = monday(byId("day").value);
+  const from = monday(selectedDay);
   const to = shiftDay(from,7);
   const calendar = selectedCalendar;
   if (!background) {
@@ -259,7 +259,7 @@ function timelineBlock(block, firstHour, plan) {
     escapeHtml(block.title)+'</strong>'+(travelLabel ? '<br><span>'+escapeHtml(travelLabel.slice(3))+'</span>' : '')+'</div>';
 }
 function drawWeek() {
-  const currentDay = byId("day").value;
+  const currentDay = selectedDay;
   const dates = timelineMode==="day" ? [currentDay] : Array.from({length:7},(_,i) => shiftDay(loadedWeek,i));
   const days = dates.map(dayBlocks);
   const blocks = days.flatMap(day => day.blocks);
@@ -303,10 +303,9 @@ async function refreshCalendar() {
 setInterval(refreshCalendar,45000);
 document.addEventListener("visibilitychange",refreshCalendar);
 byId("filter").oninput = drawAdvisers;
-byId("day").onchange = event => setDay(event.target.value || dateFormatter.format(new Date()));
 byId("today").onclick = () => setDay(dateFormatter.format(new Date()));
-byId("prev").onclick = () => setDay(shiftDay(byId("day").value || dateFormatter.format(new Date()),-7));
-byId("next").onclick = () => setDay(shiftDay(byId("day").value || dateFormatter.format(new Date()),7));
+byId("prev").onclick = () => setDay(shiftDay(selectedDay,-7));
+byId("next").onclick = () => setDay(shiftDay(selectedDay,7));
 
 function geocode(postal) {
   if (!geocodes.has(postal)) {
@@ -424,8 +423,9 @@ form.onsubmit = async event => {
   const accessToken = token;
   const selected = selectedCalendar;
   if (!selected) return;
+  setTimelineMode("week");
   const target = byId("postal").value.trim();
-  const day = byId("day").value;
+  const day = selectedDay;
   const from = monday(day);
   const weekDates = Array.from({length:7},(_,i) => shiftDay(from,i));
   const duration = Number(byId("duration").value);

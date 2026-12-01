@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="kalender.css?v=5">
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=5" defer></script>
+<script src="kalender.js?v=6" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -29,11 +29,10 @@
       <form id="planner">
         <div class="fields">
           <label>Neue PLZ<input id="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="z. B. 44227" required></label>
-          <label>Datum<input id="day" type="date" required></label>
           <label>Termindauer (Minuten)<input id="duration" type="number" min="5" max="480" step="1" value="60" required></label>
         </div>
         <p class="muted">Fahrzeiten sind Schätzungen auf PLZ-Ebene. Für die Berechnung werden PLZ und Koordinaten an Karten- und Routendienste übermittelt.</p>
-        <button id="calculate">Passende Zeiten anzeigen</button><p id="plan-status" role="status" class="muted"></p><p class="muted">Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></p>
+        <button id="calculate">Woche prüfen</button><p id="plan-status" role="status" class="muted"></p><p class="muted">Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></p>
       </form>
     </section>
     <section class="panel week-panel" aria-labelledby="calendar-title">
