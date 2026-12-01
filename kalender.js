@@ -271,7 +271,7 @@ function setDay(day) {
 }
 function eventQuery(from,to) {
   return {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(calendarMidnight(from)).toISOString(),
-    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(status,transparency,start,end,summary,location,colorId)"};
+    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(status,transparency,start,end,summary,location,description,colorId)"};
 }
 async function calendarEvents(calendar, from, to, accessToken) {
   const query = eventQuery(from,to);
@@ -482,12 +482,36 @@ function getDrives(target, postals) {
   }
   return drives.get(key);
 }
+function eventPostal(event) {
+  function plain(value) {
+    return String(value ?? "")
+      .replace(/<\s*br\b[^>]*>|<\/(?:p|div|li)>/gi,"\n")
+      .replace(/<[^>]*>/g," ")
+      .replace(/&(?:nbsp|#160|#xA0);/gi," ")
+      .replace(/https?:\/\/[^\s<>]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi," ");
+  }
+  function candidates(value) {
+    const clean = plain(value);
+    const explicit = clean.match(/\b(?:plz|postleitzahl|postal(?:\s+code)?)\s*[:=–-]?\s*(?:D[E]?[- ])?(\d{5})(?!\d)/i);
+    if (explicit) return {postal:explicit[1],rank:3};
+    const lines = clean.split(/\r?\n/).filter(line=>!/^\s*(?:tel(?:efon)?|mobil|handy|fax|kundennummer|vorgangsnummer|auftragsnummer)\b/i.test(line));
+    const text = lines.join("\n");
+    const address = text.match(/(?:^|[^\p{L}\d])(?:D[E]?[- ])?(\d{5})(?=[\t ,]+(?:[\p{L}][\p{L}\p{M}'’-]*))/imu);
+    if (address) return {postal:address[1],rank:2};
+    const values = new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\d])(\d{5})(?![\p{L}\d])/gu),match=>match[1]));
+    return values.size===1 ? {postal:values.values().next().value,rank:1} : null;
+  }
+  const routeLocation = candidates(event.location);
+  if (routeLocation) return routeLocation.postal;
+  const title = candidates(event.summary), description = candidates(event.description);
+  return ((description?.rank ?? 0)>(title?.rank ?? 0) ? description : title ?? description)?.postal;
+}
 function normalizeEvents(items, includeFree = false) {
   return items.filter(event => event.status !== "cancelled" && (includeFree || event.transparency !== "transparent")).map(event => {
     const timed = Boolean(event.start?.dateTime && event.end?.dateTime);
     const start = timed ? Date.parse(event.start.dateTime) : event.start?.date ? calendarMidnight(event.start.date) : NaN;
     const end = timed ? Date.parse(event.end.dateTime) : event.end?.date ? calendarMidnight(event.end.date) : NaN;
-    const postal = timed ? String(event.location ?? "").match(/(?:^|[^\d])(\d{5})(?:\s+[^\d]|\s*$)/)?.[1] : undefined;
+    const postal = timed ? eventPostal(event) : undefined;
     return {start,end,timed,postal,transparent:event.transparency === "transparent",colorId:event.colorId,title:event.summary || "Termin ohne Titel"};
   }).filter(event => Number.isFinite(event.start) && event.end>event.start)
     .sort((a,b) => a.start-b.start || b.end-a.end);
