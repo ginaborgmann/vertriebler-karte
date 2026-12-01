@@ -4,6 +4,7 @@ const byId = id => document.getElementById(id);
 const form = byId("planner");
 const planStatus = message => { byId("plan-status").textContent = message; };
 let routePlan = null;
+let timelineMode = "week";
 const googleScope = "https://www.googleapis.com/auth/calendar.readonly";
 const calendarBase = "https://www.googleapis.com/calendar/v3/";
 const berlin = "Europe/Berlin";
@@ -81,7 +82,6 @@ function reset() {
   byId("workspace").hidden = true;
   byId("calculate").disabled = false;
   byId("week").replaceChildren();
-  byId("day-agenda").replaceChildren();
   byId("connect").hidden = false;
   byId("disconnect").hidden = true;
   byId("calendars").replaceChildren();
@@ -160,9 +160,8 @@ function selectAdviser(calendar) {
 function setDay(day) {
   if (!day) return;
   byId("day").value = day;
-  clearCalculation();
   if (loadedWeek === monday(day)) drawWeek();
-  else loadWeek();
+  else { clearCalculation(); loadWeek(); }
 }
 function eventQuery(from,to) {
   return {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(calendarMidnight(from)).toISOString(),
@@ -179,8 +178,7 @@ async function loadWeek(background = false) {
     byId("calendar-title").textContent = adviserName(calendar);
     byId("week-status").textContent = "Kalender wird geladen …";
     byId("week").replaceChildren();
-    byId("day-agenda").replaceChildren();
-  }
+    }
   try {
     const items = await googleItems("calendars/"+encodeURIComponent(calendar.id)+"/events",eventQuery(from,to),token);
     if (current !== weekVersion) return;
@@ -202,76 +200,96 @@ async function loadWeek(background = false) {
     } else if (!background) byId("week-status").textContent = "Dieser Kalender konnte nicht geladen werden.";
   }
 }
-function drawWeek() {
-  const currentDay = byId("day").value;
-  const days = Array.from({length:7},(_,index) => {
-    const day = shiftDay(loadedWeek,index);
-    const start = calendarMidnight(day);
-    const end = calendarMidnight(day,1);
-    const events = weekEvents.filter(event => event.start<end && event.end>start);
-    const fits = routePlan?.day === day ? routePlan.slots.map(slot => ({...slot,fit:true,start:slot.earliest})) : [];
-    const entries = [...events,...fits].sort((a,b) => a.start-b.start).map(event => {
-      if (event.fit) return '<button type="button" class="fit-marker week-fit" title="'+escapeHtml(markerDetails(event))+
-        '">✓ Passt ab '+clock.format(event.earliest)+'</button>';
-      const time = event.timed ? (event.start<start ? "…" : clock.format(event.start))+"–"+
-        (event.end>end ? "…" : clock.format(event.end)) : "Ganztägig";
-      return '<div class="week-event" style="--event-color:'+eventColor(event)+'"><time>'+time+'</time><strong>'+escapeHtml(event.title)+'</strong></div>';
-    }).join("");
-    return '<section class="week-day"><h3><button type="button" class="day-pick" data-day="'+day+
-      '" aria-pressed="'+(day===currentDay)+'">'+weekday.format(start)+'</button></h3>'+
-      (entries || '<div class="muted">Keine Termine</div>')+'</section>';
-  });
-  const week = byId("week");
-  week.innerHTML = days.join("");
-  week.querySelectorAll("[data-day]").forEach(button => { button.onclick = () => setDay(button.dataset.day); });
-  week.querySelectorAll(".week-fit").forEach(button => { button.onclick = () => byId("day-agenda").scrollIntoView({block:"start"}); });
-  drawDayAgenda();
-}
 function validColor(value) {
   return /^#[0-9a-f]{6}$/i.test(value ?? "") ? value : "#86b69b";
 }
 function eventColor(event) {
   return validColor(eventColors[event.colorId]?.background || selectedCalendar?.backgroundColor);
 }
-function availableGaps(events,start,end) {
-  let cursor = start;
-  const gaps = [];
-  for (const event of events) {
-    if (event.transparent || event.end<=cursor || event.start>=end) continue;
-    if (event.start>cursor) gaps.push({start:cursor,end:event.start,free:true});
-    cursor = Math.max(cursor,event.end);
+function wallMinute(stamp) {
+  const parts = clock.formatToParts(stamp);
+  return Number(parts.find(part => part.type==="hour").value)*60+Number(parts.find(part => part.type==="minute").value);
+}
+function dayBlocks(day) {
+  const start = calendarMidnight(day), end = calendarMidnight(day,1);
+  const items = weekEvents.filter(event => event.start<end && event.end>start);
+  const bookings = items.filter(event => event.timed).map(event => ({
+    ...event, top:event.start<=start ? 0 : wallMinute(event.start), bottom:event.end>=end ? 1440 : wallMinute(event.end)
+  }));
+  const slots = (routePlan?.week===loadedWeek ? routePlan.days.get(day) ?? [] : []).map(slot => ({
+    ...slot,fit:true,top:wallMinute(slot.earliest),bottom:slot.latestStart+slot.duration*60000>=end ? 1440 : wallMinute(slot.latestStart+slot.duration*60000)
+  }));
+  return {day,allDay:items.filter(event => !event.timed),blocks:[...bookings,...slots].sort((a,b) => a.top-b.top || b.bottom-a.bottom)};
+}
+function positionBlocks(blocks) {
+  const lanes = [];
+  let group = [], clusterEnd = 0;
+  function flush() {
+    for (const block of group) block.columns = lanes.length;
+    group = [];
+    lanes.length = 0;
   }
-  if (cursor<end) gaps.push({start:cursor,end,free:true});
-  return gaps;
+  for (const block of blocks) {
+    if (group.length && block.top>=clusterEnd) flush();
+    let lane = lanes.findIndex(end => end<=block.top);
+    if (lane<0) lane = lanes.length;
+    lanes[lane] = block.bottom;
+    block.lane = lane;
+    clusterEnd = Math.max(clusterEnd,block.bottom);
+    group.push(block);
+  }
+  flush();
+  return blocks;
 }
-function drawDayAgenda() {
-  const day = byId("day").value;
-  const start = calendarMidnight(day);
-  const end = calendarMidnight(day,1);
-  const events = weekEvents.filter(event => event.start<end && event.end>start);
-  const gaps = availableGaps(events,calendarMidnight(day,0,8),calendarMidnight(day,0,18));
-  const plan = routePlan?.day === day ? routePlan : null;
-  const entries = [...events,...gaps].sort((a,b) => a.start-b.start);
-  const lines = entries.map(event => {
-    const time = event.free || event.timed ? (event.start<start ? "…" : clock.format(event.start))+"–"+
-      (event.end>=end ? "…" : clock.format(event.end)) : "Ganztägig";
-    if (event.free) {
-      const fits = (plan?.slots ?? []).filter(slot => slot.earliest>=event.start && slot.earliest<event.end);
-      const markers = fits.map(slot => '<span class="fit-marker">✓ '+escapeHtml(markerDetails(slot))+'</span>').join("");
-      return '<div class="day-line free"><time>'+time+'</time><div><strong>Frei · '+
-        Math.floor((event.end-event.start)/60000)+' Min.</strong>'+markers+'</div></div>';
-    }
-    const route = plan?.times.get(event.postal);
-    const travel = Number.isFinite(route?.to) && Number.isFinite(route?.from)
-      ? 'Zur neuen PLZ: '+minutes(route.to)+' Min. · Von dort hierher: '+minutes(route.from)+' Min.'
-      : plan && event.timed && !event.transparent ? 'Fahrzeit unbekannt' : '';
-    return '<div class="day-line'+(event.transparent ? ' transparent' : '')+'" style="--event-color:'+eventColor(event)+'"><time>'+
-      time+'</time><div><strong>'+escapeHtml(event.title)+(event.transparent ? ' · blockiert keine Zeit' : '')+'</strong>'+
-      (travel ? '<span class="event-travel">'+travel+'</span>' : '')+'</div></div>';
-  }).join("");
-  byId("day-agenda").innerHTML = '<h3>Tagesübersicht · '+shortDate.format(start)+'</h3>'+
-    '<p class="muted">Freie Kalenderzeit von 08:00 bis 18:00 Uhr. Passende Zeiten erscheinen nach der PLZ-Prüfung.</p>'+lines;
+function timelineBlock(block, firstHour, plan) {
+  const top = (block.top-firstHour*60)*.8;
+  const height = Math.max(2,(block.bottom-block.top)*.8);
+  const width = 100/block.columns;
+  const style = '--top:'+top+'px;--height:'+height+'px;--offset:'+(width*block.lane)+'%;--width:'+width+
+    '%;--event-color:'+eventColor(block);
+  if (block.fit) return '<div class="timeline-block fit" tabindex="0" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
+    '<time>'+clock.format(block.earliest)+'–'+clock.format(block.latestStart+block.duration*60000)+'</time><strong>✓ Passt</strong>'+
+    '<span> · '+block.duration+' Min.</span><br><span>'+minutes(block.toward)+' Min. hin · '+minutes(block.onward)+' Min. weiter</span></div>';
+  const range = clock.format(block.start)+'–'+clock.format(block.end);
+  const travel = plan?.times.get(block.postal);
+  const travelLabel = Number.isFinite(travel?.to) && Number.isFinite(travel?.from)
+    ? ' · '+minutes(travel.to)+' Min. zur neuen PLZ, '+minutes(travel.from)+' Min. von dort hierher' : '';
+  return '<div class="timeline-block'+(block.transparent ? ' transparent' : '')+'" tabindex="0" style="'+style+
+    '" title="'+escapeHtml(range+' · '+block.title+travelLabel)+'"><time>'+range+'</time><strong>'+
+    escapeHtml(block.title)+'</strong>'+(travelLabel ? '<br><span>'+escapeHtml(travelLabel.slice(3))+'</span>' : '')+'</div>';
 }
+function drawWeek() {
+  const currentDay = byId("day").value;
+  const dates = timelineMode==="day" ? [currentDay] : Array.from({length:7},(_,i) => shiftDay(loadedWeek,i));
+  const days = dates.map(dayBlocks);
+  const blocks = days.flatMap(day => day.blocks);
+  const firstHour = Math.min(7,...blocks.map(block => Math.floor(block.top/60)));
+  const lastHour = Math.max(23,...blocks.map(block => Math.ceil(block.bottom/60)));
+  const hours = lastHour-firstHour;
+  const header = days.map(({day}) => '<div class="timeline-head"><button type="button" class="day-pick" data-day="'+day+
+      '" aria-pressed="'+(day===currentDay)+'">'+weekday.format(calendarMidnight(day))+'</button></div>').join("");
+  const allDay = days.some(day => day.allDay.length) ? '<div class="timeline-all">Ganzt.</div>'+days.map(day =>
+    '<div class="timeline-all">'+day.allDay.map(event => '<div class="week-event" style="--event-color:'+
+      eventColor(event)+'">'+escapeHtml(event.title)+'</div>').join("")+'</div>').join("") : "";
+  const ruler = Array.from({length:hours},(_,i) => '<span class="timeline-hour">'+String(i+firstHour).padStart(2,"0")+':00</span>').join("");
+  const columns = days.map(day => '<div class="timeline-body" aria-label="'+weekday.format(calendarMidnight(day.day))+'">'+
+      positionBlocks(day.blocks).map(block => timelineBlock(block,firstHour,routePlan)).join("")+'</div>').join("");
+  const week = byId("week");
+  const x = week.scrollLeft, y = week.scrollTop;
+  week.innerHTML = '<div class="timeline" style="--columns:'+days.length+';--hours:'+hours+'">'+
+    '<div class="timeline-head timeline-clock">Uhr</div>'+header+allDay+'<div class="timeline-ruler">'+ruler+'</div>'+columns+'</div>';
+  week.scrollLeft = x;
+  week.scrollTop = y;
+  week.querySelectorAll("[data-day]").forEach(button => { button.onclick = () => setDay(button.dataset.day); });
+}
+function setTimelineMode(mode) {
+  timelineMode = mode;
+  byId("week-view").setAttribute("aria-pressed",String(mode==="week"));
+  byId("day-view").setAttribute("aria-pressed",String(mode==="day"));
+  if (loadedWeek) drawWeek();
+}
+byId("week-view").onclick = () => setTimelineMode("week");
+byId("day-view").onclick = () => setTimelineMode("day");
 async function refreshCalendar() {
   if (document.hidden || !selectedCalendar || !token || !loadedWeek || refreshingWeek) return;
   if (Date.now()>=tokenExpires) {
@@ -408,45 +426,46 @@ form.onsubmit = async event => {
   if (!selected) return;
   const target = byId("postal").value.trim();
   const day = byId("day").value;
+  const from = monday(day);
+  const weekDates = Array.from({length:7},(_,i) => shiftDay(from,i));
   const duration = Number(byId("duration").value);
-  const start = calendarMidnight(day);
   byId("calculate").disabled = true;
   routePlan = null;
-  planStatus("");
-  if (loadedWeek === monday(day)) drawWeek();
-  planStatus("Termine und Fahrzeiten werden geladen …");
+  if (loadedWeek === from) drawWeek();
+  planStatus("Termine und Fahrzeiten für die Woche werden berechnet …");
   try {
-    const items = await googleItems("calendars/"+encodeURIComponent(selected.id)+"/events",eventQuery(day,shiftDay(day,1)),accessToken);
+    const items = await googleItems("calendars/"+encodeURIComponent(selected.id)+"/events",eventQuery(from,shiftDay(from,7)),accessToken);
     const events = normalizeEvents(items);
     if (current !== revision) return;
-    const allPostals = Array.from(new Set(events.map(event => event.postal)
-      .filter(postal => postal && postal !== target))).sort();
+    const allPostals = Array.from(new Set(events.map(event => event.postal).filter(postal => postal && postal !== target)));
     const limited = allPostals.slice(0,12);
-    let times = new Map();
-    let routeProblem = "";
-    try { times = await getDrives(target,limited); } catch (error) { routeProblem = error.message; }
+    const times = await getDrives(target,limited);
     if (current !== revision) return;
     const now = new Date();
-    const lowerBound = Math.max(calendarMidnight(day,0,8),
-      dateFormatter.format(now) === day ? Math.ceil(now.getTime()/60000)*60000 : start);
-    const slots = findRouteSlots(events,times,duration,lowerBound,calendarMidnight(day,0,18));
-    routePlan = {day,slots,times};
-    if (loadedWeek === monday(day)) drawWeek();
-    planStatus(routeProblem || (slots.length
-      ? slots.length+" passende "+(slots.length===1 ? "Zeit im Kalender markiert." : "Zeiten im Kalender markiert.")
+    const today = dateFormatter.format(now);
+    const days = new Map(weekDates.map(date => {
+      const start = calendarMidnight(date), end = calendarMidnight(date,1);
+      const eventsForDay = events.filter(event => event.start<end && event.end>start);
+      const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
+      return [date,findRouteSlots(eventsForDay,times,duration,lower,end)];
+    }));
+    routePlan = {week:from,days,times};
+    if (loadedWeek === from) drawWeek();
+    const count = Array.from(days.values()).reduce((sum,slots) => sum+slots.length,0);
+    planStatus((count ? count+" "+(count===1 ? "passendes Zeitfenster markiert." : "passende Zeitfenster markiert.")
       : "Keine passende Lücke zwischen zwei Terminen mit bekannten Fahrzeiten gefunden.")+
-      (allPostals.length>limited.length ? " Für bis zu 12 verschiedene Termin-PLZ wurden Fahrzeiten berechnet." : ""));
-
+      (allPostals.length>limited.length ? " Berechnet wurden bis zu 12 verschiedene Termin-PLZ." : ""));
   } catch (error) {
     if (current !== revision) return;
     if (error.httpStatus === 401) {
       reset();
       status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
-    } else planStatus("Die Kalenderabfrage konnte nicht abgeschlossen werden.");
+    } else planStatus(error.message || "Die Kalenderabfrage konnte nicht abgeschlossen werden.");
   } finally {
     if (current === revision) byId("calculate").disabled = false;
   }
 };
+
 if (config.clientId) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(googleSessionKey) || "null");
