@@ -20,3 +20,16 @@ main,header{max-width:92rem}
 .week-event time{display:block;color:#d4e5da;font-variant-numeric:tabular-nums}
 .week-event strong{font-weight:600}
 @media(max-width:46rem){.calendar-layout{grid-template-columns:1fr}#calendars{max-height:12rem}}
+
+.advisers button{display:flex;align-items:center;gap:.55rem}
+.calendar-color{width:.8rem;height:.8rem;border-radius:50%;flex:none;border:1px solid #fff9;background:var(--event-color,#86b69b)}
+.week-event{border-left-color:var(--event-color,#86b69b)}
+.day-agenda{border-top:1px solid #405448;margin-top:1rem;padding-top:1rem}
+.day-agenda h3{margin:0 0 .45rem}
+.day-agenda .muted{margin:.25rem 0 .7rem}
+.day-line{display:grid;grid-template-columns:8rem minmax(0,1fr);gap:.5rem 1rem;margin:.5rem 0;padding:.65rem .8rem;border-radius:.55rem;border-left:4px solid var(--event-color,#86b69b);background:#23382e;overflow-wrap:anywhere}
+.day-line time{font-variant-numeric:tabular-nums;color:#e3eee8}
+.day-line.free{background:#263c2d;border-left-color:#c3e695;outline:1px dashed #7ba46b;outline-offset:-1px}
+.day-line.free strong{color:#dcf4ac}
+.day-line.transparent{background:#26302c}
+@media(max-width:34rem){.day-line{grid-template-columns:1fr;gap:.15rem}}

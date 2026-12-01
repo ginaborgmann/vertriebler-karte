@@ -15,6 +15,10 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g,char => escap
 const status = message => { byId("status").textContent = message; };
 const minutes = value => Math.ceil(value / 60);
 let token = "";
+let tokenExpires = 0;
+let eventColors = {};
+let refreshingWeek = false;
+const googleSessionKey = "mse-calendar-google-session-v1";
 let calendars = [];
 let selectedCalendar = null;
 let weekEvents = [];
@@ -27,8 +31,9 @@ let geocodeQueue = Promise.resolve();
 let geocodeLast = 0;
 byId("day").value = dateFormatter.format(new Date());
 
-function calendarMidnight(day, addDays = 0) {
+function calendarMidnight(day, addDays = 0, hour = 0) {
   const local = new Date(day+"T00:00:00Z");
+  local.setUTCHours(hour);
   local.setUTCDate(local.getUTCDate()+addDays);
   const target = local.getTime();
   let guess = target;
@@ -64,6 +69,9 @@ async function googleItems(path, query, accessToken) {
 function reset() {
   revision++;
   token = "";
+  tokenExpires = 0;
+  eventColors = {};
+  try { sessionStorage.removeItem(googleSessionKey); } catch {}
   calendars = [];
   selectedCalendar = null;
   weekVersion++;
@@ -72,18 +80,26 @@ function reset() {
   byId("workspace").hidden = true;
   byId("calculate").disabled = false;
   byId("week").replaceChildren();
+  byId("day-agenda").replaceChildren();
   byId("connect").hidden = false;
   byId("disconnect").hidden = true;
   byId("calendars").replaceChildren();
   results.replaceChildren();
 }
-async function connect(accessToken) {
+async function connect(accessToken, expiresAt) {
   token = accessToken;
+  tokenExpires = expiresAt;
+  try { sessionStorage.setItem(googleSessionKey,JSON.stringify({token,expiresAt})); } catch {}
   const current = ++revision;
   status("Google-Kalender werden geladen …");
-  const items = await googleItems("users/me/calendarList",{minAccessRole:"reader",maxResults:"250"},accessToken);
+  const [items, colors] = await Promise.all([
+    googleItems("users/me/calendarList",{minAccessRole:"reader",maxResults:"250"},accessToken),
+    request(calendarBase+"colors",{headers:{Authorization:"Bearer "+accessToken}}).catch(() => null)
+  ]);
   if (current !== revision) return;
-  calendars = items.filter(item => !item.deleted && !/holiday@group\.v\.calendar\.google\.com$/i.test(item.id));
+  eventColors = colors?.event ?? {};
+  calendars = items.filter(item => !item.deleted && !/holiday@group\.v\.calendar\.google\.com$/i.test(item.id))
+    .sort((a,b) => adviserName(a).localeCompare(adviserName(b),"de",{sensitivity:"base"}));
   byId("workspace").hidden = !calendars.length;
   byId("disconnect").hidden = false;
   byId("connect").hidden = true;
@@ -116,7 +132,11 @@ function drawAdvisers() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "secondary";
-    button.textContent = adviserName(calendar);
+    const dot = document.createElement("span");
+    dot.className = "calendar-color";
+    dot.setAttribute("aria-hidden","true");
+    dot.style.setProperty("--event-color",validColor(calendar.backgroundColor));
+    button.append(dot,adviserName(calendar));
     button.setAttribute("aria-pressed",String(calendar === selectedCalendar));
     button.onclick = () => selectAdviser(calendar);
     return button;
@@ -143,22 +163,31 @@ function setDay(day) {
 }
 function eventQuery(from,to) {
   return {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(calendarMidnight(from)).toISOString(),
-    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(status,transparency,start,end,summary,location)"};
+    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(status,transparency,start,end,summary,location,colorId)"};
 }
-async function loadWeek() {
+async function loadWeek(background = false) {
   if (!selectedCalendar || !token) return;
   const current = ++weekVersion;
   const from = monday(byId("day").value);
   const to = shiftDay(from,7);
   const calendar = selectedCalendar;
-  loadedWeek = "";
-  byId("calendar-title").textContent = adviserName(calendar);
-  byId("week-status").textContent = "Kalender wird geladen …";
-  byId("week").replaceChildren();
+  if (!background) {
+    loadedWeek = "";
+    byId("calendar-title").textContent = adviserName(calendar);
+    byId("week-status").textContent = "Kalender wird geladen …";
+    byId("week").replaceChildren();
+    byId("day-agenda").replaceChildren();
+  }
   try {
     const items = await googleItems("calendars/"+encodeURIComponent(calendar.id)+"/events",eventQuery(from,to),token);
     if (current !== weekVersion) return;
-    weekEvents = normalizeEvents(items,true);
+    const nextEvents = normalizeEvents(items,true);
+    if (background && JSON.stringify(weekEvents) === JSON.stringify(nextEvents)) return;
+    if (background && (results.childElementCount || byId("calculate").disabled)) {
+      clearCalculation();
+      status("Kalender aktualisiert. Prüfe die Fahrzeiten erneut, um die Änderungen einzubeziehen.");
+    }
+    weekEvents = nextEvents;
     loadedWeek = from;
     byId("week-status").textContent = shortDate.format(calendarMidnight(from))+" – "+shortDate.format(calendarMidnight(shiftDay(from,6)));
     drawWeek();
@@ -167,7 +196,7 @@ async function loadWeek() {
     if (error.httpStatus === 401) {
       reset();
       status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
-    } else byId("week-status").textContent = "Dieser Kalender konnte nicht geladen werden.";
+    } else if (!background) byId("week-status").textContent = "Dieser Kalender konnte nicht geladen werden.";
   }
 }
 function drawWeek() {
@@ -179,7 +208,7 @@ function drawWeek() {
     const entries = weekEvents.filter(event => event.start<end && event.end>start).map(event => {
       const time = event.timed ? (event.start<start ? "…" : clock.format(event.start))+"–"+
         (event.end>end ? "…" : clock.format(event.end)) : "Ganztägig";
-      return '<div class="week-event"><time>'+time+'</time><strong>'+escapeHtml(event.title)+'</strong></div>';
+      return '<div class="week-event" style="--event-color:'+eventColor(event)+'"><time>'+time+'</time><strong>'+escapeHtml(event.title)+'</strong></div>';
     }).join("");
     return '<section class="week-day"><h3><button type="button" class="day-pick" data-day="'+day+
       '" aria-pressed="'+(day===currentDay)+'">'+weekday.format(start)+'</button></h3>'+
@@ -188,7 +217,55 @@ function drawWeek() {
   const week = byId("week");
   week.innerHTML = days.join("");
   week.querySelectorAll("[data-day]").forEach(button => { button.onclick = () => setDay(button.dataset.day); });
+  drawDayAgenda();
 }
+function validColor(value) {
+  return /^#[0-9a-f]{6}$/i.test(value ?? "") ? value : "#86b69b";
+}
+function eventColor(event) {
+  return validColor(eventColors[event.colorId]?.background || selectedCalendar?.backgroundColor);
+}
+function availableGaps(events,start,end) {
+  let cursor = start;
+  const gaps = [];
+  for (const event of events) {
+    if (event.transparent || event.end<=cursor || event.start>=end) continue;
+    if (event.start>cursor) gaps.push({start:cursor,end:event.start,free:true});
+    cursor = Math.max(cursor,event.end);
+  }
+  if (cursor<end) gaps.push({start:cursor,end,free:true});
+  return gaps;
+}
+function drawDayAgenda() {
+  const day = byId("day").value;
+  const start = calendarMidnight(day);
+  const end = calendarMidnight(day,1);
+  const events = weekEvents.filter(event => event.start<end && event.end>start);
+  const gaps = availableGaps(events,calendarMidnight(day,0,8),calendarMidnight(day,0,18));
+  const entries = [...events,...gaps].sort((a,b) => a.start-b.start);
+  const lines = entries.map(event => {
+    const time = event.free || event.timed ? (event.start<start ? "…" : clock.format(event.start))+"–"+
+      (event.end>=end ? "…" : clock.format(event.end)) : "Ganztägig";
+    if (event.free) return '<div class="day-line free"><time>'+time+'</time><strong>Frei · '+
+      Math.floor((event.end-event.start)/60000)+' Min.</strong></div>';
+    return '<div class="day-line'+(event.transparent ? ' transparent' : '')+'" style="--event-color:'+eventColor(event)+'"><time>'+
+      time+'</time><strong>'+escapeHtml(event.title)+(event.transparent ? ' · blockiert keine Zeit' : '')+'</strong></div>';
+  }).join("");
+  byId("day-agenda").innerHTML = '<h3>Tagesübersicht · '+shortDate.format(start)+'</h3>'+
+    '<p class="muted">Freie Kalenderzeit von 08:00 bis 18:00 Uhr. Fahrtzeiten prüfst du unten per PLZ.</p>'+lines;
+}
+async function refreshCalendar() {
+  if (document.hidden || !selectedCalendar || !token || !loadedWeek || refreshingWeek) return;
+  if (Date.now()>=tokenExpires) {
+    reset();
+    status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
+    return;
+  }
+  refreshingWeek = true;
+  try { await loadWeek(true); } finally { refreshingWeek = false; }
+}
+setInterval(refreshCalendar,45000);
+document.addEventListener("visibilitychange",refreshCalendar);
 byId("filter").oninput = drawAdvisers;
 byId("day").onchange = event => setDay(event.target.value || dateFormatter.format(new Date()));
 byId("today").onclick = () => setDay(dateFormatter.format(new Date()));
@@ -241,7 +318,7 @@ function normalizeEvents(items, includeFree = false) {
     const start = timed ? Date.parse(event.start.dateTime) : event.start?.date ? calendarMidnight(event.start.date) : NaN;
     const end = timed ? Date.parse(event.end.dateTime) : event.end?.date ? calendarMidnight(event.end.date) : NaN;
     const postal = timed ? String(event.location ?? "").match(/(?:^|[^\d])(\d{5})(?:\s+[^\d]|\s*$)/)?.[1] : undefined;
-    return {start,end,timed,postal,title:event.summary || "Termin ohne Titel"};
+    return {start,end,timed,postal,transparent:event.transparency === "transparent",colorId:event.colorId,title:event.summary || "Termin ohne Titel"};
   }).filter(event => Number.isFinite(event.start) && event.end>event.start)
     .sort((a,b) => a.start-b.start || b.end-a.end);
 }
@@ -294,10 +371,10 @@ byId("connect").onclick = () => {
         status("Google-Kalenderzugriff wurde nicht freigegeben.");
         return;
       }
-      connect(reply.access_token).catch(() => { reset(); status("Google-Kalender konnten nicht geladen werden."); });
+      connect(reply.access_token,Date.now()+Number(reply.expires_in || 3600)*1000).catch(() => { reset(); status("Google-Kalender konnten nicht geladen werden."); });
     }
   });
-  client.requestAccessToken({prompt:"select_account"});
+  client.requestAccessToken({prompt:""});
 };
 byId("disconnect").onclick = () => {
   const accessToken = token;
@@ -350,3 +427,11 @@ form.onsubmit = async event => {
     if (current === revision) byId("calculate").disabled = false;
   }
 };
+if (config.clientId) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(googleSessionKey) || "null");
+    if (saved?.token && saved.expiresAt>Date.now()) {
+      connect(saved.token,saved.expiresAt).catch(() => { reset(); status("Bitte verbinde deinen Google-Kalender erneut."); });
+    } else if (saved) reset();
+  } catch {}
+}
