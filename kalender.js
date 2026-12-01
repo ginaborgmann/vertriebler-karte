@@ -493,18 +493,34 @@ async function calendarEvents(calendar, from, to, accessToken) {
 }
 async function loadWeek(background = false) {
   if (!selectedCalendar || !token || endIdleSession()) return;
-  if (needsGoogleToken()) { googleTokenExpired(); return; }
   const current = ++weekVersion;
   const from = monday(selectedDay);
   const to = shiftDay(from,7);
   const calendar = selectedCalendar;
   const accessToken = token;
+  const range = shortDate.format(calendarMidnight(from))+" – "+shortDate.format(calendarMidnight(shiftDay(from,6)));
+  const retry = byId("week-retry");
+  const weekStatus = byId("week-status");
   if (!background) {
+    retry.hidden = true;
     loadedWeek = "";
+    weekEvents = [];
     byId("calendar-title").textContent = adviserName(calendar);
-    byId("week-status").textContent = "Kalender wird geladen …";
+    weekStatus.textContent = range+" · Kalender wird geladen …";
     byId("week").replaceChildren();
     }
+  function showExpiredWeek() {
+    googleTokenExpired();
+    if (!background) {
+      weekStatus.textContent = range+" · Google-Zugriff abgelaufen.";
+      retry.textContent = "Google-Zugriff erneuern";
+      retry.hidden = false;
+    }
+  }
+  if (needsGoogleToken()) {
+    showExpiredWeek();
+    return;
+  }
   try {
     const items = await calendarEvents(calendar,from,to,accessToken);
     if (current !== weekVersion) return;
@@ -516,16 +532,23 @@ async function loadWeek(background = false) {
     }
     weekEvents = nextEvents;
     loadedWeek = from;
-    byId("week-status").textContent = shortDate.format(calendarMidnight(from))+" – "+shortDate.format(calendarMidnight(shiftDay(from,6)));
+    weekStatus.textContent = range+(weekEvents.length ? "" : " · Keine Termine in dieser Woche");
     drawWeek();
     if (calendar.accessRole==="freeBusyReader") planStatus("Dieser Kalender gibt nur Belegtzeiten frei. Für Fahrzeiten werden Terminorte benötigt.");
     else if (activeSearch) calculateWeek(false);
     else if (journeyDay) openJourney(journeyDay,undefined,false);
   } catch (error) {
     if (current !== weekVersion || token!==accessToken) return;
-    if (error.httpStatus === 401) {
-      googleTokenExpired();
-    } else if (!background) byId("week-status").textContent = "Dieser Kalender konnte nicht geladen werden.";
+    if (error.httpStatus === 401) showExpiredWeek();
+    else if (!background) {
+      const reason = error.httpStatus===403 ? "Google verweigert den Kalenderzugriff (HTTP 403)." :
+        error.httpStatus===429 ? "Google erhält gerade zu viele Anfragen (HTTP 429)." :
+        error.httpStatus ? "Google meldet HTTP "+error.httpStatus+"." :
+        "Kalender konnte gerade nicht geladen werden.";
+      weekStatus.textContent = range+" · "+reason;
+      retry.textContent = "Woche erneut laden";
+      retry.hidden = false;
+    }
   }
 }
 function validColor(value) {
@@ -645,6 +668,11 @@ byId("filter").oninput = drawAdvisers;
 byId("today").onclick = () => setDay(dateFormatter.format(new Date()));
 byId("prev").onclick = () => setDay(shiftDay(selectedDay,-7));
 byId("next").onclick = () => setDay(shiftDay(selectedDay,7));
+byId("week-retry").onclick = () => {
+  if (endIdleSession()) return;
+  if (needsGoogleToken()) startGoogleConnection();
+  else loadWeek();
+};
 
 function geocode(postal) {
   if (!geocodes.has(postal)) {
