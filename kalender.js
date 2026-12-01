@@ -287,7 +287,6 @@ function planningCard(profile, name, postal) {
   const cards = [
     ["Termindauer",profile.duration+" Min."],["Arbeitstage",planningDays(profile.days)],
     ["Terminstart",profile.start+"–"+profile.end+" Uhr"],["Start-PLZ",postal || "Offen"],
-    ["Max. Entfernung",num(profile.maxKm,"km")],["Max. Fahrzeit",num(profile.maxTravel,"Min.")],
     ["Max. Termine pro Tag",num(profile.maxDay,"Termine")],
   ];
   if (profile.satStart && profile.satEnd && profile.days.includes(6)) cards.push(["Terminstart Sa",profile.satStart+"–"+profile.satEnd+" Uhr"]);
@@ -389,7 +388,7 @@ function openProfile(calendar) {
 }
 const profileFields = {
   "profile-phone":"phone","profile-window-end":"windowEnd","profile-sat-start":"satStart","profile-sat-end":"satEnd",
-  "profile-max-km":"maxKm","profile-max-travel":"maxTravel","profile-max-day":"maxDay","profile-note":"note"
+  "profile-max-day":"maxDay","profile-note":"note"
 };
 function applySelectedProfile(previous, forceDuration) {
   if (!selectedCalendar) return;
@@ -419,9 +418,9 @@ profileForm.onsubmit = async event => {
   const opened = editingProfile;
   const currentToken = token;
   const profile = {...extra,name,postal:byId("profile-postal").value.trim(),duration:Number(byId("profile-duration").value),start,end,
-    buffer:0,bufferMode:"extra",
+    buffer:0,bufferMode:"extra",maxKm:opened?.data?.maxKm ?? null,maxTravel:opened?.data?.maxTravel ?? null,
     days:Array.from(profileForm.querySelectorAll("[name=workday]:checked"),box => Number(box.value))};
-  for (const key of ["maxKm","maxTravel","maxDay"]) profile[key] = profile[key] ? Number(profile[key]) : null;
+  profile.maxDay = profile.maxDay ? Number(profile.maxDay) : null;
   byId("profile-save").disabled = true;
   byId("profile-error").textContent = "Profil wird für das Team gespeichert …";
   try {
@@ -732,16 +731,15 @@ function getDrives(target, postals) {
     });
     const [targetCoord,...coords] = await Promise.all([targetLookup,...missing.map(postal => geocode(postal).catch(() => null))]);
     if (!targetCoord) throw new Error("Die neue PLZ konnte nicht aufgelöst werden.");
-    result.set(target,{to:0,from:0,toDistance:0,coord:targetCoord});
+    result.set(target,{to:0,from:0,coord:targetCoord});
     const resolved = missing.map((postal,index) => ({postal,coord:coords[index]})).filter(item => item.coord);
     if (!resolved.length) return result;
     const positions = [targetCoord,...resolved.map(item => item.coord)].map(coord => coord.join(",")).join(";");
-    const table = (config.routing || "https://router.project-osrm.org")+"/table/v1/driving/"+positions+"?annotations=";
-    const data = await request(table+"duration,distance").catch(() => request(table+"duration"));
+    const table = (config.routing || "https://router.project-osrm.org")+"/table/v1/driving/"+positions+"?annotations=duration";
+    const data = await request(table);
     if (data.code !== "Ok" || !data.durations) throw new Error("Fahrzeiten konnten nicht berechnet werden.");
     resolved.forEach((item,index) => {
-      const leg = {to:data.durations[index+1]?.[0],from:data.durations[0]?.[index+1],
-        toDistance:data.distances?.[index+1]?.[0],coord:item.coord};
+      const leg = {to:data.durations[index+1]?.[0],from:data.durations[0]?.[index+1],coord:item.coord};
       result.set(item.postal,leg);
       if (Number.isFinite(leg.to) && Number.isFinite(leg.from)) {
         if (driveLegs.size>=400) driveLegs.delete(driveLegs.keys().next().value);
@@ -795,14 +793,13 @@ function paddedMinutes(seconds) {
   return Math.ceil(seconds/900)*15;
 }
 const missingPostalTravelSeconds = 30*60;
-function gap(before, after, times, duration, lowerBound, upperBound, startLimits, profile) {
+function gap(before, after, times, duration, lowerBound, upperBound, startLimits) {
   if (!before?.timed || !after?.timed || before.end>=after.start) return null;
   const towardAssumed = !before.postal && !before.home;
   const onwardAssumed = !after.postal && !after.endOfDay;
   const toward = towardAssumed ? missingPostalTravelSeconds : times.get(before.postal)?.to;
   const onward = after.endOfDay ? 0 : onwardAssumed ? missingPostalTravelSeconds : times.get(after.postal)?.from;
   if (!Number.isFinite(toward) || !Number.isFinite(onward)) return null;
-  if (profile?.maxTravel && Math.max(toward,onward)>profile.maxTravel*60) return null;
   const availableFrom = Math.max(lowerBound,before.end);
   const availableUntil = Math.min(upperBound,after.start);
   const towardPadded = paddedMinutes(toward);
@@ -823,16 +820,16 @@ function gap(before, after, times, duration, lowerBound, upperBound, startLimits
     beforePostal:before.postal,afterPostal:after.postal,fromHome:Boolean(before.home),endOfDay:Boolean(after.endOfDay),
     rawSlack:Math.round((rawDeparture-rawArrival)/60000),paddedSlack:Math.round((safeLast-safeStart)/60000)};
 }
-function findRouteSlots(events, times, duration, lowerBound, upperBound, home, morningStart, startLimits, profile) {
+function findRouteSlots(events, times, duration, lowerBound, upperBound, home, morningStart, startLimits) {
   let previous = home ? {timed:true,home:true,postal:home,end:morningStart} : undefined;
   const slots = [];
   for (const event of events) {
-    const candidate = gap(previous,event,times,duration,lowerBound,upperBound,startLimits,profile);
+    const candidate = gap(previous,event,times,duration,lowerBound,upperBound,startLimits);
     if (candidate) slots.push(recommendStart(candidate));
     if (!previous || event.end>previous.end) previous = event;
   }
   if (startLimits) {
-    const finalSlot = gap(previous,{timed:true,start:upperBound,endOfDay:true},times,duration,lowerBound,upperBound,startLimits,profile);
+    const finalSlot = gap(previous,{timed:true,start:upperBound,endOfDay:true},times,duration,lowerBound,upperBound,startLimits);
     if (finalSlot) slots.push(recommendStart(finalSlot));
   }
   return slots;
@@ -1219,18 +1216,6 @@ async function calculateWeek(explicit) {
     const allPostals = Array.from(new Set([home,...events.map(event => event.postal)].filter(postal => postal && postal !== target)));
     const limited = allPostals.slice(0,12);
     const times = await getDrives(target,limited);
-    let distanceIssue = "";
-    if (profile?.maxKm) {
-      const leg = times.get(home);
-      let distance = leg?.toDistance;
-      if (!Number.isFinite(distance) && leg?.coord && times.get(target)?.coord) {
-        distance = await roadRoute([leg.coord,times.get(target).coord]).then(route=>route.distance).catch(()=>null);
-      }
-      if (!Number.isFinite(distance)) distanceIssue = home
-        ? "Der Routendienst konnte die Entfernung ab "+home+" nicht ermitteln. Die Kilometergrenze lässt sich deshalb gerade nicht prüfen."
-        : "Für dieses Profil fehlt die Start-PLZ. Ergänze sie unter „Bearbeiten“, damit die Kilometergrenze geprüft werden kann.";
-      else if (distance>profile.maxKm*1000) distanceIssue = "Die neue PLZ liegt rund "+(distance/1000).toLocaleString("de-DE",{maximumFractionDigits:1})+" km von der Start-PLZ entfernt (Limit: "+profile.maxKm+" km).";
-    }
     if (current !== revision) return;
     const now = new Date();
     const today = dateFormatter.format(now);
@@ -1239,11 +1224,11 @@ async function calculateWeek(explicit) {
       const eventsForDay = events.filter(event => event.start<end && event.end>start);
       const work = workPeriod(date,selected);
       const customerAppointments = eventsForDay.filter(event=>event.timed && event.postal).length;
-      if (distanceIssue || work?.off || (profile?.maxDay && customerAppointments>=profile.maxDay)) return [date,[]];
+      if (work?.off || (profile?.maxDay && customerAppointments>=profile.maxDay)) return [date,[]];
       const at = minute => calendarMidnight(date,0,Math.floor(minute/60))+(minute%60)*60000;
       const limits = work ? {first:at(work.start),last:at(work.end)} : null;
       const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
-      return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,work ? start : calendarMidnight(date,0,8),limits,profile)];
+      return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,work ? start : calendarMidnight(date,0,8),limits)];
     }));
     const best = bestWeeklySlot(days);
     if (best) best.best = true;
@@ -1251,11 +1236,11 @@ async function calculateWeek(explicit) {
     if (loadedWeek === from) drawWeek();
     if (journeyDay && monday(journeyDay)===from) openJourney(journeyDay,undefined,false);
     const count = Array.from(days.values()).reduce((sum,slots) => sum+slots.length,0);
-    planStatus(distanceIssue || ((count ? count+" "+(count===1 ? "passendes Zeitfenster markiert." : "passende Zeitfenster markiert.")
+    planStatus((count ? count+" "+(count===1 ? "passendes Zeitfenster markiert." : "passende Zeitfenster markiert.")
       : "Keine passende Lücke mit den berechneten oder pauschalen Fahrzeiten gefunden.")+
       (best ? " Bester Vorschlag: "+weekday.format(best.recommended)+", "+recommendationRange(best)+" Uhr"+(best.tight ? " (knapp)." : ".") : "")+
       (!home ? " Für die Zeit vor dem ersten Termin fehlt die Start-PLZ. Du kannst sie in der Tagesroute ergänzen und die Woche erneut prüfen." : "")+
-      (allPostals.length>limited.length ? " Berechnet wurden bis zu 12 verschiedene Termin-PLZ." : "")));
+      (allPostals.length>limited.length ? " Berechnet wurden bis zu 12 verschiedene Termin-PLZ." : ""));
   } catch (error) {
     if (current !== revision) return;
     if (error.httpStatus === 401) {
