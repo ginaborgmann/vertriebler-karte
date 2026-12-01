@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=8">
+<link rel="stylesheet" href="kalender.css?v=10">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=9" defer></script>
+<script src="kalender.js?v=10" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -51,7 +51,7 @@
         </div>
       </div>
       <p id="week-status" class="muted" role="status"></p>
-      <p class="muted calendar-legend"><span>■</span> Passt mit gerundeter Fahrzeit <span class="legend-tight">■</span> Knapp: passt nach Schätzung</p>
+      <p class="muted calendar-legend"><span>■</span> Passt mit gerundeter Fahrzeit <span class="legend-tight">■</span> Knapp: passt nach Schätzung <span class="legend-best">★</span> Bester Vorschlag</p>
       <div id="week"></div>
 
     </section>

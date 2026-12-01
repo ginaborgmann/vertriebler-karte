@@ -257,9 +257,9 @@ function timelineBlock(block, firstHour, plan) {
   const width = 100/block.columns;
   const style = '--top:'+top+'px;--height:'+height+'px;--offset:'+(width*block.lane)+'%;--width:'+width+
     '%;--event-color:'+eventColor(block);
-  if (block.fit) return '<button type="button" class="timeline-block fit'+(block.tight ? ' tight' : '')+'" data-journey-day="'+block.day+'" data-journey-slot="'+block.earliest+'" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
-    '<time>'+clock.format(block.earliest)+'–'+clock.format(block.latestStart+block.duration*60000)+'</time><strong>'+(block.tight ? 'Knapp' : '✓ Passt')+'</strong>'+
-    '<span> · '+block.duration+' Min.</span><br><span>'+minutes(block.toward)+' → '+block.towardPadded+' Min. hin · '+minutes(block.onward)+' → '+block.onwardPadded+' Min. weiter</span></button>';
+  if (block.fit) return '<button type="button" class="timeline-block fit'+(block.tight ? ' tight' : '')+(block.best ? ' best-fit' : '')+'" data-journey-day="'+block.day+'" data-journey-slot="'+block.earliest+'" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
+    '<time>'+clock.format(block.earliest)+'–'+clock.format(block.latestStart+block.duration*60000)+'</time><strong>'+(block.best ? '★ Bester Vorschlag' : block.tight ? 'Knapp' : '✓ Passt')+'</strong>'+
+    '<span> · '+clock.format(block.recommended)+' Uhr</span><br><span>'+minutes(block.toward)+' → '+block.towardPadded+' Min. hin · '+minutes(block.onward)+' → '+block.onwardPadded+' Min. weiter</span></button>';
   const range = clock.format(block.start)+'–'+clock.format(block.end);
   const travel = plan?.times.get(block.postal);
   const travelLabel = Number.isFinite(travel?.to) && Number.isFinite(travel?.from)
@@ -404,16 +404,34 @@ function findRouteSlots(events, times, duration, lowerBound, upperBound, home, m
   const slots = [];
   for (const event of events) {
     const candidate = gap(previous,event,times,duration,lowerBound,upperBound);
-    if (candidate) slots.push(candidate);
+    if (candidate) slots.push(recommendStart(candidate));
     if (!previous || event.end>previous.end) previous = event;
   }
   return slots;
+}
+function recommendStart(slot) {
+  const window = slot.latestStart-slot.earliest;
+  const preferred = slot.fromHome ? Math.floor(slot.latestStart/60000)*60000 :
+    Math.round((slot.earliest+window/2)/60000)*60000;
+  const recommended = Math.max(slot.earliest,Math.min(slot.latestStart,preferred));
+  const waitBefore = slot.fromHome ? 0 : Math.round((recommended-slot.earliest)/60000);
+  const waitAfter = Math.round((slot.latestStart-recommended)/60000);
+  return {...slot,recommended,waitBefore,waitAfter};
+}
+function bestWeeklySlot(days) {
+  const candidates = Array.from(days.values()).flat();
+  candidates.sort((a,b) => Number(a.tight)-Number(b.tight) ||
+    Math.max(a.waitBefore,a.waitAfter)-Math.max(b.waitBefore,b.waitAfter) ||
+    a.waitBefore+a.waitAfter-b.waitBefore-b.waitAfter ||
+    a.toward+a.onward-b.toward-b.onward ||
+    a.recommended-b.recommended);
+  return candidates[0];
 }
 function markerDetails(slot) {
   const start = clock.format(slot.earliest);
   const last = clock.format(slot.latestStart);
   return (slot.tight ? 'Knapp' : 'Passt')+' '+(start===last ? 'um '+start : 'ab '+start+' bis '+last)+
-    ' Uhr · '+minutes(slot.toward)+' Min. hin ('+slot.towardPadded+' gerundet) · '+
+    ' Uhr · empfohlen '+clock.format(slot.recommended)+' Uhr · '+minutes(slot.toward)+' Min. hin ('+slot.towardPadded+' gerundet) · '+
     minutes(slot.onward)+' Min. weiter ('+slot.onwardPadded+' gerundet)';
 }
 
@@ -495,7 +513,7 @@ function journeyStops(day, home, proposal, postal) {
   const meetings = weekEvents.filter(event => event.timed && !event.transparent && event.start<end && event.end>start)
     .map(event => ({...event,kind:"existing"}));
   if (proposal) meetings.push({
-    title:"Vorgeschlagener Termin",postal,start:proposal.earliest,end:proposal.earliest+proposal.duration*60000,kind:"proposed"
+    title:"Vorgeschlagener Termin",postal,start:proposal.recommended,end:proposal.recommended+proposal.duration*60000,kind:"proposed"
   });
   meetings.sort((a,b) => a.start-b.start);
   return [{title:"Startgebiet",postal:home,kind:"home"},...meetings];
@@ -569,7 +587,10 @@ function renderFitSummary(slot,target) {
   const remainder = slot.tight
     ? 'Nach Schätzung bleiben '+slot.rawSlack+' Min. übrig. Mit Rundung fehlen '+(-slot.paddedSlack)+' Min.'
     : 'Mit aufgerundeter Fahrt bleiben '+slot.paddedSlack+' Min. übrig.';
-  return '<div class="fit-review'+(slot.tight ? ' tight' : '')+'"><strong>'+escapeHtml(markerDetails(slot))+'</strong>'+
+  return '<div class="fit-review'+(slot.tight ? ' tight' : '')+'"><strong>'+(slot.best ? '★ Bester Vorschlag: ' : 'Empfohlener Start: ')+
+    clock.format(slot.recommended)+' Uhr</strong>'+
+    '<p>'+escapeHtml(markerDetails(slot))+'</p>'+
+    '<p>Wartezeit vor Ort vor dem Termin: '+slot.waitBefore+' Min. · danach: '+slot.waitAfter+' Min. '+(slot.tight ? '(nach geschätzter Fahrt)' : '(nach aufgerundeter Fahrt)')+'</p>'+
     '<p>Lücke '+clock.format(slot.availableFrom)+'–'+clock.format(slot.availableUntil)+' Uhr · '+length+' Min. · Termin '+slot.duration+' Min.</p>'+
     '<p>'+(slot.fromHome ? 'Start-PLZ ' : 'Vorheriger Termin: PLZ ')+escapeHtml(slot.beforePostal)+
     ' → '+escapeHtml(target)+': '+minutes(slot.toward)+' Min. geschätzt, '+slot.towardPadded+' Min. aufgerundet</p>'+
@@ -584,12 +605,12 @@ async function openJourney(day, selectedSlot, scroll = true) {
   const prior = journeyDay===day && !scroll ? Number(byId("journey-option").value) : NaN;
   journeyDay = day;
   const candidates = routePlan?.days.get(day) ?? [];
-  const proposal = candidates.find(slot => slot.earliest===(selectedSlot ?? prior)) ?? candidates[0];
+  const proposal = candidates.find(slot => slot.earliest===(selectedSlot ?? prior)) ?? bestWeeklySlot(new Map([[day,candidates]]));
   const options = byId("journey-option");
   options.replaceChildren(...candidates.map(slot => {
     const option = document.createElement("option");
     option.value = String(slot.earliest);
-    option.textContent = clock.format(slot.earliest)+" Uhr · "+slot.duration+" Min.";
+    option.textContent = (slot.best ? "★ " : "")+clock.format(slot.recommended)+" Uhr · "+slot.duration+" Min.";
     return option;
   }));
   options.value = proposal ? String(proposal.earliest) : "";
@@ -704,12 +725,15 @@ form.onsubmit = async event => {
       const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
       return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,calendarMidnight(date,0,8))];
     }));
+    const best = bestWeeklySlot(days);
+    if (best) best.best = true;
     routePlan = {week:from,days,times,target};
     if (loadedWeek === from) drawWeek();
     if (journeyDay && monday(journeyDay)===from) openJourney(journeyDay,undefined,false);
     const count = Array.from(days.values()).reduce((sum,slots) => sum+slots.length,0);
     planStatus((count ? count+" "+(count===1 ? "passendes Zeitfenster markiert." : "passende Zeitfenster markiert.")
       : "Keine passende Lücke mit bekannten Fahrzeiten gefunden.")+
+      (best ? " Bester Vorschlag: "+weekday.format(best.recommended)+" um "+clock.format(best.recommended)+" Uhr"+(best.tight ? " (knapp)." : ".") : "")+
       (!home ? " Für die Zeit vor dem ersten Termin fehlt die Start-PLZ. Du kannst sie in der Tagesroute ergänzen und die Woche erneut prüfen." : "")+
       (allPostals.length>limited.length ? " Berechnet wurden bis zu 12 verschiedene Termin-PLZ." : ""));
   } catch (error) {

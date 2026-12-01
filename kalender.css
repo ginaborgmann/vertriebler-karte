@@ -63,3 +63,5 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 
 .timeline-block.fit.tight{background:#58451b;color:#fff4c9;border-color:#ffe28c}.timeline-block.fit.tight time,.calendar-legend .legend-tight{color:#ffe28c}.calendar-legend .legend-tight{margin-left:.8rem}
 .fit-review{background:#263e29;border:1px solid #9aca7d;border-radius:.65rem;padding:.65rem .8rem;margin:.5rem 0}.fit-review.tight{background:#493b20;border-color:#dbc16d}.fit-review p{margin:.25rem 0}
+
+.timeline-block.best-fit{outline:2px solid #f4d791;outline-offset:-2px}.calendar-legend .legend-best{color:#f4d791;margin-left:.8rem}
