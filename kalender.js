@@ -4,6 +4,21 @@ const byId = id => document.getElementById(id);
 const form = byId("planner");
 const planStatus = message => { byId("plan-status").textContent = message; };
 let routePlan = null;
+const profileStorageKey = "mse-adviser-profiles-v1";
+const searchStorageKey = "mse-week-search-v1";
+const readLocal = (key,fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+};
+const saveLocal = (key,value) => {
+  try { localStorage.setItem(key,JSON.stringify(value)); return true; } catch { return false; }
+};
+const profiles = new Map(Object.entries(readLocal(profileStorageKey,{})));
+let editingCalendar = null;
+let activeSearch = readLocal(searchStorageKey,null);
+if (/^\d{5}$/.test(activeSearch?.target ?? "")) {
+  byId("postal").value = activeSearch.target;
+  if (Number.isInteger(activeSearch.duration) && activeSearch.duration>=5 && activeSearch.duration<=480) byId("duration").value = activeSearch.duration;
+} else activeSearch = null;
 let journeyDay = "";
 let journeyVersion = 0;
 let journeyMap;
@@ -132,16 +147,17 @@ function monday(day) {
   return shiftDay(day,-((weekdayNumber+6)%7));
 }
 function adviserName(calendar) {
-  return calendar.summaryOverride || calendar.summary || "Google-Kalender";
+  return profiles.get(calendar.id)?.name || calendar.summaryOverride || calendar.summary || "Google-Kalender";
 }
 function drawAdvisers() {
   const container = byId("calendars");
   const search = byId("filter").value.trim().toLocaleLowerCase("de");
-  const visible = calendars.filter(calendar => adviserName(calendar).toLocaleLowerCase("de").includes(search));
+  const visible = calendars.filter(calendar => (adviserName(calendar)+" "+calendar.id).toLocaleLowerCase("de").includes(search))
+    .sort((a,b) => adviserName(a).localeCompare(adviserName(b),"de",{sensitivity:"base"}));
   container.replaceChildren(...visible.map(calendar => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "secondary";
+    button.className = "secondary adviser-pick";
     const dot = document.createElement("span");
     dot.className = "calendar-color";
     dot.setAttribute("aria-hidden","true");
@@ -149,9 +165,86 @@ function drawAdvisers() {
     button.append(dot,adviserName(calendar));
     button.setAttribute("aria-pressed",String(calendar === selectedCalendar));
     button.onclick = () => selectAdviser(calendar);
-    return button;
+    const gear = document.createElement("button");
+    gear.type = "button";
+    gear.className = "secondary adviser-gear";
+    gear.textContent = "⚙";
+    gear.title = "Beraterprofil bearbeiten";
+    gear.setAttribute("aria-label","Profil für "+adviserName(calendar)+" bearbeiten");
+    gear.onclick = () => openProfile(calendar);
+    const row = document.createElement("div");
+    row.className = "adviser-row";
+    row.append(button,gear);
+    return row;
   }));
   if (!visible.length) container.textContent = "Keine passenden Berater gefunden.";
+}
+const profileDialog = byId("adviser-dialog");
+const profileForm = byId("adviser-profile");
+function openProfile(calendar) {
+  editingCalendar = calendar;
+  const profile = profiles.get(calendar.id);
+  byId("profile-name").value = adviserName(calendar);
+  byId("profile-postal").value = profile?.postal ?? "";
+  byId("profile-duration").value = profile?.duration ?? 60;
+  byId("profile-start").value = profile?.start ?? "08:00";
+  byId("profile-end").value = profile?.end ?? "18:00";
+  for (const box of profileForm.querySelectorAll("[name=workday]")) box.checked = (profile?.days ?? [1,2,3,4,5]).includes(Number(box.value));
+  byId("profile-error").textContent = "";
+  profileDialog.showModal();
+  const field = byId("profile-postal");
+  field.placeholder = "Aus der Vertrieblerkarte";
+  loadAdviserLocations().then(people => {
+    if (profileDialog.open && editingCalendar===calendar && !field.value) {
+      const postal = findHome(calendar,people);
+      if (postal) field.placeholder = postal+" aus der Vertrieblerkarte";
+    }
+  }).catch(() => {});
+}
+byId("profile-cancel").onclick = () => profileDialog.close();
+profileForm.onsubmit = event => {
+  event.preventDefault();
+  const start = byId("profile-start").value, end = byId("profile-end").value;
+  const name = byId("profile-name").value.trim();
+  if (!name || end<=start) {
+    byId("profile-error").textContent = "Gib einen Namen ein und wähle ein Arbeitsende nach dem Arbeitsbeginn.";
+    return;
+  }
+  const calendar = editingCalendar;
+  const profile = {name,postal:byId("profile-postal").value.trim(),duration:Number(byId("profile-duration").value),start,end,
+    days:Array.from(profileForm.querySelectorAll("[name=workday]:checked"),box => Number(box.value))};
+  const next = new Map(profiles).set(calendar.id,profile);
+  if (!saveLocal(profileStorageKey,Object.fromEntries(next))) {
+    byId("profile-error").textContent = "Das Profil konnte in diesem Browser nicht gespeichert werden.";
+    return;
+  }
+  profiles.set(calendar.id,profile);
+  journeyOverrides.delete(calendar.id);
+  profileDialog.close();
+  drawAdvisers();
+  if (calendar!==selectedCalendar) return;
+  byId("calendar-title").textContent = profile.name;
+  byId("duration").value = profile.duration;
+  clearCalculation();
+  if (loadedWeek) drawWeek();
+  if (activeSearch) calculateWeek(false);
+  else if (journeyDay) openJourney(journeyDay,undefined,false);
+};
+function workPeriod(day,calendar = selectedCalendar) {
+  const profile = profiles.get(calendar?.id);
+  if (!profile) return null;
+  const dow = new Date(day+"T00:00:00Z").getUTCDay();
+  const asMinute = input => { const [h,m] = input.split(":").map(Number); return h*60+m; };
+  const start = asMinute(profile.start), end = asMinute(profile.end);
+  return profile.days.includes(dow) ? {start,end} : {start:0,end:0};
+}
+function workShading(day,first,last) {
+  const work = workPeriod(day);
+  if (!work) return "";
+  const from = first*60, to = last*60;
+  const spans = work.start===work.end ? [[from,to]] : [[from,Math.min(to,work.start)],[Math.max(from,work.end),to]];
+  return spans.filter(([a,b])=>b>a).map(([a,b])=>'<div class="timeline-off" aria-hidden="true" style="--top:'+
+    (a-from)*.8+'px;--height:'+(b-a)*.8+'px"></div>').join("");
 }
 function clearCalculation() {
   revision++;
@@ -162,6 +255,7 @@ function clearCalculation() {
 function selectAdviser(calendar) {
   hideJourney();
   selectedCalendar = calendar;
+  byId("duration").value = profiles.get(calendar.id)?.duration ?? activeSearch?.duration ?? byId("duration").value;
   drawAdvisers();
   clearCalculation();
   loadWeek();
@@ -195,13 +289,14 @@ async function loadWeek(background = false) {
     if (background && JSON.stringify(weekEvents) === JSON.stringify(nextEvents)) return;
     if (background && (routePlan || byId("calculate").disabled)) {
       clearCalculation();
-      planStatus("Kalender geändert. Prüfe die PLZ erneut, um passende Zeiten zu markieren.");
+
     }
     weekEvents = nextEvents;
     loadedWeek = from;
     byId("week-status").textContent = shortDate.format(calendarMidnight(from))+" – "+shortDate.format(calendarMidnight(shiftDay(from,6)));
     drawWeek();
-    if (journeyDay) openJourney(journeyDay,undefined,false);
+    if (activeSearch) calculateWeek(false);
+    else if (journeyDay) openJourney(journeyDay,undefined,false);
   } catch (error) {
     if (current !== weekVersion) return;
     if (error.httpStatus === 401) {
@@ -283,7 +378,7 @@ function drawWeek() {
       eventColor(event)+'">'+escapeHtml(event.title)+'</div>').join("")+'</div>').join("") : "";
   const ruler = Array.from({length:hours},(_,i) => '<span class="timeline-hour">'+String(i+firstHour).padStart(2,"0")+':00</span>').join("");
   const columns = days.map(day => '<div class="timeline-body" aria-label="'+weekday.format(calendarMidnight(day.day))+'">'+
-      positionBlocks(day.blocks).map(block => timelineBlock(block,firstHour,routePlan)).join("")+'</div>').join("");
+      workShading(day.day,firstHour,lastHour)+positionBlocks(day.blocks).map(block => timelineBlock(block,firstHour,routePlan)).join("")+'</div>').join("");
   const week = byId("week");
   const x = week.scrollLeft, y = week.scrollTop;
   week.innerHTML = '<div class="timeline" style="--columns:'+days.length+';--hours:'+hours+'">'+
@@ -626,9 +721,10 @@ async function openJourney(day, selectedSlot, scroll = true) {
   byId("journey-status").textContent = "Tagesroute wird berechnet …";
   const automatic = await loadAdviserLocations().then(people=>findHome(calendar,people)).catch(()=> "");
   if (version!==journeyVersion) return;
-  const home = journeyOverrides.get(calendar.id) ?? automatic;
+  const profilePostal = profiles.get(calendar.id)?.postal;
+  const home = journeyOverrides.get(calendar.id) ?? (profilePostal || automatic);
   byId("journey-home").value = home;
-  byId("journey-source").textContent = (home ? "Start: "+(journeyOverrides.has(calendar.id)?"manuell gewählte PLZ.":"PLZ aus der Vertrieblerkarte.") :
+  byId("journey-source").textContent = (home ? "Start: "+(journeyOverrides.has(calendar.id)?"manuell gewählte PLZ.":profilePostal ? "PLZ aus dem Beraterprofil." : "PLZ aus der Vertrieblerkarte.") :
     "Keine eindeutige Start-PLZ in der Vertrieblerkarte. Du kannst sie oben eingeben.")+" Die Karte nutzt PLZ-Mittelpunkte.";
   const stops = journeyStops(day,home,proposal,routePlan?.target);
   await Promise.all(stops.map(async stop => { if (stop.postal) stop.coord = await geocode(stop.postal).catch(()=>null); }));
@@ -686,33 +782,42 @@ byId("journey-refresh").onclick = () => {
   }
   if (home) journeyOverrides.set(selectedCalendar.id,home);
   else journeyOverrides.delete(selectedCalendar.id);
-  openJourney(journeyDay,Number(byId("journey-option").value),false);
+  if (activeSearch) calculateWeek(false);
+  else openJourney(journeyDay,Number(byId("journey-option").value),false);
 };
 byId("journey-option").onchange = event => openJourney(journeyDay,Number(event.target.value),false);
 
-form.onsubmit = async event => {
+form.onsubmit = event => {
   event.preventDefault();
+  calculateWeek(true);
+};
+async function calculateWeek(explicit) {
+  const target = explicit ? byId("postal").value.trim() : activeSearch?.target;
+  const duration = Number(byId("duration").value);
+  if (!/^\d{5}$/.test(target ?? "") || !Number.isInteger(duration) || duration<5 || duration>480) return;
+  if (explicit) {
+    activeSearch = {target,duration};
+    saveLocal(searchStorageKey,activeSearch);
+  }
   const current = ++revision;
   const accessToken = token;
   const selected = selectedCalendar;
   if (!selected) return;
-  setTimelineMode("week");
-  const target = byId("postal").value.trim();
+  if (explicit) setTimelineMode("week");
   const day = selectedDay;
   const from = monday(day);
   const weekDates = Array.from({length:7},(_,i) => shiftDay(from,i));
-  const duration = Number(byId("duration").value);
   byId("calculate").disabled = true;
   routePlan = null;
   if (loadedWeek === from) drawWeek();
   planStatus("Termine und Fahrzeiten für die Woche werden berechnet …");
   try {
-    const items = await googleItems("calendars/"+encodeURIComponent(selected.id)+"/events",eventQuery(from,shiftDay(from,7)),accessToken);
-    const events = normalizeEvents(items);
+    const events = loadedWeek===from ? weekEvents.filter(event=>!event.transparent) :
+      normalizeEvents(await googleItems("calendars/"+encodeURIComponent(selected.id)+"/events",eventQuery(from,shiftDay(from,7)),accessToken));
     if (current !== revision) return;
     const automatic = await loadAdviserLocations().then(people=>findHome(selected,people)).catch(()=> "");
     if (current !== revision) return;
-    const home = journeyOverrides.get(selected.id) ?? automatic;
+    const home = journeyOverrides.get(selected.id) ?? (profiles.get(selected.id)?.postal || automatic);
     const allPostals = Array.from(new Set([home,...events.map(event => event.postal)].filter(postal => postal && postal !== target)));
     const limited = allPostals.slice(0,12);
     const times = await getDrives(target,limited);
@@ -722,8 +827,12 @@ form.onsubmit = async event => {
     const days = new Map(weekDates.map(date => {
       const start = calendarMidnight(date), end = calendarMidnight(date,1);
       const eventsForDay = events.filter(event => event.start<end && event.end>start);
-      const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
-      return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,calendarMidnight(date,0,8))];
+      const work = workPeriod(date,selected);
+      if (work?.start===0 && work.end===0) return [date,[]];
+      const at = minute => calendarMidnight(date,0,Math.floor(minute/60))+(minute%60)*60000;
+      const availableStart = work ? at(work.start) : start;
+      const lower = date===today ? Math.max(availableStart,Math.ceil(now.getTime()/60000)*60000) : availableStart;
+      return [date,findRouteSlots(eventsForDay,times,duration,lower,work ? at(work.end) : end,home,work ? availableStart : calendarMidnight(date,0,8))];
     }));
     const best = bestWeeklySlot(days);
     if (best) best.best = true;
@@ -745,7 +854,7 @@ form.onsubmit = async event => {
   } finally {
     if (current === revision) byId("calculate").disabled = false;
   }
-};
+}
 
 if (config.clientId) {
   try {

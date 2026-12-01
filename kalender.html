@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=10">
+<link rel="stylesheet" href="kalender.css?v=11">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=10" defer></script>
+<script src="kalender.js?v=11" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -51,7 +51,7 @@
         </div>
       </div>
       <p id="week-status" class="muted" role="status"></p>
-      <p class="muted calendar-legend"><span>■</span> Passt mit gerundeter Fahrzeit <span class="legend-tight">■</span> Knapp: passt nach Schätzung <span class="legend-best">★</span> Bester Vorschlag</p>
+      <p class="muted calendar-legend"><span>■</span> Passt mit gerundeter Fahrzeit <span class="legend-tight">■</span> Knapp: passt nach Schätzung <span class="legend-best">★</span> Bester Vorschlag <span style="color:#e6aaa9">■</span> Außerhalb der Arbeitszeit</p>
       <div id="week"></div>
 
     </section>
@@ -72,4 +72,31 @@
   </div>
 </div>
 </main>
+<dialog id="adviser-dialog" aria-labelledby="profile-title">
+  <form id="adviser-profile">
+    <h2 id="profile-title">Beraterprofil</h2>
+    <div class="fields">
+      <label>Name<input id="profile-name" type="text" maxlength="100" required></label>
+      <label>Start-PLZ<input id="profile-postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Aus der Vertrieblerkarte"></label>
+      <label>Standard-Termindauer (Min.)<input id="profile-duration" type="number" min="5" max="480" required></label>
+      <label>Arbeitsbeginn<input id="profile-start" type="time" required></label>
+      <label>Arbeitsende<input id="profile-end" type="time" required></label>
+    </div>
+    <fieldset><legend>Arbeitstage</legend><div class="profile-days">
+      <label><input type="checkbox" name="workday" value="1">Mo</label>
+      <label><input type="checkbox" name="workday" value="2">Di</label>
+      <label><input type="checkbox" name="workday" value="3">Mi</label>
+      <label><input type="checkbox" name="workday" value="4">Do</label>
+      <label><input type="checkbox" name="workday" value="5">Fr</label>
+      <label><input type="checkbox" name="workday" value="6">Sa</label>
+      <label><input type="checkbox" name="workday" value="0">So</label>
+    </div></fieldset>
+    <p class="muted">Das Profil wird in diesem Browser gespeichert.</p>
+    <p id="profile-error" role="alert"></p>
+    <div class="profile-actions">
+      <button type="submit">Profil speichern</button>
+      <button id="profile-cancel" type="button" class="secondary">Abbrechen</button>
+    </div>
+  </form>
+</dialog>
 </body></html>
