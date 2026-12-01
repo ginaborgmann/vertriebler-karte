@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=15">
+<link rel="stylesheet" href="kalender.css?v=19">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=18" defer></script>
+<script src="kalender.js?v=19" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -19,6 +19,8 @@
 <section class="panel">
   <button id="connect" type="button">Google-Kalender verbinden</button>
   <button id="disconnect" type="button" class="secondary" hidden>Verbindung trennen</button>
+  <button id="shared-reauth" class="secondary" type="button" hidden>Google-Firmenkonto für Teamprofile bestätigen</button>
+  <p id="shared-status" class="muted" role="status"></p>
   <p id="status" role="status">Verbinde dein Google-Konto, um freigegebene Kalender zu sehen.</p>
 </section>
 <div id="workspace" class="calendar-layout" hidden>
@@ -77,10 +79,20 @@
     <h2 id="profile-title">Beraterprofil</h2>
     <div class="fields">
       <label>Name<input id="profile-name" type="text" maxlength="100" required></label>
+      <label>Telefon<input id="profile-phone" type="tel" maxlength="30"></label>
       <label>Start-PLZ<input id="profile-postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Aus der Vertrieblerkarte"></label>
       <label>Standard-Termindauer (Min.)<input id="profile-duration" type="number" min="5" max="480" required></label>
       <label>Erster Terminstart<input id="profile-start" type="time" required></label>
       <label>Letzter Terminstart<input id="profile-end" type="time" required></label>
+      <label>Terminzeit laut Vorgabe bis<input id="profile-window-end" type="time"></label>
+      <label>Samstag: erster Terminstart<input id="profile-sat-start" type="time"></label>
+      <label>Samstag: letzter Terminstart<input id="profile-sat-end" type="time"></label>
+      <label>Max. Entfernung (km)<input id="profile-max-km" type="number" min="1" max="1000"></label>
+      <label>Max. Fahrzeit je Strecke (Min.)<input id="profile-max-travel" type="number" min="1" max="600"></label>
+      <label>Max. Kundentermine pro Tag<input id="profile-max-day" type="number" min="1" max="50"></label>
+      <label>Terminpuffer (Min.)<input id="profile-buffer" type="number" min="0" max="480" required></label>
+      <label>Pufferberechnung<select id="profile-buffer-mode"><option value="extra">Zusätzlich zur Fahrtzeit</option><option value="min">Mindestens, inkl. Fahrtzeit</option></select></label>
+      <label>Hinweise<input id="profile-note" type="text" maxlength="220"></label>
     </div>
     <fieldset><legend>Arbeitstage</legend><div class="profile-days">
       <label><input type="checkbox" name="workday" value="1">Mo</label>
@@ -91,10 +103,10 @@
       <label><input type="checkbox" name="workday" value="6">Sa</label>
       <label><input type="checkbox" name="workday" value="0">So</label>
     </div></fieldset>
-    <p class="muted">Das Profil wird in diesem Browser gespeichert.</p>
+    <p class="muted">Änderungen gelten für alle im Team. Leere Limitfelder bedeuten: kein Limit. Für Vorschläge gelten erster und letzter Terminstart.</p>
     <p id="profile-error" role="alert"></p>
     <div class="profile-actions">
-      <button type="submit">Profil speichern</button>
+      <button type="submit" id="profile-save">Für das Team speichern</button>
       <button id="profile-cancel" type="button" class="secondary">Abbrechen</button>
     </div>
   </form>

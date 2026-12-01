@@ -81,3 +81,5 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 .timeline-block.fit.best-fit:not(.tight){outline:2px solid #fff3a7;outline-offset:-3px}
 .fit-review:not(.tight){background:#294624;border-color:#a4f83e}
 .calendar-legend span:first-child{color:#a4f83e}
+
+#shared-status:empty{display:none}#adviser-dialog{width:min(55rem,calc(100% - 1.25rem))}#adviser-dialog .fields{grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}#adviser-dialog select{display:block;width:100%;margin-top:.25rem;padding:.6rem .75rem;border-radius:.55rem;border:1px solid #728478;background:#1b2822;color:inherit;font:inherit}

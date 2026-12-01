@@ -5,7 +5,12 @@ const form = byId("planner");
 const planStatus = message => { byId("plan-status").textContent = message; };
 let routePlan = null;
 const defaultAppointmentMinutes = 60;
-const profileStorageKey = "mse-adviser-profiles-v1";
+const sharedEndpoint = "https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/calendar-team-profiles";
+let sharedRows = [];
+let sharedAvailable = false;
+let sharedPending = false;
+let sharedMutation = 0;
+let editingProfile = null;
 const searchStorageKey = "mse-week-search-v1";
 const readLocal = (key,fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -13,7 +18,6 @@ const readLocal = (key,fallback) => {
 const saveLocal = (key,value) => {
   try { localStorage.setItem(key,JSON.stringify(value)); return true; } catch { return false; }
 };
-const profiles = new Map(Object.entries(readLocal(profileStorageKey,{})));
 let editingCalendar = null;
 let activeSearch = readLocal(searchStorageKey,null);
 if (/^\d{5}$/.test(activeSearch?.target ?? "")) {
@@ -26,7 +30,7 @@ let journeyLayers;
 let adviserLocations;
 const journeyOverrides = new Map();
 let timelineMode = "week";
-const googleScope = "https://www.googleapis.com/auth/calendar.readonly";
+const googleScope = "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/userinfo.email";
 const calendarBase = "https://www.googleapis.com/calendar/v3/";
 const berlin = "Europe/Berlin";
 const dateFormatter = new Intl.DateTimeFormat("sv-SE", {timeZone:berlin});
@@ -92,6 +96,11 @@ async function googleItems(path, query, accessToken) {
 function reset() {
   revision++;
   token = "";
+  sharedRows = [];
+  sharedAvailable = false;
+  byId("shared-status").textContent = "";
+  byId("shared-reauth").hidden = true;
+  byId("adviser-dialog").close();
   hideJourney();
   journeyOverrides.clear();
   tokenExpires = 0;
@@ -119,7 +128,8 @@ async function connect(accessToken, expiresAt) {
   status("Google-Kalender werden geladen …");
   const [items, colors] = await Promise.all([
     googleItems("users/me/calendarList",{showHidden:"true",maxResults:"250"},accessToken),
-    request(calendarBase+"colors",{headers:{Authorization:"Bearer "+accessToken}}).catch(() => null)
+    request(calendarBase+"colors",{headers:{Authorization:"Bearer "+accessToken}}).catch(() => null),
+    refreshShared(false)
   ]);
   if (current !== revision) return;
   eventColors = colors?.event ?? {};
@@ -149,8 +159,55 @@ function monday(day) {
   const weekdayNumber = new Date(day+"T00:00:00Z").getUTCDay();
   return shiftDay(day,-((weekdayNumber+6)%7));
 }
+function sharedRow(calendar) {
+  if (!calendar) return undefined;
+  const id = normalizeAdviser(calendar.id);
+  const names = [calendar.summaryOverride,calendar.summary].map(normalizeAdviser).filter(Boolean);
+  return sharedRows.find(row=>row.aliases.includes(id)) ??
+    sharedRows.find(row=>names.some(name=>row.aliases.includes(name)));
+}
+function profileFor(calendar) { return sharedRow(calendar)?.data; }
+async function sharedRequest(method, body) {
+  const requestOptions = {method,headers:{Authorization:"Bearer "+token}};
+  if (body) {
+    requestOptions.headers["Content-Type"] = "application/json";
+    requestOptions.body = JSON.stringify(body);
+  }
+  return request(sharedEndpoint,requestOptions);
+}
+async function refreshShared(updateView = true) {
+  if (!token || sharedPending) return;
+  const currentToken = token;
+  const mutation = sharedMutation;
+  sharedPending = true;
+  try {
+    const data = await sharedRequest("GET");
+    if (token!==currentToken || mutation!==sharedMutation) return;
+    const before = profileFor(selectedCalendar);
+    const changed = !sharedAvailable || JSON.stringify(sharedRows)!==JSON.stringify(data.profiles);
+    sharedRows = data.profiles;
+    sharedAvailable = true;
+    byId("shared-reauth").hidden = true;
+    byId("shared-status").textContent = sharedRows.length+" gemeinsame Beraterprofile";
+    if (changed && updateView) {
+      drawAdvisers();
+      if (before!==profileFor(selectedCalendar) && JSON.stringify(before)!==JSON.stringify(profileFor(selectedCalendar))) applySelectedProfile(before,false);
+    }
+  } catch (error) {
+    if (token!==currentToken) return;
+    const needsAuth = [401,403].includes(error.httpStatus);
+    byId("shared-reauth").hidden = !needsAuth;
+    byId("shared-status").textContent = needsAuth ? "Bitte bestätige dein Google-Firmenkonto für die gemeinsamen Beraterprofile." :
+      "Gemeinsame Beraterprofile sind gerade nicht erreichbar.";
+    if (needsAuth) {
+      sharedRows = [];
+      sharedAvailable = false;
+      if (updateView && selectedCalendar) drawAdvisers();
+    }
+  } finally { sharedPending = false; }
+}
 function adviserName(calendar) {
-  return profiles.get(calendar.id)?.name || calendar.summaryOverride || calendar.summary || "Google-Kalender";
+  return profileFor(calendar)?.name || calendar.summaryOverride || calendar.summary || "Google-Kalender";
 }
 function drawAdvisers() {
   const container = byId("calendars");
@@ -186,14 +243,19 @@ const profileDialog = byId("adviser-dialog");
 const profileForm = byId("adviser-profile");
 function openProfile(calendar) {
   editingCalendar = calendar;
-  const profile = profiles.get(calendar.id);
+  editingProfile = sharedRow(calendar);
+  const profile = editingProfile?.data;
+  for (const [field,key] of Object.entries(profileFields)) byId(field).value = profile?.[key] ?? "";
+  byId("profile-buffer").value = profile?.buffer ?? 0;
+  byId("profile-buffer-mode").value = profile?.bufferMode ?? "extra";
+  byId("profile-save").disabled = !sharedAvailable;
   byId("profile-name").value = adviserName(calendar);
   byId("profile-postal").value = profile?.postal ?? "";
   byId("profile-duration").value = profile?.duration ?? defaultAppointmentMinutes;
   byId("profile-start").value = profile?.start ?? "08:00";
   byId("profile-end").value = profile?.end ?? "18:00";
   for (const box of profileForm.querySelectorAll("[name=workday]")) box.checked = (profile?.days ?? [1,2,3,4,5]).includes(Number(box.value));
-  byId("profile-error").textContent = "";
+  byId("profile-error").textContent = sharedAvailable ? "" : "Bestätige dein Google-Firmenkonto, um Teamprofile zu bearbeiten.";
   profileDialog.showModal();
   const field = byId("profile-postal");
   field.placeholder = "Aus der Vertrieblerkarte";
@@ -204,41 +266,66 @@ function openProfile(calendar) {
     }
   }).catch(() => {});
 }
-byId("profile-cancel").onclick = () => profileDialog.close();
-profileForm.onsubmit = event => {
-  event.preventDefault();
-  const start = byId("profile-start").value, end = byId("profile-end").value;
-  const name = byId("profile-name").value.trim();
-  if (!name || end<start) {
-    byId("profile-error").textContent = "Gib einen Namen ein. Der letzte Terminstart darf nicht vor dem ersten liegen.";
-    return;
+const profileFields = {
+  "profile-phone":"phone","profile-window-end":"windowEnd","profile-sat-start":"satStart","profile-sat-end":"satEnd",
+  "profile-max-km":"maxKm","profile-max-travel":"maxTravel","profile-max-day":"maxDay","profile-note":"note"
+};
+function applySelectedProfile(previous, forceDuration) {
+  if (!selectedCalendar) return;
+  const profile = profileFor(selectedCalendar);
+  byId("calendar-title").textContent = adviserName(selectedCalendar);
+  if (forceDuration || Number(byId("duration").value)===(previous?.duration ?? defaultAppointmentMinutes)) {
+    byId("duration").value = profile?.duration ?? defaultAppointmentMinutes;
   }
-  const calendar = editingCalendar;
-  const profile = {name,postal:byId("profile-postal").value.trim(),duration:Number(byId("profile-duration").value),start,end,
-    days:Array.from(profileForm.querySelectorAll("[name=workday]:checked"),box => Number(box.value))};
-  const next = new Map(profiles).set(calendar.id,profile);
-  if (!saveLocal(profileStorageKey,Object.fromEntries(next))) {
-    byId("profile-error").textContent = "Das Profil konnte in diesem Browser nicht gespeichert werden.";
-    return;
-  }
-  profiles.set(calendar.id,profile);
-  journeyOverrides.delete(calendar.id);
-  profileDialog.close();
-  drawAdvisers();
-  if (calendar!==selectedCalendar) return;
-  byId("calendar-title").textContent = profile.name;
-  byId("duration").value = profile.duration;
   clearCalculation();
   if (loadedWeek) drawWeek();
   if (activeSearch) calculateWeek(false);
   else if (journeyDay) openJourney(journeyDay,undefined,false);
+}
+byId("profile-cancel").onclick = () => profileDialog.close();
+profileForm.onsubmit = async event => {
+  event.preventDefault();
+  if (!sharedAvailable || !editingCalendar) return;
+  const start = byId("profile-start").value, end = byId("profile-end").value;
+  const name = byId("profile-name").value.trim();
+  const extra = Object.fromEntries(Object.entries(profileFields).map(([field,key])=>[key,byId(field).value.trim()]));
+  if (!name || end<start || Boolean(extra.satStart)!==Boolean(extra.satEnd) || extra.satEnd<extra.satStart) {
+    byId("profile-error").textContent = "Prüfe den Namen sowie den ersten und letzten Terminstart.";
+    return;
+  }
+  const calendar = editingCalendar;
+  const opened = editingProfile;
+  const currentToken = token;
+  const profile = {...extra,name,postal:byId("profile-postal").value.trim(),duration:Number(byId("profile-duration").value),start,end,
+    buffer:Number(byId("profile-buffer").value),bufferMode:byId("profile-buffer-mode").value,
+    days:Array.from(profileForm.querySelectorAll("[name=workday]:checked"),box => Number(box.value))};
+  for (const key of ["maxKm","maxTravel","maxDay"]) profile[key] = profile[key] ? Number(profile[key]) : null;
+  byId("profile-save").disabled = true;
+  byId("profile-error").textContent = "Profil wird für das Team gespeichert …";
+  try {
+    const data = await sharedRequest("PUT",{calendarId:calendar.id,key:opened?.key,revision:opened?.revision,data:profile});
+    if (token!==currentToken) return;
+    const saved = data.profile;
+    sharedMutation++;
+    sharedRows = [...sharedRows.filter(row=>row.key!==saved.key),saved];
+    journeyOverrides.delete(calendar.id);
+    profileDialog.close();
+    drawAdvisers();
+    if (calendar===selectedCalendar) applySelectedProfile(opened?.data,true);
+  } catch (error) {
+    if (error.httpStatus===409) {
+      byId("profile-error").textContent = "Das Profil wurde inzwischen geändert. Schließe es und öffne es erneut.";
+      await refreshShared();
+    } else byId("profile-error").textContent = "Das Profil konnte nicht gespeichert werden. Prüfe deine Google-Verbindung und die Eingaben.";
+  } finally { byId("profile-save").disabled = !sharedAvailable; }
 };
 function workPeriod(day,calendar = selectedCalendar) {
-  const profile = profiles.get(calendar?.id);
+  const profile = profileFor(calendar);
   if (!profile) return null;
   const dow = new Date(day+"T00:00:00Z").getUTCDay();
   const asMinute = input => { const [h,m] = input.split(":").map(Number); return h*60+m; };
-  const start = asMinute(profile.start), end = asMinute(profile.end);
+  const start = asMinute(dow===6 && profile.satStart ? profile.satStart : profile.start);
+  const end = asMinute(dow===6 && profile.satEnd ? profile.satEnd : profile.end);
   return {start,end,off:!profile.days.includes(dow)};
 }
 function workShading(day,first,last) {
@@ -258,7 +345,7 @@ function clearCalculation() {
 function selectAdviser(calendar) {
   hideJourney();
   selectedCalendar = calendar;
-  byId("duration").value = profiles.get(calendar.id)?.duration ?? defaultAppointmentMinutes;
+  byId("duration").value = profileFor(calendar)?.duration ?? defaultAppointmentMinutes;
   drawAdvisers();
   clearCalculation();
   loadWeek();
@@ -374,8 +461,8 @@ function timelineBlock(block, firstHour, plan) {
   if (block.fit) return '<button type="button" class="timeline-block fit'+(block.tight ? ' tight' : '')+(block.best ? ' best-fit' : '')+'" data-journey-day="'+block.day+'" data-journey-slot="'+block.earliest+'" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
     '<strong class="fit-title">'+(block.best ? '★ Bester Vorschlag' : block.tight ? 'Knapp · Vorschlag' : '✓ Vorschlag')+'</strong>'+
     '<time class="fit-time">'+recommendationRange(block)+'</time>'+
-    '<span>Hin: '+(block.towardAssumed ? '30 Min. pauschal' : minutes(block.toward)+' → '+block.towardPadded+' Min.')+' · '+
-      (block.endOfDay ? 'kein Folgetermin' : 'Weiter: '+(block.onwardAssumed ? '30 Min. pauschal' : minutes(block.onward)+' → '+block.onwardPadded+' Min.'))+'</span></button>';
+    '<span>Hin: '+(block.towardAssumed ? '30 Min. pauschal'+(block.towardPadded>30 ? ' → '+block.towardPadded+' Min.' : '') : minutes(block.toward)+' → '+block.towardPadded+' Min.')+' · '+
+      (block.endOfDay ? 'kein Folgetermin' : 'Weiter: '+(block.onwardAssumed ? '30 Min. pauschal'+(block.onwardPadded>30 ? ' → '+block.onwardPadded+' Min.' : '') : minutes(block.onward)+' → '+block.onwardPadded+' Min.'))+'</span></button>';
   const range = clock.format(block.start)+'–'+clock.format(block.end);
   const travel = plan?.times.get(block.postal);
   const travelLabel = Number.isFinite(travel?.to) && Number.isFinite(travel?.from)
@@ -426,6 +513,7 @@ function setTimelineMode(mode) {
 byId("week-view").onclick = () => setTimelineMode("week");
 byId("day-view").onclick = () => setTimelineMode("day");
 async function refreshCalendar() {
+  if (!document.hidden && token) refreshShared();
   if (document.hidden || !selectedCalendar || !token || !loadedWeek || refreshingWeek) return;
   if (Date.now()>=tokenExpires) {
     reset();
@@ -469,12 +557,14 @@ function getDrives(target, postals) {
       const coords = await Promise.all([target,...postals].map(postal => geocode(postal).catch(() => null)));
       if (!coords[0]) throw new Error("Die neue PLZ konnte nicht aufgelöst werden.");
       const resolved = postals.map((postal,index) => ({postal,coord:coords[index+1]})).filter(item => item.coord);
-      const result = new Map([[target,{to:0,from:0}]]);
+      const result = new Map([[target,{to:0,from:0,toDistance:0,coord:coords[0]}]]);
       if (!resolved.length) return result;
       const positions = [coords[0],...resolved.map(item => item.coord)].map(coord => coord.join(",")).join(";");
-      const data = await request((config.routing || "https://router.project-osrm.org")+"/table/v1/driving/"+positions+"?annotations=duration");
+      const table = (config.routing || "https://router.project-osrm.org")+"/table/v1/driving/"+positions+"?annotations=";
+      const data = await request(table+"duration,distance").catch(() => request(table+"duration"));
       if (data.code !== "Ok" || !data.durations) throw new Error("Fahrzeiten konnten nicht berechnet werden.");
-      resolved.forEach((item,index) => result.set(item.postal,{to:data.durations[index+1]?.[0],from:data.durations[0]?.[index+1]}));
+      resolved.forEach((item,index) => result.set(item.postal,{to:data.durations[index+1]?.[0],from:data.durations[0]?.[index+1],
+        toDistance:data.distances?.[index+1]?.[0],coord:item.coord}));
       return result;
     })();
     drives.set(key,job);
@@ -520,19 +610,25 @@ function paddedMinutes(seconds) {
   return Math.ceil(seconds/900)*15;
 }
 const missingPostalTravelSeconds = 30*60;
-function gap(before, after, times, duration, lowerBound, upperBound, startLimits) {
+function plannedMinutes(seconds, profile, betweenAppointments, round) {
+  const travel = round ? paddedMinutes(seconds) : minutes(seconds);
+  if (!betweenAppointments || !profile?.buffer) return travel;
+  return profile.bufferMode==="min" ? Math.max(travel,profile.buffer) : travel+profile.buffer;
+}
+function gap(before, after, times, duration, lowerBound, upperBound, startLimits, profile) {
   if (!before?.timed || !after?.timed || before.end>=after.start) return null;
   const towardAssumed = !before.postal && !before.home;
   const onwardAssumed = !after.postal && !after.endOfDay;
   const toward = towardAssumed ? missingPostalTravelSeconds : times.get(before.postal)?.to;
   const onward = after.endOfDay ? 0 : onwardAssumed ? missingPostalTravelSeconds : times.get(after.postal)?.from;
   if (!Number.isFinite(toward) || !Number.isFinite(onward)) return null;
+  if (profile?.maxTravel && Math.max(toward,onward)>profile.maxTravel*60) return null;
   const availableFrom = Math.max(lowerBound,before.end);
   const availableUntil = Math.min(upperBound,after.start);
-  const towardPadded = paddedMinutes(toward);
-  const onwardPadded = paddedMinutes(onward);
-  const rawArrival = availableFrom+minutes(toward)*60000;
-  const rawDeparture = availableUntil-(minutes(onward)+duration)*60000;
+  const towardPadded = plannedMinutes(toward,profile,!before.home,true);
+  const onwardPadded = plannedMinutes(onward,profile,!after.endOfDay,true);
+  const rawArrival = availableFrom+plannedMinutes(toward,profile,!before.home,false)*60000;
+  const rawDeparture = availableUntil-(plannedMinutes(onward,profile,!after.endOfDay,false)+duration)*60000;
   const rawStart = Math.max(rawArrival,startLimits?.first ?? -Infinity);
   const rawLast = Math.min(rawDeparture,startLimits?.last ?? Infinity);
   if (rawLast<rawStart) return null;
@@ -543,20 +639,20 @@ function gap(before, after, times, duration, lowerBound, upperBound, startLimits
   const tight = safeLast<safeStart;
   return {earliest:tight ? rawStart : safeStart,latestStart:tight ? rawLast : safeLast,
     waitFrom:tight ? rawArrival : safeArrival,waitUntil:tight ? rawDeparture : safeDeparture,
-    toward,onward,towardPadded,onwardPadded,towardAssumed,onwardAssumed,duration,tight,availableFrom,availableUntil,
+    toward,onward,towardPadded,onwardPadded,towardAssumed,onwardAssumed,duration,tight,availableFrom,availableUntil,buffer:profile?.buffer ?? 0,
     beforePostal:before.postal,afterPostal:after.postal,fromHome:Boolean(before.home),endOfDay:Boolean(after.endOfDay),
     rawSlack:Math.round((rawDeparture-rawArrival)/60000),paddedSlack:Math.round((safeLast-safeStart)/60000)};
 }
-function findRouteSlots(events, times, duration, lowerBound, upperBound, home, morningStart, startLimits) {
+function findRouteSlots(events, times, duration, lowerBound, upperBound, home, morningStart, startLimits, profile) {
   let previous = home ? {timed:true,home:true,postal:home,end:morningStart} : undefined;
   const slots = [];
   for (const event of events) {
-    const candidate = gap(previous,event,times,duration,lowerBound,upperBound,startLimits);
+    const candidate = gap(previous,event,times,duration,lowerBound,upperBound,startLimits,profile);
     if (candidate) slots.push(recommendStart(candidate));
     if (!previous || event.end>previous.end) previous = event;
   }
   if (startLimits) {
-    const finalSlot = gap(previous,{timed:true,start:upperBound,endOfDay:true},times,duration,lowerBound,upperBound,startLimits);
+    const finalSlot = gap(previous,{timed:true,start:upperBound,endOfDay:true},times,duration,lowerBound,upperBound,startLimits,profile);
     if (finalSlot) slots.push(recommendStart(finalSlot));
   }
   return slots;
@@ -582,7 +678,7 @@ function recommendationRange(slot) {
   return clock.format(slot.recommended)+'–'+clock.format(slot.recommended+slot.duration*60000);
 }
 function travelSummary(seconds,padded,assumed) {
-  return assumed ? minutes(seconds)+" Min. pauschal" : minutes(seconds)+" Min. geschätzt, "+padded+" Min. aufgerundet";
+  return minutes(seconds)+" Min. "+(assumed ? "pauschal" : "geschätzt")+", "+padded+" Min. eingeplant";
 }
 function markerDetails(slot) {
   const start = clock.format(slot.earliest);
@@ -604,7 +700,7 @@ byId("connect").onclick = () => {
   const client = google.accounts.oauth2.initTokenClient({
     client_id:config.clientId,scope:googleScope,error_callback:() => status("Google-Anmeldung wurde geschlossen oder blockiert."),
     callback:reply => {
-      if (!reply.access_token || !google.accounts.oauth2.hasGrantedAllScopes(reply,googleScope)) {
+      if (!reply.access_token || !google.accounts.oauth2.hasGrantedAllScopes(reply,...googleScope.split(" "))) {
         status("Google-Kalenderzugriff wurde nicht freigegeben.");
         return;
       }
@@ -613,6 +709,7 @@ byId("connect").onclick = () => {
   });
   client.requestAccessToken({prompt:"select_account"});
 };
+byId("shared-reauth").onclick = () => byId("connect").onclick();
 byId("disconnect").onclick = () => {
   const accessToken = token;
   reset();
@@ -652,7 +749,7 @@ async function loadAdviserLocations() {
 }
 function findHome(calendar, advisers) {
   const values = [calendar.summaryOverride,calendar.summary,calendar.id].filter(Boolean);
-  const identities = new Set(values.map(normalizeAdviser).filter(Boolean));
+  const identities = new Set([...values.map(normalizeAdviser).filter(Boolean),...(sharedRow(calendar)?.aliases ?? [])]);
   if (identities.has("adechant")) identities.add("arthurdechant");
   const valid = advisers.map(person => ({
     name:normalizeAdviser(person.name),parts:adviserNameParts(person.name),postal:String(person.plz ?? "").trim()
@@ -757,7 +854,7 @@ function renderFitSummary(slot,target) {
     (slot.endOfDay ? '<p>Danach ist kein weiterer Termin eingetragen.</p>'
       : '<p>'+escapeHtml(target)+' → nächster Termin'+(slot.afterPostal ? ': PLZ '+escapeHtml(slot.afterPostal) : ' ohne PLZ')+
         ': '+travelSummary(slot.onward,slot.onwardPadded,slot.onwardAssumed)+'</p>')+
-    '<p>'+remainder+'</p></div>';
+    (slot.buffer ? '<p>Terminpuffer laut Beraterprofil ist eingerechnet.</p>' : '')+'<p>'+remainder+'</p></div>';
 }
 async function openJourney(day, selectedSlot, scroll = true) {
   if (!selectedCalendar || !loadedWeek) return;
@@ -787,7 +884,7 @@ async function openJourney(day, selectedSlot, scroll = true) {
   byId("journey-status").textContent = "Tagesroute wird berechnet …";
   const automatic = await loadAdviserLocations().then(people=>findHome(calendar,people)).catch(()=> "");
   if (version!==journeyVersion) return;
-  const profilePostal = profiles.get(calendar.id)?.postal;
+  const profilePostal = profileFor(calendar)?.postal;
   const home = journeyOverrides.get(calendar.id) ?? (profilePostal || automatic);
   byId("journey-home").value = home;
   byId("journey-source").textContent = (home ? "Start: "+(journeyOverrides.has(calendar.id)?"manuell gewählte PLZ.":profilePostal ? "PLZ aus dem Beraterprofil." : "PLZ aus der Vertrieblerkarte.") :
@@ -870,6 +967,10 @@ async function calculateWeek(explicit) {
   const accessToken = token;
   const selected = selectedCalendar;
   if (!selected) return;
+  if (!sharedAvailable) {
+    planStatus("Bestätige dein Google-Firmenkonto, damit die Teamvorgaben in der Suche berücksichtigt werden.");
+    return;
+  }
   if (selected.accessRole==="freeBusyReader") {
     planStatus("Dieser Kalender gibt nur Belegtzeiten frei. Für Fahrzeiten werden Terminorte benötigt.");
     return;
@@ -888,10 +989,21 @@ async function calculateWeek(explicit) {
     if (current !== revision) return;
     const automatic = await loadAdviserLocations().then(people=>findHome(selected,people)).catch(()=> "");
     if (current !== revision) return;
-    const home = journeyOverrides.get(selected.id) ?? (profiles.get(selected.id)?.postal || automatic);
+    const profile = profileFor(selected);
+    const home = journeyOverrides.get(selected.id) ?? (profile?.postal || automatic);
     const allPostals = Array.from(new Set([home,...events.map(event => event.postal)].filter(postal => postal && postal !== target)));
     const limited = allPostals.slice(0,12);
     const times = await getDrives(target,limited);
+    let distanceIssue = "";
+    if (profile?.maxKm) {
+      const leg = times.get(home);
+      let distance = leg?.toDistance;
+      if (!Number.isFinite(distance) && leg?.coord && times.get(target)?.coord) {
+        distance = await roadRoute([leg.coord,times.get(target).coord]).then(route=>route.distance).catch(()=>null);
+      }
+      if (!Number.isFinite(distance)) distanceIssue = "Die maximale Entfernung konnte nicht geprüft werden. Prüfe die Start-PLZ.";
+      else if (distance>profile.maxKm*1000) distanceIssue = "Die neue PLZ liegt rund "+Math.round(distance/1000)+" km von der Start-PLZ entfernt (Limit: "+profile.maxKm+" km).";
+    }
     if (current !== revision) return;
     const now = new Date();
     const today = dateFormatter.format(now);
@@ -899,11 +1011,12 @@ async function calculateWeek(explicit) {
       const start = calendarMidnight(date), end = calendarMidnight(date,1);
       const eventsForDay = events.filter(event => event.start<end && event.end>start);
       const work = workPeriod(date,selected);
-      if (work?.off) return [date,[]];
+      const customerAppointments = eventsForDay.filter(event=>event.timed && event.postal).length;
+      if (distanceIssue || work?.off || (profile?.maxDay && customerAppointments>=profile.maxDay)) return [date,[]];
       const at = minute => calendarMidnight(date,0,Math.floor(minute/60))+(minute%60)*60000;
       const limits = work ? {first:at(work.start),last:at(work.end)} : null;
       const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
-      return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,work ? start : calendarMidnight(date,0,8),limits)];
+      return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,work ? start : calendarMidnight(date,0,8),limits,profile)];
     }));
     const best = bestWeeklySlot(days);
     if (best) best.best = true;
@@ -911,11 +1024,11 @@ async function calculateWeek(explicit) {
     if (loadedWeek === from) drawWeek();
     if (journeyDay && monday(journeyDay)===from) openJourney(journeyDay,undefined,false);
     const count = Array.from(days.values()).reduce((sum,slots) => sum+slots.length,0);
-    planStatus((count ? count+" "+(count===1 ? "passendes Zeitfenster markiert." : "passende Zeitfenster markiert.")
+    planStatus(distanceIssue || ((count ? count+" "+(count===1 ? "passendes Zeitfenster markiert." : "passende Zeitfenster markiert.")
       : "Keine passende Lücke mit den berechneten oder pauschalen Fahrzeiten gefunden.")+
       (best ? " Bester Vorschlag: "+weekday.format(best.recommended)+", "+recommendationRange(best)+" Uhr"+(best.tight ? " (knapp)." : ".") : "")+
       (!home ? " Für die Zeit vor dem ersten Termin fehlt die Start-PLZ. Du kannst sie in der Tagesroute ergänzen und die Woche erneut prüfen." : "")+
-      (allPostals.length>limited.length ? " Berechnet wurden bis zu 12 verschiedene Termin-PLZ." : ""));
+      (allPostals.length>limited.length ? " Berechnet wurden bis zu 12 verschiedene Termin-PLZ." : "")));
   } catch (error) {
     if (current !== revision) return;
     if (error.httpStatus === 401) {
