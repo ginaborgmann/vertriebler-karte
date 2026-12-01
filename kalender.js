@@ -355,7 +355,8 @@ function timelineBlock(block, firstHour, plan) {
   if (block.fit) return '<button type="button" class="timeline-block fit'+(block.tight ? ' tight' : '')+(block.best ? ' best-fit' : '')+'" data-journey-day="'+block.day+'" data-journey-slot="'+block.earliest+'" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
     '<strong class="fit-title">'+(block.best ? '★ Bester Vorschlag' : block.tight ? 'Knapp · Vorschlag' : '✓ Vorschlag')+'</strong>'+
     '<time class="fit-time">'+recommendationRange(block)+'</time>'+
-    '<span>'+minutes(block.toward)+' → '+block.towardPadded+' Min. hin · '+minutes(block.onward)+' → '+block.onwardPadded+' Min. weiter</span></button>';
+    '<span>'+minutes(block.toward)+' → '+block.towardPadded+' Min. hin · '+
+      (block.endOfDay ? 'kein Folgetermin' : minutes(block.onward)+' → '+block.onwardPadded+' Min. weiter')+'</span></button>';
   const range = clock.format(block.start)+'–'+clock.format(block.end);
   const travel = plan?.times.get(block.postal);
   const travelLabel = Number.isFinite(travel?.to) && Number.isFinite(travel?.from)
@@ -478,7 +479,7 @@ function paddedMinutes(seconds) {
 function gap(before, after, times, duration, lowerBound, upperBound, startLimits) {
   if (!before?.timed || !after?.timed || before.end>=after.start) return null;
   const toward = times.get(before.postal)?.to;
-  const onward = times.get(after.postal)?.from;
+  const onward = after.endOfDay ? 0 : times.get(after.postal)?.from;
   if (!Number.isFinite(toward) || !Number.isFinite(onward)) return null;
   const availableFrom = Math.max(lowerBound,before.end);
   const availableUntil = Math.min(upperBound,after.start);
@@ -497,7 +498,7 @@ function gap(before, after, times, duration, lowerBound, upperBound, startLimits
   return {earliest:tight ? rawStart : safeStart,latestStart:tight ? rawLast : safeLast,
     waitFrom:tight ? rawArrival : safeArrival,waitUntil:tight ? rawDeparture : safeDeparture,
     toward,onward,towardPadded,onwardPadded,duration,tight,availableFrom,availableUntil,
-    beforePostal:before.postal,afterPostal:after.postal,fromHome:Boolean(before.home),
+    beforePostal:before.postal,afterPostal:after.postal,fromHome:Boolean(before.home),endOfDay:Boolean(after.endOfDay),
     rawSlack:Math.round((rawDeparture-rawArrival)/60000),paddedSlack:Math.round((safeLast-safeStart)/60000)};
 }
 function findRouteSlots(events, times, duration, lowerBound, upperBound, home, morningStart, startLimits) {
@@ -508,14 +509,18 @@ function findRouteSlots(events, times, duration, lowerBound, upperBound, home, m
     if (candidate) slots.push(recommendStart(candidate));
     if (!previous || event.end>previous.end) previous = event;
   }
+  if (startLimits) {
+    const finalSlot = gap(previous,{timed:true,start:upperBound,endOfDay:true},times,duration,lowerBound,upperBound,startLimits);
+    if (finalSlot) slots.push(recommendStart(finalSlot));
+  }
   return slots;
 }
 function recommendStart(slot) {
-  const preferred = slot.fromHome ? Math.floor(slot.latestStart/60000)*60000 :
+  const preferred = slot.endOfDay ? Math.ceil(slot.earliest/60000)*60000 : slot.fromHome ? Math.floor(slot.latestStart/60000)*60000 :
     Math.round((slot.waitFrom+slot.waitUntil)/120000)*60000;
   const recommended = Math.max(slot.earliest,Math.min(slot.latestStart,preferred));
   const waitBefore = slot.fromHome ? 0 : Math.round((recommended-slot.waitFrom)/60000);
-  const waitAfter = Math.round((slot.waitUntil-recommended)/60000);
+  const waitAfter = slot.endOfDay ? 0 : Math.round((slot.waitUntil-recommended)/60000);
   return {...slot,recommended,waitBefore,waitAfter};
 }
 function bestWeeklySlot(days) {
@@ -535,7 +540,7 @@ function markerDetails(slot) {
   const last = clock.format(slot.latestStart);
   return 'Möglicher Terminstart: '+(start===last ? start : start+'–'+last)+' Uhr · '+slot.duration+
     ' Min. Termin · '+minutes(slot.toward)+' Min. hin ('+slot.towardPadded+' gerundet) · '+
-    minutes(slot.onward)+' Min. weiter ('+slot.onwardPadded+' gerundet)';
+    (slot.endOfDay ? 'kein Folgetermin' : minutes(slot.onward)+' Min. weiter ('+slot.onwardPadded+' gerundet)');
 }
 
 byId("connect").onclick = () => {
@@ -688,17 +693,21 @@ function updateJourneyMap(stops,routes) {
 function renderFitSummary(slot,target) {
   const length = Math.floor((slot.availableUntil-slot.availableFrom)/60000);
   const remainder = slot.tight
-    ? 'Nach Schätzung bleiben '+slot.rawSlack+' Min. übrig. Mit Rundung fehlen '+(-slot.paddedSlack)+' Min.'
-    : 'Mit aufgerundeter Fahrt bleiben '+slot.paddedSlack+' Min. übrig.';
+    ? (slot.endOfDay ? 'Mit aufgerundeter Anfahrt fehlen '+(-slot.paddedSlack)+' Min. bis zum spätesten Start.'
+      : 'Nach Schätzung bleiben '+slot.rawSlack+' Min. übrig. Mit Rundung fehlen '+(-slot.paddedSlack)+' Min.')
+    : (slot.endOfDay ? 'Die aufgerundete Anfahrt passt vor dem letzten möglichen Start.'
+      : 'Mit aufgerundeter Fahrt bleiben '+slot.paddedSlack+' Min. übrig.');
   return '<div class="fit-review'+(slot.tight ? ' tight' : '')+'"><strong>'+(slot.best ? '★ Bester Vorschlag: ' : 'Vorgeschlagener Termin: ')+
     recommendationRange(slot)+' Uhr'+(slot.tight ? ' · knapp' : '')+'</strong>'+
     '<p>'+escapeHtml(markerDetails(slot))+'</p>'+
     '<p>Wartezeit vor Ort vor dem Termin: '+slot.waitBefore+' Min. · danach: '+slot.waitAfter+' Min. '+(slot.tight ? '(nach geschätzter Fahrt)' : '(nach aufgerundeter Fahrt)')+'</p>'+
-    '<p>Lücke '+clock.format(slot.availableFrom)+'–'+clock.format(slot.availableUntil)+' Uhr · '+length+' Min. · Termin '+slot.duration+' Min.</p>'+
+    (slot.endOfDay ? '<p>Letzter möglicher Start: '+clock.format(slot.latestStart)+' Uhr · Termin '+slot.duration+' Min.</p>'
+      : '<p>Lücke '+clock.format(slot.availableFrom)+'–'+clock.format(slot.availableUntil)+' Uhr · '+length+' Min. · Termin '+slot.duration+' Min.</p>')+
     '<p>'+(slot.fromHome ? 'Start-PLZ ' : 'Vorheriger Termin: PLZ ')+escapeHtml(slot.beforePostal)+
     ' → '+escapeHtml(target)+': '+minutes(slot.toward)+' Min. geschätzt, '+slot.towardPadded+' Min. aufgerundet</p>'+
-    '<p>'+escapeHtml(target)+' → nächster Termin: PLZ '+escapeHtml(slot.afterPostal)+': '+minutes(slot.onward)+
-    ' Min. geschätzt, '+slot.onwardPadded+' Min. aufgerundet</p>'+
+    (slot.endOfDay ? '<p>Danach ist kein weiterer Termin eingetragen.</p>'
+      : '<p>'+escapeHtml(target)+' → nächster Termin: PLZ '+escapeHtml(slot.afterPostal)+': '+minutes(slot.onward)+
+        ' Min. geschätzt, '+slot.onwardPadded+' Min. aufgerundet</p>')+
     '<p>'+remainder+'</p></div>';
 }
 async function openJourney(day, selectedSlot, scroll = true) {
