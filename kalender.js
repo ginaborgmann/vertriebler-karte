@@ -455,9 +455,12 @@ function hideJourney() {
   byId("journey").hidden = true;
   if (journeyLayers) journeyLayers.clearLayers();
 }
-function normalizeAdviser(value) {
+function adviserNameParts(value) {
   return String(value ?? "").split("@")[0].normalize("NFD").replace(/[\u0300-\u036f]/g,"")
-    .toLowerCase().replace(/[^a-z0-9]/g,"");
+    .toLowerCase().match(/[a-z0-9]+/g) ?? [];
+}
+function normalizeAdviser(value) {
+  return adviserNameParts(value).join("");
 }
 async function loadAdviserLocations() {
   if (!adviserLocations) {
@@ -473,10 +476,19 @@ async function loadAdviserLocations() {
   return adviserLocations;
 }
 function findHome(calendar, advisers) {
-  const identities = new Set([calendar.id,calendar.summary,calendar.summaryOverride].map(normalizeAdviser).filter(Boolean));
-  const options = new Set(advisers.filter(person => identities.has(normalizeAdviser(person.name)))
-    .map(person => String(person.plz ?? "").trim()).filter(postal => /^\d{5}$/.test(postal)));
-  return options.size===1 ? options.values().next().value : "";
+  const values = [calendar.summaryOverride,calendar.summary,calendar.id].filter(Boolean);
+  const identities = new Set(values.map(normalizeAdviser).filter(Boolean));
+  if (identities.has("adechant")) identities.add("arthurdechant");
+  const valid = advisers.map(person => ({
+    name:normalizeAdviser(person.name),parts:adviserNameParts(person.name),postal:String(person.plz ?? "").trim()
+  })).filter(person => /^\d{5}$/.test(person.postal));
+  const exact = new Set(valid.filter(person => identities.has(person.name)).map(person => person.postal));
+  if (exact.size) return exact.size===1 ? exact.values().next().value : "";
+  const abbreviations = new Set(values.map(adviserNameParts)
+    .filter(parts => parts.length>=2 && parts[0].length===1).map(parts => parts.join("")));
+  const matches = new Set(valid.filter(({parts}) => parts.length>=2 &&
+    abbreviations.has(parts[0][0]+parts.slice(1).join(""))).map(person => person.postal));
+  return matches.size===1 ? matches.values().next().value : "";
 }
 function journeyStops(day, home, proposal, postal) {
   const start = calendarMidnight(day), end = calendarMidnight(day,1);
