@@ -33,3 +33,5 @@ main,header{max-width:92rem}
 .day-line.free strong{color:#dcf4ac}
 .day-line.transparent{background:#26302c}
 @media(max-width:34rem){.day-line{grid-template-columns:1fr;gap:.15rem}}
+
+.fit-marker{display:block;width:100%;margin:.35rem 0 0;padding:.3rem .46rem;border:1px solid #d5e799;background:#304427;color:#edf9ca;border-radius:.42rem;font:650 .78rem/1.35 system-ui,sans-serif;overflow-wrap:anywhere}.week-fit{text-align:left;cursor:pointer}.week-fit:hover{background:#465b32}.event-travel{display:block;color:#c5d5c9;font-weight:400;font-size:.82rem;margin-top:.2rem}#plan-status:empty{display:none}

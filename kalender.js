@@ -2,7 +2,8 @@
 "use strict";
 const byId = id => document.getElementById(id);
 const form = byId("planner");
-const results = byId("results");
+const planStatus = message => { byId("plan-status").textContent = message; };
+let routePlan = null;
 const googleScope = "https://www.googleapis.com/auth/calendar.readonly";
 const calendarBase = "https://www.googleapis.com/calendar/v3/";
 const berlin = "Europe/Berlin";
@@ -84,7 +85,8 @@ function reset() {
   byId("connect").hidden = false;
   byId("disconnect").hidden = true;
   byId("calendars").replaceChildren();
-  results.replaceChildren();
+  routePlan = null;
+  planStatus("");
 }
 async function connect(accessToken, expiresAt) {
   token = accessToken;
@@ -146,7 +148,8 @@ function drawAdvisers() {
 function clearCalculation() {
   revision++;
   byId("calculate").disabled = false;
-  results.replaceChildren();
+  routePlan = null;
+  planStatus("");
 }
 function selectAdviser(calendar) {
   selectedCalendar = calendar;
@@ -183,9 +186,9 @@ async function loadWeek(background = false) {
     if (current !== weekVersion) return;
     const nextEvents = normalizeEvents(items,true);
     if (background && JSON.stringify(weekEvents) === JSON.stringify(nextEvents)) return;
-    if (background && (results.childElementCount || byId("calculate").disabled)) {
+    if (background && (routePlan || byId("calculate").disabled)) {
       clearCalculation();
-      status("Kalender aktualisiert. Prüfe die Fahrzeiten erneut, um die Änderungen einzubeziehen.");
+      planStatus("Kalender geändert. Prüfe die PLZ erneut, um passende Zeiten zu markieren.");
     }
     weekEvents = nextEvents;
     loadedWeek = from;
@@ -205,7 +208,11 @@ function drawWeek() {
     const day = shiftDay(loadedWeek,index);
     const start = calendarMidnight(day);
     const end = calendarMidnight(day,1);
-    const entries = weekEvents.filter(event => event.start<end && event.end>start).map(event => {
+    const events = weekEvents.filter(event => event.start<end && event.end>start);
+    const fits = routePlan?.day === day ? routePlan.slots.map(slot => ({...slot,fit:true,start:slot.earliest})) : [];
+    const entries = [...events,...fits].sort((a,b) => a.start-b.start).map(event => {
+      if (event.fit) return '<button type="button" class="fit-marker week-fit" title="'+escapeHtml(markerDetails(event))+
+        '">✓ Passt ab '+clock.format(event.earliest)+'</button>';
       const time = event.timed ? (event.start<start ? "…" : clock.format(event.start))+"–"+
         (event.end>end ? "…" : clock.format(event.end)) : "Ganztägig";
       return '<div class="week-event" style="--event-color:'+eventColor(event)+'"><time>'+time+'</time><strong>'+escapeHtml(event.title)+'</strong></div>';
@@ -217,6 +224,7 @@ function drawWeek() {
   const week = byId("week");
   week.innerHTML = days.join("");
   week.querySelectorAll("[data-day]").forEach(button => { button.onclick = () => setDay(button.dataset.day); });
+  week.querySelectorAll(".week-fit").forEach(button => { button.onclick = () => byId("day-agenda").scrollIntoView({block:"start"}); });
   drawDayAgenda();
 }
 function validColor(value) {
@@ -242,17 +250,27 @@ function drawDayAgenda() {
   const end = calendarMidnight(day,1);
   const events = weekEvents.filter(event => event.start<end && event.end>start);
   const gaps = availableGaps(events,calendarMidnight(day,0,8),calendarMidnight(day,0,18));
+  const plan = routePlan?.day === day ? routePlan : null;
   const entries = [...events,...gaps].sort((a,b) => a.start-b.start);
   const lines = entries.map(event => {
     const time = event.free || event.timed ? (event.start<start ? "…" : clock.format(event.start))+"–"+
       (event.end>=end ? "…" : clock.format(event.end)) : "Ganztägig";
-    if (event.free) return '<div class="day-line free"><time>'+time+'</time><strong>Frei · '+
-      Math.floor((event.end-event.start)/60000)+' Min.</strong></div>';
+    if (event.free) {
+      const fits = (plan?.slots ?? []).filter(slot => slot.earliest>=event.start && slot.earliest<event.end);
+      const markers = fits.map(slot => '<span class="fit-marker">✓ '+escapeHtml(markerDetails(slot))+'</span>').join("");
+      return '<div class="day-line free"><time>'+time+'</time><div><strong>Frei · '+
+        Math.floor((event.end-event.start)/60000)+' Min.</strong>'+markers+'</div></div>';
+    }
+    const route = plan?.times.get(event.postal);
+    const travel = Number.isFinite(route?.to) && Number.isFinite(route?.from)
+      ? 'Zur neuen PLZ: '+minutes(route.to)+' Min. · Von dort hierher: '+minutes(route.from)+' Min.'
+      : plan && event.timed && !event.transparent ? 'Fahrzeit unbekannt' : '';
     return '<div class="day-line'+(event.transparent ? ' transparent' : '')+'" style="--event-color:'+eventColor(event)+'"><time>'+
-      time+'</time><strong>'+escapeHtml(event.title)+(event.transparent ? ' · blockiert keine Zeit' : '')+'</strong></div>';
+      time+'</time><div><strong>'+escapeHtml(event.title)+(event.transparent ? ' · blockiert keine Zeit' : '')+'</strong>'+
+      (travel ? '<span class="event-travel">'+travel+'</span>' : '')+'</div></div>';
   }).join("");
   byId("day-agenda").innerHTML = '<h3>Tagesübersicht · '+shortDate.format(start)+'</h3>'+
-    '<p class="muted">Freie Kalenderzeit von 08:00 bis 18:00 Uhr. Fahrtzeiten prüfst du unten per PLZ.</p>'+lines;
+    '<p class="muted">Freie Kalenderzeit von 08:00 bis 18:00 Uhr. Passende Zeiten erscheinen nach der PLZ-Prüfung.</p>'+lines;
 }
 async function refreshCalendar() {
   if (document.hidden || !selectedCalendar || !token || !loadedWeek || refreshingWeek) return;
@@ -331,28 +349,24 @@ function gap(before, after, times, duration, lowerBound) {
   const latest = after.start-minutes(onward)*60000;
   return {earliest,latest,toward,onward,fits:latest-earliest>=duration*60000};
 }
-function renderCalendar(sheet, times, duration, lowerBound) {
-  const name = escapeHtml(sheet.calendar.summaryOverride || sheet.calendar.summary || "Google-Kalender");
-  if (sheet.error) return '<section class="panel"><h2>'+name+'</h2><p>Dieser Kalender konnte nicht geladen werden.</p></section>';
+function findRouteSlots(events, times, duration, lowerBound, upperBound) {
   let previous;
-  let suggested = false;
-  const entries = sheet.events.map(event => {
-    const slot = gap(previous,event,times,duration,lowerBound);
+  const slots = [];
+  for (const event of events) {
+    const candidate = gap(previous,event,times,duration,lowerBound);
+    if (candidate) {
+      const latest = Math.min(candidate.latest,upperBound);
+      if (latest-candidate.earliest>=duration*60000) slots.push({...candidate,latestStart:latest-duration*60000,duration});
+    }
     if (!previous || event.end>previous.end) previous = event;
-    const timing = times.get(event.postal);
-    const trip = Number.isFinite(timing?.to) && Number.isFinite(timing?.from)
-      ? 'Vom Termin zur neuen PLZ: ca. '+minutes(timing.to)+' Min. · Von der neuen PLZ zum Termin: ca. '+minutes(timing.from)+' Min.'
-      : event.timed ? 'Fahrzeit '+(event.postal ? 'nicht verfügbar.' : 'unbekannt, es fehlt eine PLZ im Terminort.') : '';
-    if (slot?.fits) suggested = true;
-    const suggestion = slot?.fits
-      ? '<div class="slot"><strong>Termin passt ab '+clock.format(slot.earliest)+' Uhr</strong><p>'+duration+' Min. Termin · '+minutes(slot.toward)+' Min. Anfahrt · '+minutes(slot.onward)+' Min. Weiterfahrt</p><p>Maximal '+Math.floor((slot.latest-slot.earliest)/60000)+' Min. vor dem nächsten Termin.</p></div>'
-      : '';
-    return suggestion+'<div class="event"><strong>'+(event.timed ? clock.format(event.start)+'–'+clock.format(event.end) : 'Ganztägig')+
-      ' · '+escapeHtml(event.title)+'</strong>'+(trip ? '<p class="muted">'+escapeHtml(trip)+'</p>' : '')+'</div>';
-  }).join("");
-  return '<section class="panel"><h2>'+name+'</h2>'+
-    (!suggested ? '<p class="muted">Keine passende Lücke zwischen zwei Terminen mit berechenbarer Fahrzeit gefunden.</p>' : '')+
-    (entries || '<p>Keine belegten Termine an diesem Tag.</p>')+'</section>';
+  }
+  return slots;
+}
+function markerDetails(slot) {
+  const start = clock.format(slot.earliest);
+  const last = clock.format(slot.latestStart);
+  return 'Passt '+(start===last ? 'um '+start : 'ab '+start+' bis '+last)+' Uhr · '+slot.duration+
+    ' Min. Termin · '+minutes(slot.toward)+' Min. Anfahrt · '+minutes(slot.onward)+' Min. Weiterfahrt';
 }
 
 byId("connect").onclick = () => {
@@ -397,13 +411,15 @@ form.onsubmit = async event => {
   const duration = Number(byId("duration").value);
   const start = calendarMidnight(day);
   byId("calculate").disabled = true;
-  results.replaceChildren();
-  status("Termine und Fahrzeiten werden geladen …");
+  routePlan = null;
+  planStatus("");
+  if (loadedWeek === monday(day)) drawWeek();
+  planStatus("Termine und Fahrzeiten werden geladen …");
   try {
     const items = await googleItems("calendars/"+encodeURIComponent(selected.id)+"/events",eventQuery(day,shiftDay(day,1)),accessToken);
-    const sheets = [{calendar:selected,events:normalizeEvents(items)}];
+    const events = normalizeEvents(items);
     if (current !== revision) return;
-    const allPostals = Array.from(new Set(sheets.flatMap(sheet => (sheet.events ?? []).map(event => event.postal))
+    const allPostals = Array.from(new Set(events.map(event => event.postal)
       .filter(postal => postal && postal !== target))).sort();
     const limited = allPostals.slice(0,12);
     let times = new Map();
@@ -411,18 +427,22 @@ form.onsubmit = async event => {
     try { times = await getDrives(target,limited); } catch (error) { routeProblem = error.message; }
     if (current !== revision) return;
     const now = new Date();
-    const lowerBound = dateFormatter.format(now) === day ? Math.ceil(now.getTime()/60000)*60000 : start;
-    results.innerHTML = sheets.map(sheet => renderCalendar(sheet,times,duration,lowerBound)).join("")+
-      '<p class="muted">Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></p>';
-    status(routeProblem || (allPostals.length>limited.length
-      ? "Fahrzeiten für bis zu 12 verschiedene Termin-PLZ berechnet. Weitere PLZ haben keine berechnete Fahrzeit."
-      : "Terminlücken für PLZ "+target+" geprüft."));
+    const lowerBound = Math.max(calendarMidnight(day,0,8),
+      dateFormatter.format(now) === day ? Math.ceil(now.getTime()/60000)*60000 : start);
+    const slots = findRouteSlots(events,times,duration,lowerBound,calendarMidnight(day,0,18));
+    routePlan = {day,slots,times};
+    if (loadedWeek === monday(day)) drawWeek();
+    planStatus(routeProblem || (slots.length
+      ? slots.length+" passende "+(slots.length===1 ? "Zeit im Kalender markiert." : "Zeiten im Kalender markiert.")
+      : "Keine passende Lücke zwischen zwei Terminen mit bekannten Fahrzeiten gefunden.")+
+      (allPostals.length>limited.length ? " Für bis zu 12 verschiedene Termin-PLZ wurden Fahrzeiten berechnet." : ""));
+
   } catch (error) {
     if (current !== revision) return;
     if (error.httpStatus === 401) {
       reset();
       status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
-    } else status("Die Kalenderabfrage konnte nicht abgeschlossen werden.");
+    } else planStatus("Die Kalenderabfrage konnte nicht abgeschlossen werden.");
   } finally {
     if (current === revision) byId("calculate").disabled = false;
   }
