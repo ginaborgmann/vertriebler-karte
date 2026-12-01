@@ -9,6 +9,7 @@ const sharedEndpoint = "https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/ca
 let sharedRows = [];
 let sharedAvailable = false;
 let sharedPendingToken = "";
+let sharedPendingRequest;
 let sharedNeedsAuth = false;
 let sharedFailure = "";
 let sharedMutation = 0;
@@ -45,6 +46,33 @@ const status = message => { byId("status").textContent = message; };
 const minutes = value => Math.ceil(value / 60);
 let token = "";
 let tokenExpires = 0;
+let lastActivity = 0;
+let googleAccount = "";
+let oauthAttempt = 0;
+const idleLimit = 4*60*60*1000;
+const needsGoogleToken = () => !token || Date.now() >= tokenExpires;
+function storeGoogleSession() {
+  try { sessionStorage.setItem(googleSessionKey,JSON.stringify({token,expiresAt:tokenExpires,lastActivity,googleAccount})); } catch {}
+}
+function endIdleSession() {
+  if (!token || Date.now()-lastActivity<idleLimit) return false;
+  reset();
+  status("Nach vier Stunden ohne Nutzung wurde der Kalender getrennt.");
+  return true;
+}
+function recordActivity(event) {
+  if (!event.isTrusted || !token || endIdleSession()) return;
+  lastActivity = Date.now();
+  storeGoogleSession();
+}
+function googleTokenExpired() {
+  if (!token) return;
+  tokenExpires = 0;
+  storeGoogleSession();
+  byId("connect").textContent = "Google-Zugriff erneuern";
+  byId("connect").hidden = false;
+  status("Google-Zugriff abgelaufen. Über „Woche prüfen“ oder „Google-Zugriff erneuern“ geht es weiter.");
+}
 let eventColors = {};
 let refreshingWeek = false;
 const googleSessionKey = "mse-calendar-google-session-v1";
@@ -97,7 +125,11 @@ async function googleItems(path, query, accessToken) {
 }
 function reset() {
   revision++;
+  oauthAttempt++;
   token = "";
+  lastActivity = 0;
+  googleAccount = "";
+  byId("connect").textContent = "Google-Kalender verbinden";
   sharedRows = [];
   sharedAvailable = false;
   sharedNeedsAuth = false;
@@ -125,8 +157,9 @@ function reset() {
   routePlan = null;
   planStatus("");
 }
-async function connect(accessToken, expiresAt) {
+async function connect(accessToken, expiresAt, activity = Date.now()) {
   const priorCalendarId = selectedCalendar?.id;
+  const priorDuration = byId("duration").value;
   if (token && token!==accessToken) {
     sharedAvailable = false;
     sharedRows = [];
@@ -134,7 +167,8 @@ async function connect(accessToken, expiresAt) {
   }
   token = accessToken;
   tokenExpires = expiresAt;
-  try { sessionStorage.setItem(googleSessionKey,JSON.stringify({token,expiresAt})); } catch {}
+  lastActivity = activity;
+  storeGoogleSession();
   const current = ++revision;
   status("Google-Kalender werden geladen …");
   const [items, colors] = await Promise.all([
@@ -152,8 +186,13 @@ async function connect(accessToken, expiresAt) {
   byId("filter").value = "";
   drawAdvisers();
   const first = calendars.find(calendar => calendar.id===priorCalendarId) ?? calendars.find(calendar => !calendar.primary && calendar.accessRole!=="freeBusyReader" && !/@group\.v\.calendar\.google\.com$/i.test(calendar.id)) ?? calendars[0];
-  if (first) selectAdviser(first);
+  if (first) {
+    selectAdviser(first);
+    if (first.id===priorCalendarId) byId("duration").value = priorDuration;
+  }
   const primary = calendars.find(calendar => calendar.primary);
+  googleAccount = primary?.id ?? "";
+  storeGoogleSession();
   status(first ? "Verbunden"+(primary ? " mit "+primary.id : "")+" · "+calendars.length+
     (calendars.length===1 ? " gespeicherter Kalender" : " gespeicherte Kalender") :
     "Für dieses Google-Konto sind keine gespeicherten Kalender verfügbar.");
@@ -186,11 +225,16 @@ async function sharedRequest(method, body) {
   }
   return request(sharedEndpoint,requestOptions);
 }
-async function refreshShared(updateView = true) {
-  if (!token || sharedPendingToken===token) return;
+function refreshShared(updateView = true) {
+  if (!token) return;
+  if (sharedPendingToken===token) return sharedPendingRequest;
   const currentToken = token;
-  const mutation = sharedMutation;
   sharedPendingToken = currentToken;
+  sharedPendingRequest = fetchSharedProfiles(updateView,currentToken);
+  return sharedPendingRequest;
+}
+async function fetchSharedProfiles(updateView,currentToken) {
+  const mutation = sharedMutation;
   try {
     const data = await sharedRequest("GET");
     if (token!==currentToken || mutation!==sharedMutation) return;
@@ -448,11 +492,13 @@ async function calendarEvents(calendar, from, to, accessToken) {
   }));
 }
 async function loadWeek(background = false) {
-  if (!selectedCalendar || !token) return;
+  if (!selectedCalendar || !token || endIdleSession()) return;
+  if (needsGoogleToken()) { googleTokenExpired(); return; }
   const current = ++weekVersion;
   const from = monday(selectedDay);
   const to = shiftDay(from,7);
   const calendar = selectedCalendar;
+  const accessToken = token;
   if (!background) {
     loadedWeek = "";
     byId("calendar-title").textContent = adviserName(calendar);
@@ -460,7 +506,7 @@ async function loadWeek(background = false) {
     byId("week").replaceChildren();
     }
   try {
-    const items = await calendarEvents(calendar,from,to,token);
+    const items = await calendarEvents(calendar,from,to,accessToken);
     if (current !== weekVersion) return;
     const nextEvents = normalizeEvents(items,true);
     if (background && JSON.stringify(weekEvents) === JSON.stringify(nextEvents)) return;
@@ -476,10 +522,9 @@ async function loadWeek(background = false) {
     else if (activeSearch) calculateWeek(false);
     else if (journeyDay) openJourney(journeyDay,undefined,false);
   } catch (error) {
-    if (current !== weekVersion) return;
+    if (current !== weekVersion || token!==accessToken) return;
     if (error.httpStatus === 401) {
-      reset();
-      status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
+      googleTokenExpired();
     } else if (!background) byId("week-status").textContent = "Dieser Kalender konnte nicht geladen werden.";
   }
 }
@@ -585,18 +630,17 @@ function setTimelineMode(mode) {
 byId("week-view").onclick = () => setTimelineMode("week");
 byId("day-view").onclick = () => setTimelineMode("day");
 async function refreshCalendar() {
-  if (!document.hidden && token) refreshShared();
-  if (document.hidden || !selectedCalendar || !token || !loadedWeek || refreshingWeek) return;
-  if (Date.now()>=tokenExpires) {
-    reset();
-    status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
-    return;
-  }
+  if (endIdleSession() || document.hidden || !token) return;
+  if (needsGoogleToken()) { googleTokenExpired(); return; }
+  refreshShared();
+  if (!selectedCalendar || !loadedWeek || refreshingWeek) return;
   refreshingWeek = true;
   try { await loadWeek(true); } finally { refreshingWeek = false; }
 }
-setInterval(refreshCalendar,45000);
+setInterval(refreshCalendar,40000+Math.floor(Math.random()*10001));
 document.addEventListener("visibilitychange",refreshCalendar);
+document.addEventListener("pointerdown",recordActivity);
+document.addEventListener("keydown",recordActivity);
 byId("filter").oninput = drawAdvisers;
 byId("today").onclick = () => setDay(dateFormatter.format(new Date()));
 byId("prev").onclick = () => setDay(shiftDay(selectedDay,-7));
@@ -765,12 +809,16 @@ function startGoogleConnection(fromPlanner = false) {
     if (fromPlanner) planStatus(message); else status(message);
     return;
   }
+  const attempt = ++oauthAttempt;
+  const hint = googleAccount;
   const client = google.accounts.oauth2.initTokenClient({
     client_id:config.clientId,scope:googleScope,error_callback:() => {
+      if (attempt!==oauthAttempt) return;
       const message = "Google-Anmeldung wurde geschlossen oder blockiert. Versuche es erneut.";
       if (fromPlanner) planStatus(message); else status(message);
     },
     callback:reply => {
+      if (attempt!==oauthAttempt) return;
       if (!reply.access_token || !google.accounts.oauth2.hasGrantedAllScopes(reply,...googleScope.split(" "))) {
         const message = "Google-Kalenderzugriff wurde nicht freigegeben.";
         if (fromPlanner) planStatus(message); else status(message);
@@ -779,7 +827,7 @@ function startGoogleConnection(fromPlanner = false) {
       connect(reply.access_token,Date.now()+Number(reply.expires_in || 3600)*1000).catch(() => { reset(); status("Google-Kalender konnten nicht geladen werden."); });
     }
   });
-  client.requestAccessToken({prompt:"select_account"});
+  client.requestAccessToken(hint ? {login_hint:hint,prompt:""} : {prompt:"select_account"});
 }
 byId("connect").onclick = () => startGoogleConnection();
 byId("shared-reauth").onclick = () => startGoogleConnection();
@@ -1049,6 +1097,15 @@ async function calculateWeek(explicit) {
     if (explicit) planStatus("Verbinde Google und wähle einen Kalender aus.");
     return;
   }
+  if (endIdleSession()) return;
+  if (needsGoogleToken()) {
+    googleTokenExpired();
+    if (explicit) {
+      planStatus("Google-Zugriff wird erneuert. Danach wird die Woche geprüft.");
+      startGoogleConnection(true);
+    }
+    return;
+  }
   if (!sharedAvailable && explicit && sharedNeedsAuth) {
     planStatus("Bestätige dein Google-Firmenkonto. Danach wird die Woche automatisch geprüft.");
     startGoogleConnection(true);
@@ -1132,8 +1189,8 @@ async function calculateWeek(explicit) {
   } catch (error) {
     if (current !== revision) return;
     if (error.httpStatus === 401) {
-      reset();
-      status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
+      googleTokenExpired();
+      planStatus("Google-Zugriff abgelaufen. Klicke erneut auf „Woche prüfen“, um ihn zu erneuern.");
     } else planStatus(error.httpStatus ? "Die Wochenprüfung wurde vom Dienst abgewiesen (HTTP "+error.httpStatus+"). Versuche es erneut." :
       error.message || "Die Kalenderabfrage konnte nicht abgeschlossen werden.");
   } finally {
@@ -1144,8 +1201,18 @@ async function calculateWeek(explicit) {
 if (config.clientId) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(googleSessionKey) || "null");
-    if (saved?.token && saved.expiresAt>Date.now()) {
-      connect(saved.token,saved.expiresAt).catch(() => { reset(); status("Bitte verbinde deinen Google-Kalender erneut."); });
-    } else if (saved) reset();
+    if (saved?.token) {
+      token = saved.token;
+      tokenExpires = saved.expiresAt;
+      lastActivity = saved.lastActivity ?? Date.now();
+      googleAccount = saved.googleAccount ?? "";
+      if (!endIdleSession()) {
+        if (needsGoogleToken()) googleTokenExpired();
+        else connect(token,tokenExpires,lastActivity).catch(error => {
+          if (error.httpStatus===401) googleTokenExpired();
+          else status("Google-Kalender konnten nicht geladen werden. Klicke auf „Google-Kalender verbinden“, um es erneut zu versuchen.");
+        });
+      }
+    }
   } catch {}
 }
