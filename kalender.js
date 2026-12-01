@@ -206,8 +206,8 @@ profileForm.onsubmit = event => {
   event.preventDefault();
   const start = byId("profile-start").value, end = byId("profile-end").value;
   const name = byId("profile-name").value.trim();
-  if (!name || end<=start) {
-    byId("profile-error").textContent = "Gib einen Namen ein und wähle ein Arbeitsende nach dem Arbeitsbeginn.";
+  if (!name || end<start) {
+    byId("profile-error").textContent = "Gib einen Namen ein. Der letzte Terminstart darf nicht vor dem ersten liegen.";
     return;
   }
   const calendar = editingCalendar;
@@ -236,13 +236,13 @@ function workPeriod(day,calendar = selectedCalendar) {
   const dow = new Date(day+"T00:00:00Z").getUTCDay();
   const asMinute = input => { const [h,m] = input.split(":").map(Number); return h*60+m; };
   const start = asMinute(profile.start), end = asMinute(profile.end);
-  return profile.days.includes(dow) ? {start,end} : {start:0,end:0};
+  return {start,end,off:!profile.days.includes(dow)};
 }
 function workShading(day,first,last) {
   const work = workPeriod(day);
   if (!work) return "";
   const from = first*60, to = last*60;
-  const spans = work.start===work.end ? [[from,to]] : [[from,Math.min(to,work.start)],[Math.max(from,work.end),to]];
+  const spans = work.off ? [[from,to]] : [[from,Math.min(to,work.start)],[Math.max(from,work.end),to]];
   return spans.filter(([a,b])=>b>a).map(([a,b])=>'<div class="timeline-off" aria-hidden="true" style="--top:'+
     (a-from)*.8+'px;--height:'+(b-a)*.8+'px"></div>').join("");
 }
@@ -474,7 +474,7 @@ function normalizeEvents(items, includeFree = false) {
 function paddedMinutes(seconds) {
   return Math.ceil(seconds/900)*15;
 }
-function gap(before, after, times, duration, lowerBound, upperBound) {
+function gap(before, after, times, duration, lowerBound, upperBound, startLimits) {
   if (!before?.timed || !after?.timed || before.end>=after.start) return null;
   const toward = times.get(before.postal)?.to;
   const onward = times.get(after.postal)?.from;
@@ -483,34 +483,38 @@ function gap(before, after, times, duration, lowerBound, upperBound) {
   const availableUntil = Math.min(upperBound,after.start);
   const towardPadded = paddedMinutes(toward);
   const onwardPadded = paddedMinutes(onward);
-  const rawStart = availableFrom+minutes(toward)*60000;
-  const rawLast = availableUntil-(minutes(onward)+duration)*60000;
+  const rawArrival = availableFrom+minutes(toward)*60000;
+  const rawDeparture = availableUntil-(minutes(onward)+duration)*60000;
+  const rawStart = Math.max(rawArrival,startLimits?.first ?? -Infinity);
+  const rawLast = Math.min(rawDeparture,startLimits?.last ?? Infinity);
   if (rawLast<rawStart) return null;
-  const safeStart = availableFrom+towardPadded*60000;
-  const safeLast = availableUntil-(onwardPadded+duration)*60000;
+  const safeArrival = availableFrom+towardPadded*60000;
+  const safeDeparture = availableUntil-(onwardPadded+duration)*60000;
+  const safeStart = Math.max(safeArrival,startLimits?.first ?? -Infinity);
+  const safeLast = Math.min(safeDeparture,startLimits?.last ?? Infinity);
   const tight = safeLast<safeStart;
   return {earliest:tight ? rawStart : safeStart,latestStart:tight ? rawLast : safeLast,
+    waitFrom:tight ? rawArrival : safeArrival,waitUntil:tight ? rawDeparture : safeDeparture,
     toward,onward,towardPadded,onwardPadded,duration,tight,availableFrom,availableUntil,
     beforePostal:before.postal,afterPostal:after.postal,fromHome:Boolean(before.home),
-    rawSlack:Math.round((rawLast-rawStart)/60000),paddedSlack:Math.round((safeLast-safeStart)/60000)};
+    rawSlack:Math.round((rawDeparture-rawArrival)/60000),paddedSlack:Math.round((safeLast-safeStart)/60000)};
 }
-function findRouteSlots(events, times, duration, lowerBound, upperBound, home, morningStart) {
+function findRouteSlots(events, times, duration, lowerBound, upperBound, home, morningStart, startLimits) {
   let previous = home ? {timed:true,home:true,postal:home,end:morningStart} : undefined;
   const slots = [];
   for (const event of events) {
-    const candidate = gap(previous,event,times,duration,lowerBound,upperBound);
+    const candidate = gap(previous,event,times,duration,lowerBound,upperBound,startLimits);
     if (candidate) slots.push(recommendStart(candidate));
     if (!previous || event.end>previous.end) previous = event;
   }
   return slots;
 }
 function recommendStart(slot) {
-  const window = slot.latestStart-slot.earliest;
   const preferred = slot.fromHome ? Math.floor(slot.latestStart/60000)*60000 :
-    Math.round((slot.earliest+window/2)/60000)*60000;
+    Math.round((slot.waitFrom+slot.waitUntil)/120000)*60000;
   const recommended = Math.max(slot.earliest,Math.min(slot.latestStart,preferred));
-  const waitBefore = slot.fromHome ? 0 : Math.round((recommended-slot.earliest)/60000);
-  const waitAfter = Math.round((slot.latestStart-recommended)/60000);
+  const waitBefore = slot.fromHome ? 0 : Math.round((recommended-slot.waitFrom)/60000);
+  const waitAfter = Math.round((slot.waitUntil-recommended)/60000);
   return {...slot,recommended,waitBefore,waitAfter};
 }
 function bestWeeklySlot(days) {
@@ -828,11 +832,11 @@ async function calculateWeek(explicit) {
       const start = calendarMidnight(date), end = calendarMidnight(date,1);
       const eventsForDay = events.filter(event => event.start<end && event.end>start);
       const work = workPeriod(date,selected);
-      if (work?.start===0 && work.end===0) return [date,[]];
+      if (work?.off) return [date,[]];
       const at = minute => calendarMidnight(date,0,Math.floor(minute/60))+(minute%60)*60000;
-      const availableStart = work ? at(work.start) : start;
-      const lower = date===today ? Math.max(availableStart,Math.ceil(now.getTime()/60000)*60000) : availableStart;
-      return [date,findRouteSlots(eventsForDay,times,duration,lower,work ? at(work.end) : end,home,work ? availableStart : calendarMidnight(date,0,8))];
+      const limits = work ? {first:at(work.start),last:at(work.end)} : null;
+      const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
+      return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,work ? start : calendarMidnight(date,0,8),limits)];
     }));
     const best = bestWeeklySlot(days);
     if (best) best.best = true;

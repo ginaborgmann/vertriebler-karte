@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=11" defer></script>
+<script src="kalender.js?v=12" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -51,7 +51,7 @@
         </div>
       </div>
       <p id="week-status" class="muted" role="status"></p>
-      <p class="muted calendar-legend"><span>■</span> Passt mit gerundeter Fahrzeit <span class="legend-tight">■</span> Knapp: passt nach Schätzung <span class="legend-best">★</span> Bester Vorschlag <span style="color:#e6aaa9">■</span> Außerhalb der Arbeitszeit</p>
+      <p class="muted calendar-legend"><span>■</span> Passt mit gerundeter Fahrzeit <span class="legend-tight">■</span> Knapp: passt nach Schätzung <span class="legend-best">★</span> Bester Vorschlag <span style="color:#e6aaa9">■</span> Außerhalb der Terminstartzeiten</p>
       <div id="week"></div>
 
     </section>
@@ -79,8 +79,8 @@
       <label>Name<input id="profile-name" type="text" maxlength="100" required></label>
       <label>Start-PLZ<input id="profile-postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Aus der Vertrieblerkarte"></label>
       <label>Standard-Termindauer (Min.)<input id="profile-duration" type="number" min="5" max="480" required></label>
-      <label>Arbeitsbeginn<input id="profile-start" type="time" required></label>
-      <label>Arbeitsende<input id="profile-end" type="time" required></label>
+      <label>Erster Terminstart<input id="profile-start" type="time" required></label>
+      <label>Letzter Terminstart<input id="profile-end" type="time" required></label>
     </div>
     <fieldset><legend>Arbeitstage</legend><div class="profile-days">
       <label><input type="checkbox" name="workday" value="1">Mo</label>
