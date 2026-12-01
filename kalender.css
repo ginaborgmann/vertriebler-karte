@@ -73,3 +73,5 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 #profile-error{color:#ffb5bb}#profile-error:empty{display:none}
 .timeline-off{position:absolute;inset-inline:0;top:var(--top);height:var(--height);background:#d258581e;pointer-events:none}
 .timeline-block{z-index:1}.timeline-block.fit{z-index:2}
+
+.timeline-block.fit .fit-title{display:block;color:inherit}.timeline-block.fit .fit-time{font-size:.85rem;font-weight:750;white-space:nowrap;margin:.15rem 0}.timeline-block.best-fit .fit-title{color:#ffe7ab}
