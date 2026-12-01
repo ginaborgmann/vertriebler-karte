@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kalender &amp; Fahrzeiten · My Solar Express</title>
+<link rel="stylesheet" href="kalender.css">
+<script src="https://accounts.google.com/gsi/client" defer></script>
+<script src="kalender-config.js" defer></script>
+<script src="kalender.js" defer></script>
+</head>
+<body>
+<header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
+<main>
+<section class="panel">
+  <button id="connect" type="button">Google-Kalender verbinden</button>
+  <button id="disconnect" type="button" class="secondary" hidden>Verbindung trennen</button>
+  <p id="status" role="status">Verbinde dein Google-Konto, um freigegebene Kalender zu sehen.</p>
+  <form id="planner" hidden>
+    <div class="fields">
+      <label>Neue PLZ<input id="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="52066" required></label>
+      <label>Datum<input id="day" type="date" required></label>
+      <label>Termindauer (Minuten)<input id="duration" type="number" min="5" max="480" step="1" value="60" required></label>
+    </div>
+    <fieldset><legend>Kalender auswählen</legend><div id="calendars"></div></fieldset>
+    <p class="muted">Fahrzeiten sind Schätzungen auf PLZ-Ebene. Für die Berechnung werden PLZ und Koordinaten an Karten- und Routendienste übermittelt.</p>
+    <button id="calculate">Fahrzeiten und Terminlücken prüfen</button>
+  </form>
+</section>
+<div id="results" aria-live="polite"></div>
+</main>
+</body></html>
