@@ -4,6 +4,12 @@ const byId = id => document.getElementById(id);
 const form = byId("planner");
 const planStatus = message => { byId("plan-status").textContent = message; };
 let routePlan = null;
+let journeyDay = "";
+let journeyVersion = 0;
+let journeyMap;
+let journeyLayers;
+let adviserLocations;
+const journeyOverrides = new Map();
 let timelineMode = "week";
 const googleScope = "https://www.googleapis.com/auth/calendar.readonly";
 const calendarBase = "https://www.googleapis.com/calendar/v3/";
@@ -71,6 +77,8 @@ async function googleItems(path, query, accessToken) {
 function reset() {
   revision++;
   token = "";
+  hideJourney();
+  journeyOverrides.clear();
   tokenExpires = 0;
   eventColors = {};
   try { sessionStorage.removeItem(googleSessionKey); } catch {}
@@ -152,6 +160,7 @@ function clearCalculation() {
   planStatus("");
 }
 function selectAdviser(calendar) {
+  hideJourney();
   selectedCalendar = calendar;
   drawAdvisers();
   clearCalculation();
@@ -161,7 +170,7 @@ function setDay(day) {
   if (!day) return;
   selectedDay = day;
   if (loadedWeek === monday(day)) drawWeek();
-  else { clearCalculation(); loadWeek(); }
+  else { hideJourney(); clearCalculation(); loadWeek(); }
 }
 function eventQuery(from,to) {
   return {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(calendarMidnight(from)).toISOString(),
@@ -192,6 +201,7 @@ async function loadWeek(background = false) {
     loadedWeek = from;
     byId("week-status").textContent = shortDate.format(calendarMidnight(from))+" – "+shortDate.format(calendarMidnight(shiftDay(from,6)));
     drawWeek();
+    if (journeyDay) openJourney(journeyDay,undefined,false);
   } catch (error) {
     if (current !== weekVersion) return;
     if (error.httpStatus === 401) {
@@ -217,7 +227,7 @@ function dayBlocks(day) {
     ...event, top:event.start<=start ? 0 : wallMinute(event.start), bottom:event.end>=end ? 1440 : wallMinute(event.end)
   }));
   const slots = (routePlan?.week===loadedWeek ? routePlan.days.get(day) ?? [] : []).map(slot => ({
-    ...slot,fit:true,top:wallMinute(slot.earliest),bottom:slot.latestStart+slot.duration*60000>=end ? 1440 : wallMinute(slot.latestStart+slot.duration*60000)
+    ...slot,day,fit:true,top:wallMinute(slot.earliest),bottom:slot.latestStart+slot.duration*60000>=end ? 1440 : wallMinute(slot.latestStart+slot.duration*60000)
   }));
   return {day,allDay:items.filter(event => !event.timed),blocks:[...bookings,...slots].sort((a,b) => a.top-b.top || b.bottom-a.bottom)};
 }
@@ -247,9 +257,9 @@ function timelineBlock(block, firstHour, plan) {
   const width = 100/block.columns;
   const style = '--top:'+top+'px;--height:'+height+'px;--offset:'+(width*block.lane)+'%;--width:'+width+
     '%;--event-color:'+eventColor(block);
-  if (block.fit) return '<div class="timeline-block fit" tabindex="0" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
+  if (block.fit) return '<button type="button" class="timeline-block fit" data-journey-day="'+block.day+'" data-journey-slot="'+block.earliest+'" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
     '<time>'+clock.format(block.earliest)+'–'+clock.format(block.latestStart+block.duration*60000)+'</time><strong>✓ Passt</strong>'+
-    '<span> · '+block.duration+' Min.</span><br><span>'+minutes(block.toward)+' Min. hin · '+minutes(block.onward)+' Min. weiter</span></div>';
+    '<span> · '+block.duration+' Min.</span><br><span>'+minutes(block.toward)+' Min. hin · '+minutes(block.onward)+' Min. weiter</span></button>';
   const range = clock.format(block.start)+'–'+clock.format(block.end);
   const travel = plan?.times.get(block.postal);
   const travelLabel = Number.isFinite(travel?.to) && Number.isFinite(travel?.from)
@@ -280,7 +290,16 @@ function drawWeek() {
     '<div class="timeline-head timeline-clock">Uhr</div>'+header+allDay+'<div class="timeline-ruler">'+ruler+'</div>'+columns+'</div>';
   week.scrollLeft = x;
   week.scrollTop = y;
-  week.querySelectorAll("[data-day]").forEach(button => { button.onclick = () => setDay(button.dataset.day); });
+  week.querySelectorAll("[data-day]").forEach(button => {
+    button.onclick = () => { const day = button.dataset.day; setDay(day); openJourney(day); };
+  });
+  week.querySelectorAll("[data-journey-slot]").forEach(button => {
+    button.onclick = () => {
+      const day = button.dataset.journeyDay;
+      setDay(day);
+      openJourney(day,Number(button.dataset.journeySlot));
+    };
+  });
 }
 function setTimelineMode(mode) {
   timelineMode = mode;
@@ -417,6 +436,201 @@ if (!config.clientId) {
   byId("connect").disabled = true;
   status("Google-Kalender ist noch nicht eingerichtet. Eine Google-OAuth-Webclient-ID fehlt.");
 }
+
+function hideJourney() {
+  journeyDay = "";
+  journeyVersion++;
+  byId("journey").hidden = true;
+  if (journeyLayers) journeyLayers.clearLayers();
+}
+function normalizeAdviser(value) {
+  return String(value ?? "").split("@")[0].normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/[^a-z0-9]/g,"");
+}
+async function loadAdviserLocations() {
+  if (!adviserLocations) {
+    adviserLocations = (async () => {
+      if (!window.supabase || !window.SUPABASE_URL || !window.SUPABASE_PUBLISHABLE_KEY) return [];
+      const db = window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_PUBLISHABLE_KEY);
+      const {data,error} = await db.from("vertriebler").select("name,plz");
+      if (error) throw error;
+      return data ?? [];
+    })();
+    adviserLocations.catch(() => { adviserLocations = undefined; });
+  }
+  return adviserLocations;
+}
+function findHome(calendar, advisers) {
+  const identities = new Set([calendar.id,calendar.summary,calendar.summaryOverride].map(normalizeAdviser).filter(Boolean));
+  const options = new Set(advisers.filter(person => identities.has(normalizeAdviser(person.name)))
+    .map(person => String(person.plz ?? "").trim()).filter(postal => /^\d{5}$/.test(postal)));
+  return options.size===1 ? options.values().next().value : "";
+}
+function journeyStops(day, home, proposal, postal) {
+  const start = calendarMidnight(day), end = calendarMidnight(day,1);
+  const meetings = weekEvents.filter(event => event.timed && !event.transparent && event.start<end && event.end>start)
+    .map(event => ({...event,kind:"existing"}));
+  if (proposal) meetings.push({
+    title:"Vorgeschlagener Termin",postal,start:proposal.earliest,end:proposal.earliest+proposal.duration*60000,kind:"proposed"
+  });
+  meetings.sort((a,b) => a.start-b.start);
+  return [{title:"Startgebiet",postal:home,kind:"home"},...meetings];
+}
+function streetView(coords) {
+  return "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint="+encodeURIComponent(coords[1]+","+coords[0]);
+}
+function legLabel(index) { return index<26 ? String.fromCharCode(65+index) : String(index+1); }
+const journeyCache = new Map();
+function roadRoute(coords) {
+  const key = coords.map(coord => coord.join(",")).join(";");
+  if (journeyCache.has(key)) return journeyCache.get(key);
+  const job = request((config.routing || "https://router.project-osrm.org")+
+    "/route/v1/driving/"+key+"?overview=full&geometries=geojson&steps=false")
+    .then(data => {
+      const result = data.routes?.[0];
+      if (data.code!=="Ok" || !result?.geometry || result.legs?.length!==coords.length-1) throw Error("Fahrstrecke nicht verfügbar.");
+      return result;
+    });
+  if (journeyCache.size>=60) journeyCache.delete(journeyCache.keys().next().value);
+  journeyCache.set(key,job);
+  job.catch(() => journeyCache.delete(key));
+  return job;
+}
+function routeGroups(stops) {
+  const groups = [];
+  let current = [];
+  for (const [index,stop] of stops.entries()) {
+    if (stop.coord) current.push({coord:stop.coord,index});
+    else {
+      if (current.length>1) groups.push(current);
+      current = [];
+    }
+  }
+  if (current.length>1) groups.push(current);
+  return groups;
+}
+function updateJourneyMap(stops,routes) {
+  if (!window.L) return false;
+  if (!journeyMap) {
+    journeyMap = L.map("journey-map",{scrollWheelZoom:false}).setView([51.1657,10.4515],6);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+      maxZoom:19,attribution:"&copy; OpenStreetMap-Mitwirkende"
+    }).addTo(journeyMap);
+    journeyLayers = L.featureGroup().addTo(journeyMap);
+  }
+  journeyLayers.clearLayers();
+  for (const route of routes) L.geoJSON(route.geometry,{style:{color:"#326a58",weight:5}}).addTo(journeyLayers);
+  const markerGroups = new Map();
+  stops.forEach((stop,index) => {
+    if (!stop.coord) return;
+    const key = stop.coord.join(",");
+    if (!markerGroups.has(key)) markerGroups.set(key,[]);
+    markerGroups.get(key).push({stop,index});
+  });
+  for (const items of markerGroups.values()) {
+    const coords = items[0].stop.coord;
+    const name = items.map(({index})=>legLabel(index)).join("/");
+    const icon = L.divIcon({className:"journey-pin"+(items.some(({stop})=>stop.kind==="proposed")?" proposed":""),html:"<span>"+name+"</span>",iconSize:[25,25],iconAnchor:[12,12]});
+    const popup = items.map(({stop,index})=>'<strong>'+legLabel(index)+' · '+escapeHtml(stop.title)+'</strong><br>PLZ '+escapeHtml(stop.postal)).join("<hr>");
+    L.marker([coords[1],coords[0]],{icon,alt:name}).bindPopup(popup+'<p><a target="_blank" rel="noopener noreferrer" href="'+streetView(coords)+'">Street View am PLZ-Mittelpunkt</a></p>').addTo(journeyLayers);
+  }
+  journeyMap.invalidateSize();
+  const bounds = journeyLayers.getBounds();
+  if (bounds.isValid()) journeyMap.fitBounds(bounds,{padding:[30,30],maxZoom:12});
+  else journeyMap.setView([51.1657,10.4515],6);
+  return true;
+}
+async function openJourney(day, selectedSlot, scroll = true) {
+  if (!selectedCalendar || !loadedWeek) return;
+  const version = ++journeyVersion;
+  const calendar = selectedCalendar;
+  const prior = journeyDay===day && !scroll ? Number(byId("journey-option").value) : NaN;
+  journeyDay = day;
+  const candidates = routePlan?.days.get(day) ?? [];
+  const proposal = candidates.find(slot => slot.earliest===(selectedSlot ?? prior)) ?? candidates[0];
+  const options = byId("journey-option");
+  options.replaceChildren(...candidates.map(slot => {
+    const option = document.createElement("option");
+    option.value = String(slot.earliest);
+    option.textContent = clock.format(slot.earliest)+" Uhr · "+slot.duration+" Min.";
+    return option;
+  }));
+  options.value = proposal ? String(proposal.earliest) : "";
+  byId("journey-option-label").hidden = !candidates.length;
+  byId("journey-heading").textContent = "Tagesroute · "+weekday.format(calendarMidnight(day));
+  byId("journey").hidden = false;
+  byId("journey-home").value = "";
+  if (journeyLayers) journeyLayers.clearLayers();
+  byId("journey-review").replaceChildren();
+  byId("journey-stops").replaceChildren();
+  if (scroll) byId("journey").scrollIntoView({block:"start"});
+  byId("journey-status").textContent = "Tagesroute wird berechnet …";
+  const automatic = await loadAdviserLocations().then(people=>findHome(calendar,people)).catch(()=> "");
+  if (version!==journeyVersion) return;
+  const home = journeyOverrides.get(calendar.id) ?? automatic;
+  byId("journey-home").value = home;
+  byId("journey-source").textContent = (home ? "Start: "+(journeyOverrides.has(calendar.id)?"manuell gewählte PLZ.":"PLZ aus der Vertrieblerkarte.") :
+    "Keine eindeutige Start-PLZ in der Vertrieblerkarte. Du kannst sie oben eingeben.")+" Die Karte nutzt PLZ-Mittelpunkte.";
+  const stops = journeyStops(day,home,proposal,routePlan?.target);
+  await Promise.all(stops.map(async stop => { if (stop.postal) stop.coord = await geocode(stop.postal).catch(()=>null); }));
+  if (version!==journeyVersion) return;
+  const legs = new Map();
+  const groups = routeGroups(stops);
+  const routes = await Promise.all(groups.map(async group => {
+    try {
+      const route = await roadRoute(group.map(item=>item.coord));
+      route.legs.forEach((leg,index)=>legs.set(group[index+1].index,leg));
+      return route;
+    } catch { return null; }
+  }));
+  if (version!==journeyVersion) return;
+  const mapShown = updateJourneyMap(stops,routes.filter(Boolean));
+  byId("journey-stops").innerHTML = stops.map((stop,index) => {
+    const leg = legs.get(index);
+    const previous = stops[index-1];
+    const departure = index===0 && legs.has(1) && stops[1]?.start
+      ? ' · Abfahrt ca. '+clock.format(stops[1].start-minutes(legs.get(1).duration)*60000)+' Uhr' : '';
+    const conflict = leg && previous?.end && stop.start && stop.start-previous.end<minutes(leg.duration)*60000
+      ? ' · ⚠ Zu wenig Zeit für die Fahrt' : '';
+    return '<li class="'+stop.kind+'"><strong>'+legLabel(index)+' · '+escapeHtml(stop.title)+'</strong> · '+
+      (stop.postal ? 'PLZ '+escapeHtml(stop.postal) : 'PLZ fehlt')+
+      (stop.start ? ' · '+clock.format(stop.start)+'–'+clock.format(stop.end) : departure)+
+      (leg ? ' · '+legLabel(index-1)+' → '+legLabel(index)+': '+minutes(leg.duration)+' Min. Fahrt' : '')+conflict+
+      (stop.coord ? ' · <a target="_blank" rel="noopener noreferrer" href="'+streetView(stop.coord)+'">Street View</a>' : '')+'</li>';
+  }).join("");
+  const partial = legs.size<stops.length-1;
+  const total = [...legs.values()].reduce((sum,leg)=>sum+leg.duration,0);
+  byId("journey-status").textContent = !mapShown ? "Karte konnte nicht geladen werden." : stops.length===1 ? "An diesem Tag gibt es keine Termine." :
+    partial ? "Teilroute. Für einzelne Abschnitte fehlt eine PLZ oder eine berechenbare Fahrstrecke." : "";
+  const proposedIndex = stops.findIndex(stop=>stop.kind==="proposed");
+  let extra = null;
+  if (proposedIndex>0 && proposedIndex+1<stops.length && legs.has(proposedIndex) && legs.has(proposedIndex+1)) {
+    const direct = await roadRoute([stops[proposedIndex-1].coord,stops[proposedIndex+1].coord]).catch(()=>null);
+    if (direct) extra = Math.round((legs.get(proposedIndex).duration+legs.get(proposedIndex+1).duration-direct.duration)/60);
+  }
+  if (version!==journeyVersion) return;
+  const returns = home ? stops.slice(2).some((stop,index)=>stop.postal===home && stops[index+1].postal && stops[index+1].postal!==home) : false;
+  const assessment = !home ? "Sternfahrt-Hinweis: Start-PLZ fehlt." : returns ?
+    "Sternfahrt-Hinweis: Ein späterer Stopp führt zurück zur Start-PLZ." :
+    "Sternfahrt-Hinweis: Kein eingetragener Zwischenstopp führt zurück zur Start-PLZ.";
+  byId("journey-review").innerHTML = '<div class="journey-review"><strong>Routencheck</strong>'+
+    (legs.size ? '<p>'+(partial?"Berechnete Teilstrecken":"Geschätzte Gesamtfahrzeit")+': '+minutes(total)+' Min.</p>' : '')+
+    (extra!==null ? '<p>Zusätzliche Fahrzeit mit vorgeschlagenem Termin: '+(extra>=0?"+":"")+extra+' Min.</p>' :
+      proposal ? '<p>Zusätzliche Fahrzeit konnte nicht verglichen werden.</p>' : '')+'<p>'+assessment+'</p></div>';
+}
+byId("journey-refresh").onclick = () => {
+  if (!journeyDay || !selectedCalendar) return;
+  const home = byId("journey-home").value.trim();
+  if (home && !/^\d{5}$/.test(home)) {
+    byId("journey-status").textContent = "Bitte gib eine fünfstellige Start-PLZ ein.";
+    return;
+  }
+  if (home) journeyOverrides.set(selectedCalendar.id,home);
+  else journeyOverrides.delete(selectedCalendar.id);
+  openJourney(journeyDay,Number(byId("journey-option").value),false);
+};
+byId("journey-option").onchange = event => openJourney(journeyDay,Number(event.target.value),false);
+
 form.onsubmit = async event => {
   event.preventDefault();
   const current = ++revision;
@@ -449,8 +663,9 @@ form.onsubmit = async event => {
       const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
       return [date,findRouteSlots(eventsForDay,times,duration,lower,end)];
     }));
-    routePlan = {week:from,days,times};
+    routePlan = {week:from,days,times,target};
     if (loadedWeek === from) drawWeek();
+    if (journeyDay && monday(journeyDay)===from) openJourney(journeyDay,undefined,false);
     const count = Array.from(days.values()).reduce((sum,slots) => sum+slots.length,0);
     planStatus((count ? count+" "+(count===1 ? "passendes Zeitfenster markiert." : "passende Zeitfenster markiert.")
       : "Keine passende Lücke zwischen zwei Terminen mit bekannten Fahrzeiten gefunden.")+

@@ -4,10 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=5">
+<link rel="stylesheet" href="kalender.css?v=7">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
+<script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=6" defer></script>
+<script src="kalender.js?v=7" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -50,6 +54,19 @@
       <p class="muted calendar-legend"><span>■</span> Passt inklusive Fahrzeit</p>
       <div id="week"></div>
 
+    </section>
+    <section class="panel journey-panel" id="journey" aria-labelledby="journey-heading" hidden>
+      <h2 id="journey-heading">Tagesroute</h2>
+      <div class="journey-controls">
+        <label>Start-PLZ<input id="journey-home" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="PLZ eingeben"></label>
+        <label id="journey-option-label" hidden>Vorgeschlagener Termin<select id="journey-option"></select></label>
+        <button id="journey-refresh" type="button" class="secondary">Route neu berechnen</button>
+      </div>
+      <p class="muted" id="journey-source"></p>
+      <p id="journey-status" role="status"></p>
+      <div id="journey-map" role="region" aria-label="Karte der Tagesroute"></div>
+      <ol id="journey-stops" class="journey-stops"></ol>
+      <div id="journey-review"></div>
     </section>
   </div>
 </div>
