@@ -83,3 +83,15 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 .calendar-legend span:first-child{color:#a4f83e}
 
 #shared-status:empty{display:none}#adviser-dialog{width:min(55rem,calc(100% - 1.25rem))}#adviser-dialog .fields{grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}#adviser-dialog select{display:block;width:100%;margin-top:.25rem;padding:.6rem .75rem;border-radius:.55rem;border:1px solid #728478;background:#1b2822;color:inherit;font:inherit}
+
+.route-search{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(.9rem,2vw,1.65rem);align-items:start}
+.plan-inputs,.plan-adviser{min-width:0}.route-search .plan-inputs .fields{grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))}
+.plan-adviser{border:1px solid #536e59;background:linear-gradient(145deg,#293b2e,#1c2922 73%);border-radius:.85rem;padding:clamp(.75rem,2vw,1.15rem)}
+.plan-adviser:empty{display:none}.plan-adviser-header{display:flex;justify-content:space-between;align-items:start;gap:.45rem;margin-bottom:.75rem}
+.plan-adviser h3{margin:0;font-size:1.13rem;line-height:1.25;overflow-wrap:anywhere}.plan-adviser .muted{margin:.25rem 0 0;font-size:.86rem}
+.plan-adviser .plan-pencil{flex:none;padding:.28rem .53rem;font-size:.86rem}
+.plan-adviser dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:.75rem 0 0}
+.plan-adviser dl div{background:#121e17aa;border:1px solid #415d4a;border-radius:.5rem;padding:.45rem .53rem;min-width:0}
+.plan-adviser dt{font-size:.77rem;color:#c9d7cc}.plan-adviser dd{font-size:.91rem;margin:0;color:#ffe5b6;font-weight:650;overflow-wrap:anywhere}
+.plan-adviser .plan-notes{padding-top:.55rem;border-top:1px solid #536e59;margin-top:.7rem;overflow-wrap:anywhere}
+@media(max-width:66rem){.route-search{grid-template-columns:1fr}}

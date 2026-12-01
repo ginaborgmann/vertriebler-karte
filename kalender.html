@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=19">
+<link rel="stylesheet" href="kalender.css?v=20">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=19" defer></script>
+<script src="kalender.js?v=20" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -30,8 +30,9 @@
     <div id="calendars" aria-label="Beraterkalender"></div>
   </aside>
   <div class="calendar-main">
-    <section class="panel route-search">
-      <h2>Neuen Termin planen</h2>
+    <section class="panel route-search" aria-labelledby="plan-title">
+      <div class="plan-inputs">
+      <h2 id="plan-title">Neuen Termin planen</h2>
       <form id="planner">
         <div class="fields">
           <label>Neue PLZ<input id="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="z. B. 44227" required></label>
@@ -40,6 +41,8 @@
         <p class="muted">Fahrzeiten sind Schätzungen auf PLZ-Ebene. Für die Berechnung werden PLZ und Koordinaten an Karten- und Routendienste übermittelt.</p>
         <button id="calculate">Woche prüfen</button><p id="plan-status" role="status" class="muted"></p><p class="muted">Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></p>
       </form>
+      </div>
+      <aside class="plan-adviser" id="plan-adviser" aria-label="Vorgaben des ausgewählten Beraters"></aside>
     </section>
     <section class="panel week-panel" aria-labelledby="calendar-title">
       <div class="week-toolbar">

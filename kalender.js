@@ -98,6 +98,7 @@ function reset() {
   token = "";
   sharedRows = [];
   sharedAvailable = false;
+  renderPlanningProfile();
   byId("shared-status").textContent = "";
   byId("shared-reauth").hidden = true;
   byId("adviser-dialog").close();
@@ -191,6 +192,7 @@ async function refreshShared(updateView = true) {
     byId("shared-status").textContent = sharedRows.length+" gemeinsame Beraterprofile";
     if (changed && updateView) {
       drawAdvisers();
+      renderPlanningProfile();
       if (before!==profileFor(selectedCalendar) && JSON.stringify(before)!==JSON.stringify(profileFor(selectedCalendar))) applySelectedProfile(before,false);
     }
   } catch (error) {
@@ -202,10 +204,67 @@ async function refreshShared(updateView = true) {
     if (needsAuth) {
       sharedRows = [];
       sharedAvailable = false;
-      if (updateView && selectedCalendar) drawAdvisers();
+      if (updateView && selectedCalendar) { drawAdvisers(); renderPlanningProfile(); }
     }
   } finally { sharedPending = false; }
 }
+
+const planningWeekdays = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+function planningDays(days) {
+  const clean = new Set(days);
+  if (clean.size===7) return "Mo–So";
+  if (clean.size===5 && [1,2,3,4,5].every(day=>clean.has(day))) return "Mo–Fr";
+  if (clean.size===6 && !clean.has(0)) return "Mo–Sa";
+  return [1,2,3,4,5,6,0].filter(day=>clean.has(day)).map(day=>planningWeekdays[day]).join(", ") || "Keine";
+}
+function planningCard(profile, name, postal) {
+  const num = (value, unit) => Number.isFinite(value) ? value+" "+unit : "Ohne Limit";
+  const cards = [
+    ["Termindauer",profile.duration+" Min."],["Arbeitstage",planningDays(profile.days)],
+    ["Terminstart",profile.start+"–"+profile.end+" Uhr"],["Start-PLZ",postal || "Offen"],
+    ["Max. Entfernung",num(profile.maxKm,"km")],["Max. Fahrzeit",num(profile.maxTravel,"Min.")],
+    ["Max. Termine pro Tag",num(profile.maxDay,"Termine")],
+    ["Terminpuffer",profile.buffer ? profile.buffer+" Min. "+(profile.bufferMode==="min"?"inkl. Fahrt":"+ Fahrt") : "Fahrtzeit"]
+  ];
+  if (profile.satStart && profile.satEnd && profile.days.includes(6)) cards.push(["Terminstart Sa",profile.satStart+"–"+profile.satEnd+" Uhr"]);
+  if (profile.windowEnd && profile.windowEnd!==profile.end) cards.push(["Terminzeit laut Vorgabe bis",profile.windowEnd+" Uhr"]);
+  const tel = String(profile.phone ?? "").replace(/[^\d+]/g,"");
+  const phone = tel ? '<p class="muted"><a href="tel:'+escapeHtml(tel)+'">'+escapeHtml(profile.phone)+'</a></p>' : '';
+  return '<div class="plan-adviser-header"><div><h3>'+escapeHtml(name)+'</h3>'+phone+
+    '</div><button type="button" class="secondary plan-pencil" id="plan-edit">Bearbeiten</button></div><dl>'+
+    cards.map(([label,value])=>'<div><dt>'+escapeHtml(label)+'</dt><dd>'+escapeHtml(value)+'</dd></div>').join("")+'</dl>'+
+    (profile.note ? '<p class="plan-notes muted">'+escapeHtml(profile.note)+'</p>' : '');
+}
+let planningCardVersion = 0;
+function renderPlanningProfile() {
+  const panel = byId("plan-adviser");
+  const version = ++planningCardVersion;
+  const calendar = selectedCalendar;
+  if (!calendar || !sharedAvailable) {
+    panel.replaceChildren();
+    return;
+  }
+  const profile = profileFor(calendar);
+  if (!profile) {
+    panel.innerHTML = '<div class="plan-adviser-header"><h3>'+escapeHtml(adviserName(calendar))+
+      '</h3><button type="button" class="secondary plan-pencil" id="plan-edit">Profil anlegen</button></div>'+
+      '<p class="muted">Für diesen Kalender sind noch keine Vorgaben hinterlegt.</p>';
+    byId("plan-edit").onclick = () => openProfile(calendar);
+    return;
+  }
+  const draw = postal => {
+    panel.innerHTML = planningCard(profile,adviserName(calendar),postal);
+    byId("plan-edit").onclick = () => openProfile(calendar);
+  };
+  const postal = journeyOverrides.get(calendar.id) ?? profile.postal;
+  draw(postal);
+  if (!postal) loadAdviserLocations().then(people => {
+    if (version!==planningCardVersion) return;
+    const fallback = findHome(calendar,people);
+    if (fallback) draw(fallback);
+  }).catch(() => {});
+}
+
 function adviserName(calendar) {
   return profileFor(calendar)?.name || calendar.summaryOverride || calendar.summary || "Google-Kalender";
 }
@@ -274,6 +333,7 @@ function applySelectedProfile(previous, forceDuration) {
   if (!selectedCalendar) return;
   const profile = profileFor(selectedCalendar);
   byId("calendar-title").textContent = adviserName(selectedCalendar);
+  renderPlanningProfile();
   if (forceDuration || Number(byId("duration").value)===(previous?.duration ?? defaultAppointmentMinutes)) {
     byId("duration").value = profile?.duration ?? defaultAppointmentMinutes;
   }
@@ -345,6 +405,7 @@ function clearCalculation() {
 function selectAdviser(calendar) {
   hideJourney();
   selectedCalendar = calendar;
+  renderPlanningProfile();
   byId("duration").value = profileFor(calendar)?.duration ?? defaultAppointmentMinutes;
   drawAdvisers();
   clearCalculation();
@@ -946,6 +1007,7 @@ byId("journey-refresh").onclick = () => {
   }
   if (home) journeyOverrides.set(selectedCalendar.id,home);
   else journeyOverrides.delete(selectedCalendar.id);
+  renderPlanningProfile();
   if (activeSearch) calculateWeek(false);
   else openJourney(journeyDay,Number(byId("journey-option").value),false);
 };
