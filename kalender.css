@@ -60,3 +60,6 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 .journey-review{padding:.7rem;background:#21342b;border-radius:.65rem}.journey-review p{margin:.25rem 0}
 .leaflet-div-icon.journey-pin{background:transparent;border:0}.journey-pin span{display:grid;place-items:center;width:25px;height:25px;border:2px solid white;border-radius:50%;background:#223a31;color:white;font:700 13px/1 system-ui;box-shadow:0 1px 5px #000b}.journey-pin.proposed span{background:#527421}
 .timeline-block.fit{cursor:pointer;text-align:left}
+
+.timeline-block.fit.tight{background:#58451b;color:#fff4c9;border-color:#ffe28c}.timeline-block.fit.tight time,.calendar-legend .legend-tight{color:#ffe28c}.calendar-legend .legend-tight{margin-left:.8rem}
+.fit-review{background:#263e29;border:1px solid #9aca7d;border-radius:.65rem;padding:.65rem .8rem;margin:.5rem 0}.fit-review.tight{background:#493b20;border-color:#dbc16d}.fit-review p{margin:.25rem 0}

@@ -257,9 +257,9 @@ function timelineBlock(block, firstHour, plan) {
   const width = 100/block.columns;
   const style = '--top:'+top+'px;--height:'+height+'px;--offset:'+(width*block.lane)+'%;--width:'+width+
     '%;--event-color:'+eventColor(block);
-  if (block.fit) return '<button type="button" class="timeline-block fit" data-journey-day="'+block.day+'" data-journey-slot="'+block.earliest+'" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
-    '<time>'+clock.format(block.earliest)+'–'+clock.format(block.latestStart+block.duration*60000)+'</time><strong>✓ Passt</strong>'+
-    '<span> · '+block.duration+' Min.</span><br><span>'+minutes(block.toward)+' Min. hin · '+minutes(block.onward)+' Min. weiter</span></button>';
+  if (block.fit) return '<button type="button" class="timeline-block fit'+(block.tight ? ' tight' : '')+'" data-journey-day="'+block.day+'" data-journey-slot="'+block.earliest+'" style="'+style+'" title="'+escapeHtml(markerDetails(block))+'">'+
+    '<time>'+clock.format(block.earliest)+'–'+clock.format(block.latestStart+block.duration*60000)+'</time><strong>'+(block.tight ? 'Knapp' : '✓ Passt')+'</strong>'+
+    '<span> · '+block.duration+' Min.</span><br><span>'+minutes(block.toward)+' → '+block.towardPadded+' Min. hin · '+minutes(block.onward)+' → '+block.onwardPadded+' Min. weiter</span></button>';
   const range = clock.format(block.start)+'–'+clock.format(block.end);
   const travel = plan?.times.get(block.postal);
   const travelLabel = Number.isFinite(travel?.to) && Number.isFinite(travel?.from)
@@ -376,24 +376,35 @@ function normalizeEvents(items, includeFree = false) {
   }).filter(event => Number.isFinite(event.start) && event.end>event.start)
     .sort((a,b) => a.start-b.start || b.end-a.end);
 }
-function gap(before, after, times, duration, lowerBound) {
+function paddedMinutes(seconds) {
+  return Math.ceil(seconds/900)*15;
+}
+function gap(before, after, times, duration, lowerBound, upperBound) {
   if (!before?.timed || !after?.timed || before.end>=after.start) return null;
   const toward = times.get(before.postal)?.to;
   const onward = times.get(after.postal)?.from;
   if (!Number.isFinite(toward) || !Number.isFinite(onward)) return null;
-  const earliest = Math.max(lowerBound,before.end+minutes(toward)*60000);
-  const latest = after.start-minutes(onward)*60000;
-  return {earliest,latest,toward,onward,fits:latest-earliest>=duration*60000};
+  const availableFrom = Math.max(lowerBound,before.end);
+  const availableUntil = Math.min(upperBound,after.start);
+  const towardPadded = paddedMinutes(toward);
+  const onwardPadded = paddedMinutes(onward);
+  const rawStart = availableFrom+minutes(toward)*60000;
+  const rawLast = availableUntil-(minutes(onward)+duration)*60000;
+  if (rawLast<rawStart) return null;
+  const safeStart = availableFrom+towardPadded*60000;
+  const safeLast = availableUntil-(onwardPadded+duration)*60000;
+  const tight = safeLast<safeStart;
+  return {earliest:tight ? rawStart : safeStart,latestStart:tight ? rawLast : safeLast,
+    toward,onward,towardPadded,onwardPadded,duration,tight,availableFrom,availableUntil,
+    beforePostal:before.postal,afterPostal:after.postal,fromHome:Boolean(before.home),
+    rawSlack:Math.round((rawLast-rawStart)/60000),paddedSlack:Math.round((safeLast-safeStart)/60000)};
 }
-function findRouteSlots(events, times, duration, lowerBound, upperBound) {
-  let previous;
+function findRouteSlots(events, times, duration, lowerBound, upperBound, home, morningStart) {
+  let previous = home ? {timed:true,home:true,postal:home,end:morningStart} : undefined;
   const slots = [];
   for (const event of events) {
-    const candidate = gap(previous,event,times,duration,lowerBound);
-    if (candidate) {
-      const latest = Math.min(candidate.latest,upperBound);
-      if (latest-candidate.earliest>=duration*60000) slots.push({...candidate,latestStart:latest-duration*60000,duration});
-    }
+    const candidate = gap(previous,event,times,duration,lowerBound,upperBound);
+    if (candidate) slots.push(candidate);
     if (!previous || event.end>previous.end) previous = event;
   }
   return slots;
@@ -401,8 +412,9 @@ function findRouteSlots(events, times, duration, lowerBound, upperBound) {
 function markerDetails(slot) {
   const start = clock.format(slot.earliest);
   const last = clock.format(slot.latestStart);
-  return 'Passt '+(start===last ? 'um '+start : 'ab '+start+' bis '+last)+' Uhr · '+slot.duration+
-    ' Min. Termin · '+minutes(slot.toward)+' Min. Anfahrt · '+minutes(slot.onward)+' Min. Weiterfahrt';
+  return (slot.tight ? 'Knapp' : 'Passt')+' '+(start===last ? 'um '+start : 'ab '+start+' bis '+last)+
+    ' Uhr · '+minutes(slot.toward)+' Min. hin ('+slot.towardPadded+' gerundet) · '+
+    minutes(slot.onward)+' Min. weiter ('+slot.onwardPadded+' gerundet)';
 }
 
 byId("connect").onclick = () => {
@@ -540,6 +552,19 @@ function updateJourneyMap(stops,routes) {
   else journeyMap.setView([51.1657,10.4515],6);
   return true;
 }
+function renderFitSummary(slot,target) {
+  const length = Math.floor((slot.availableUntil-slot.availableFrom)/60000);
+  const remainder = slot.tight
+    ? 'Nach Schätzung bleiben '+slot.rawSlack+' Min. übrig. Mit Rundung fehlen '+(-slot.paddedSlack)+' Min.'
+    : 'Mit aufgerundeter Fahrt bleiben '+slot.paddedSlack+' Min. übrig.';
+  return '<div class="fit-review'+(slot.tight ? ' tight' : '')+'"><strong>'+escapeHtml(markerDetails(slot))+'</strong>'+
+    '<p>Lücke '+clock.format(slot.availableFrom)+'–'+clock.format(slot.availableUntil)+' Uhr · '+length+' Min. · Termin '+slot.duration+' Min.</p>'+
+    '<p>'+(slot.fromHome ? 'Start-PLZ ' : 'Vorheriger Termin: PLZ ')+escapeHtml(slot.beforePostal)+
+    ' → '+escapeHtml(target)+': '+minutes(slot.toward)+' Min. geschätzt, '+slot.towardPadded+' Min. aufgerundet</p>'+
+    '<p>'+escapeHtml(target)+' → nächster Termin: PLZ '+escapeHtml(slot.afterPostal)+': '+minutes(slot.onward)+
+    ' Min. geschätzt, '+slot.onwardPadded+' Min. aufgerundet</p>'+
+    '<p>'+remainder+'</p></div>';
+}
 async function openJourney(day, selectedSlot, scroll = true) {
   if (!selectedCalendar || !loadedWeek) return;
   const version = ++journeyVersion;
@@ -562,6 +587,7 @@ async function openJourney(day, selectedSlot, scroll = true) {
   byId("journey-home").value = "";
   if (journeyLayers) journeyLayers.clearLayers();
   byId("journey-review").replaceChildren();
+  byId("journey-fit-summary").innerHTML = proposal ? renderFitSummary(proposal,routePlan.target) : "";
   byId("journey-stops").replaceChildren();
   if (scroll) byId("journey").scrollIntoView({block:"start"});
   byId("journey-status").textContent = "Tagesroute wird berechnet …";
@@ -651,7 +677,10 @@ form.onsubmit = async event => {
     const items = await googleItems("calendars/"+encodeURIComponent(selected.id)+"/events",eventQuery(from,shiftDay(from,7)),accessToken);
     const events = normalizeEvents(items);
     if (current !== revision) return;
-    const allPostals = Array.from(new Set(events.map(event => event.postal).filter(postal => postal && postal !== target)));
+    const automatic = await loadAdviserLocations().then(people=>findHome(selected,people)).catch(()=> "");
+    if (current !== revision) return;
+    const home = journeyOverrides.get(selected.id) ?? automatic;
+    const allPostals = Array.from(new Set([home,...events.map(event => event.postal)].filter(postal => postal && postal !== target)));
     const limited = allPostals.slice(0,12);
     const times = await getDrives(target,limited);
     if (current !== revision) return;
@@ -661,14 +690,15 @@ form.onsubmit = async event => {
       const start = calendarMidnight(date), end = calendarMidnight(date,1);
       const eventsForDay = events.filter(event => event.start<end && event.end>start);
       const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
-      return [date,findRouteSlots(eventsForDay,times,duration,lower,end)];
+      return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,calendarMidnight(date,0,8))];
     }));
     routePlan = {week:from,days,times,target};
     if (loadedWeek === from) drawWeek();
     if (journeyDay && monday(journeyDay)===from) openJourney(journeyDay,undefined,false);
     const count = Array.from(days.values()).reduce((sum,slots) => sum+slots.length,0);
     planStatus((count ? count+" "+(count===1 ? "passendes Zeitfenster markiert." : "passende Zeitfenster markiert.")
-      : "Keine passende Lücke zwischen zwei Terminen mit bekannten Fahrzeiten gefunden.")+
+      : "Keine passende Lücke mit bekannten Fahrzeiten gefunden.")+
+      (!home ? " Für die Zeit vor dem ersten Termin fehlt die Start-PLZ. Du kannst sie in der Tagesroute ergänzen und die Woche erneut prüfen." : "")+
       (allPostals.length>limited.length ? " Berechnet wurden bis zu 12 verschiedene Termin-PLZ." : ""));
   } catch (error) {
     if (current !== revision) return;
