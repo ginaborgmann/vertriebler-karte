@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=20" defer></script>
+<script src="kalender.js?v=21" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -33,7 +33,7 @@
     <section class="panel route-search" aria-labelledby="plan-title">
       <div class="plan-inputs">
       <h2 id="plan-title">Neuen Termin planen</h2>
-      <form id="planner">
+      <form id="planner" novalidate>
         <div class="fields">
           <label>Neue PLZ<input id="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="z. B. 44227" required></label>
           <label>Termindauer (Minuten)<input id="duration" type="number" min="5" max="480" step="1" value="60" required></label>

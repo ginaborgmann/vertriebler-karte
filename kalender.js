@@ -8,7 +8,9 @@ const defaultAppointmentMinutes = 60;
 const sharedEndpoint = "https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/calendar-team-profiles";
 let sharedRows = [];
 let sharedAvailable = false;
-let sharedPending = false;
+let sharedPendingToken = "";
+let sharedNeedsAuth = false;
+let sharedFailure = "";
 let sharedMutation = 0;
 let editingProfile = null;
 const searchStorageKey = "mse-week-search-v1";
@@ -98,6 +100,8 @@ function reset() {
   token = "";
   sharedRows = [];
   sharedAvailable = false;
+  sharedNeedsAuth = false;
+  sharedFailure = "";
   renderPlanningProfile();
   byId("shared-status").textContent = "";
   byId("shared-reauth").hidden = true;
@@ -122,6 +126,12 @@ function reset() {
   planStatus("");
 }
 async function connect(accessToken, expiresAt) {
+  const priorCalendarId = selectedCalendar?.id;
+  if (token && token!==accessToken) {
+    sharedAvailable = false;
+    sharedRows = [];
+    renderPlanningProfile();
+  }
   token = accessToken;
   tokenExpires = expiresAt;
   try { sessionStorage.setItem(googleSessionKey,JSON.stringify({token,expiresAt})); } catch {}
@@ -141,7 +151,7 @@ async function connect(accessToken, expiresAt) {
   byId("connect").hidden = true;
   byId("filter").value = "";
   drawAdvisers();
-  const first = calendars.find(calendar => !calendar.primary && calendar.accessRole!=="freeBusyReader" && !/@group\.v\.calendar\.google\.com$/i.test(calendar.id)) ?? calendars[0];
+  const first = calendars.find(calendar => calendar.id===priorCalendarId) ?? calendars.find(calendar => !calendar.primary && calendar.accessRole!=="freeBusyReader" && !/@group\.v\.calendar\.google\.com$/i.test(calendar.id)) ?? calendars[0];
   if (first) selectAdviser(first);
   const primary = calendars.find(calendar => calendar.primary);
   status(first ? "Verbunden"+(primary ? " mit "+primary.id : "")+" · "+calendars.length+
@@ -177,10 +187,10 @@ async function sharedRequest(method, body) {
   return request(sharedEndpoint,requestOptions);
 }
 async function refreshShared(updateView = true) {
-  if (!token || sharedPending) return;
+  if (!token || sharedPendingToken===token) return;
   const currentToken = token;
   const mutation = sharedMutation;
-  sharedPending = true;
+  sharedPendingToken = currentToken;
   try {
     const data = await sharedRequest("GET");
     if (token!==currentToken || mutation!==sharedMutation) return;
@@ -188,6 +198,8 @@ async function refreshShared(updateView = true) {
     const changed = !sharedAvailable || JSON.stringify(sharedRows)!==JSON.stringify(data.profiles);
     sharedRows = data.profiles;
     sharedAvailable = true;
+    sharedNeedsAuth = false;
+    sharedFailure = "";
     byId("shared-reauth").hidden = true;
     byId("shared-status").textContent = sharedRows.length+" gemeinsame Beraterprofile";
     if (changed && updateView) {
@@ -198,6 +210,8 @@ async function refreshShared(updateView = true) {
   } catch (error) {
     if (token!==currentToken) return;
     const needsAuth = [401,403].includes(error.httpStatus);
+    sharedNeedsAuth = needsAuth;
+    sharedFailure = needsAuth ? "Google-Freigabe fehlt oder ist abgelaufen." : "Die Teamprofile sind gerade nicht erreichbar.";
     byId("shared-reauth").hidden = !needsAuth;
     byId("shared-status").textContent = needsAuth ? "Bitte bestätige dein Google-Firmenkonto für die gemeinsamen Beraterprofile." :
       "Gemeinsame Beraterprofile sind gerade nicht erreichbar.";
@@ -206,7 +220,7 @@ async function refreshShared(updateView = true) {
       sharedAvailable = false;
       if (updateView && selectedCalendar) { drawAdvisers(); renderPlanningProfile(); }
     }
-  } finally { sharedPending = false; }
+  } finally { if (sharedPendingToken===currentToken) sharedPendingToken = ""; }
 }
 
 const planningWeekdays = ["So","Mo","Di","Mi","Do","Fr","Sa"];
@@ -749,28 +763,34 @@ function markerDetails(slot) {
     (slot.endOfDay ? 'kein Folgetermin' : 'Weiter: '+travelSummary(slot.onward,slot.onwardPadded,slot.onwardAssumed));
 }
 
-byId("connect").onclick = () => {
+function startGoogleConnection(fromPlanner = false) {
   if (!config.clientId) {
     status("Google-Kalender ist noch nicht eingerichtet. Eine Google-OAuth-Webclient-ID fehlt.");
     return;
   }
   if (!window.google?.accounts?.oauth2) {
-    status("Google-Anmeldung konnte nicht geladen werden. Bitte lade die Seite neu.");
+    const message = "Google-Anmeldung konnte nicht geladen werden. Bitte lade die Seite neu.";
+    if (fromPlanner) planStatus(message); else status(message);
     return;
   }
   const client = google.accounts.oauth2.initTokenClient({
-    client_id:config.clientId,scope:googleScope,error_callback:() => status("Google-Anmeldung wurde geschlossen oder blockiert."),
+    client_id:config.clientId,scope:googleScope,error_callback:() => {
+      const message = "Google-Anmeldung wurde geschlossen oder blockiert. Versuche es erneut.";
+      if (fromPlanner) planStatus(message); else status(message);
+    },
     callback:reply => {
       if (!reply.access_token || !google.accounts.oauth2.hasGrantedAllScopes(reply,...googleScope.split(" "))) {
-        status("Google-Kalenderzugriff wurde nicht freigegeben.");
+        const message = "Google-Kalenderzugriff wurde nicht freigegeben.";
+        if (fromPlanner) planStatus(message); else status(message);
         return;
       }
       connect(reply.access_token,Date.now()+Number(reply.expires_in || 3600)*1000).catch(() => { reset(); status("Google-Kalender konnten nicht geladen werden."); });
     }
   });
   client.requestAccessToken({prompt:"select_account"});
-};
-byId("shared-reauth").onclick = () => byId("connect").onclick();
+}
+byId("connect").onclick = () => startGoogleConnection();
+byId("shared-reauth").onclick = () => startGoogleConnection();
 byId("disconnect").onclick = () => {
   const accessToken = token;
   reset();
@@ -1020,19 +1040,43 @@ form.onsubmit = event => {
 async function calculateWeek(explicit) {
   const target = explicit ? byId("postal").value.trim() : activeSearch?.target;
   const duration = Number(byId("duration").value);
-  if (!/^\d{5}$/.test(target ?? "") || !Number.isInteger(duration) || duration<5 || duration>480) return;
+  if (!/^\d{5}$/.test(target ?? "")) {
+    if (explicit) planStatus("Bitte gib eine fünfstellige PLZ ein, zum Beispiel 44227.");
+    return;
+  }
+  if (!Number.isInteger(duration) || duration<5 || duration>480) {
+    if (explicit) planStatus("Bitte gib eine Termindauer zwischen 5 und 480 Minuten ein.");
+    return;
+  }
   if (explicit) {
     activeSearch = {target};
     saveLocal(searchStorageKey,activeSearch);
   }
-  const current = ++revision;
-  const accessToken = token;
   const selected = selectedCalendar;
-  if (!selected) return;
-  if (!sharedAvailable) {
-    planStatus("Bestätige dein Google-Firmenkonto, damit die Teamvorgaben in der Suche berücksichtigt werden.");
+  if (!selected || !token) {
+    if (explicit) planStatus("Verbinde Google und wähle einen Kalender aus.");
     return;
   }
+  if (!sharedAvailable && explicit && sharedNeedsAuth) {
+    planStatus("Bestätige dein Google-Firmenkonto. Danach wird die Woche automatisch geprüft.");
+    startGoogleConnection(true);
+    return;
+  }
+  if (!sharedAvailable && explicit) {
+    planStatus("Teamvorgaben werden erneut geladen …");
+    await refreshShared(false);
+    if (selected!==selectedCalendar) return;
+    if (sharedAvailable) {
+      drawAdvisers();
+      renderPlanningProfile();
+    }
+  }
+  if (!sharedAvailable) {
+    planStatus(sharedFailure || "Die Teamvorgaben werden noch geladen. Versuche es gleich erneut.");
+    return;
+  }
+  const current = ++revision;
+  const accessToken = token;
   if (selected.accessRole==="freeBusyReader") {
     planStatus("Dieser Kalender gibt nur Belegtzeiten frei. Für Fahrzeiten werden Terminorte benötigt.");
     return;
@@ -1041,7 +1085,7 @@ async function calculateWeek(explicit) {
   const day = selectedDay;
   const from = monday(day);
   const weekDates = Array.from({length:7},(_,i) => shiftDay(from,i));
-  byId("calculate").disabled = true;
+  byId("calculate").disabled = explicit;
   routePlan = null;
   if (loadedWeek === from) drawWeek();
   planStatus("Termine und Fahrzeiten für die Woche werden berechnet …");
@@ -1063,8 +1107,10 @@ async function calculateWeek(explicit) {
       if (!Number.isFinite(distance) && leg?.coord && times.get(target)?.coord) {
         distance = await roadRoute([leg.coord,times.get(target).coord]).then(route=>route.distance).catch(()=>null);
       }
-      if (!Number.isFinite(distance)) distanceIssue = "Die maximale Entfernung konnte nicht geprüft werden. Prüfe die Start-PLZ.";
-      else if (distance>profile.maxKm*1000) distanceIssue = "Die neue PLZ liegt rund "+Math.round(distance/1000)+" km von der Start-PLZ entfernt (Limit: "+profile.maxKm+" km).";
+      if (!Number.isFinite(distance)) distanceIssue = home
+        ? "Der Routendienst konnte die Entfernung ab "+home+" nicht ermitteln. Die Kilometergrenze lässt sich deshalb gerade nicht prüfen."
+        : "Für dieses Profil fehlt die Start-PLZ. Ergänze sie unter „Bearbeiten“, damit die Kilometergrenze geprüft werden kann.";
+      else if (distance>profile.maxKm*1000) distanceIssue = "Die neue PLZ liegt rund "+(distance/1000).toLocaleString("de-DE",{maximumFractionDigits:1})+" km von der Start-PLZ entfernt (Limit: "+profile.maxKm+" km).";
     }
     if (current !== revision) return;
     const now = new Date();
@@ -1096,7 +1142,8 @@ async function calculateWeek(explicit) {
     if (error.httpStatus === 401) {
       reset();
       status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
-    } else planStatus(error.message || "Die Kalenderabfrage konnte nicht abgeschlossen werden.");
+    } else planStatus(error.httpStatus ? "Die Wochenprüfung wurde vom Dienst abgewiesen (HTTP "+error.httpStatus+"). Versuche es erneut." :
+      error.message || "Die Kalenderabfrage konnte nicht abgeschlossen werden.");
   } finally {
     if (current === revision) byId("calculate").disabled = false;
   }
