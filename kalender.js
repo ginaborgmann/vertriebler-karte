@@ -118,21 +118,24 @@ async function connect(accessToken, expiresAt) {
   const current = ++revision;
   status("Google-Kalender werden geladen …");
   const [items, colors] = await Promise.all([
-    googleItems("users/me/calendarList",{minAccessRole:"reader",maxResults:"250"},accessToken),
+    googleItems("users/me/calendarList",{showHidden:"true",maxResults:"250"},accessToken),
     request(calendarBase+"colors",{headers:{Authorization:"Bearer "+accessToken}}).catch(() => null)
   ]);
   if (current !== revision) return;
   eventColors = colors?.event ?? {};
-  calendars = items.filter(item => !item.deleted && !/holiday@group\.v\.calendar\.google\.com$/i.test(item.id))
+  calendars = items.filter(item => !item.deleted)
     .sort((a,b) => adviserName(a).localeCompare(adviserName(b),"de",{sensitivity:"base"}));
   byId("workspace").hidden = !calendars.length;
   byId("disconnect").hidden = false;
   byId("connect").hidden = true;
   byId("filter").value = "";
   drawAdvisers();
-  const first = calendars.find(calendar => !calendar.primary) ?? calendars[0];
+  const first = calendars.find(calendar => !calendar.primary && calendar.accessRole!=="freeBusyReader" && !/@group\.v\.calendar\.google\.com$/i.test(calendar.id)) ?? calendars[0];
   if (first) selectAdviser(first);
-  status(first ? "Google-Kalender verbunden." : "Für dieses Google-Konto sind keine Kalender mit Leseberechtigung verfügbar.");
+  const primary = calendars.find(calendar => calendar.primary);
+  status(first ? "Verbunden"+(primary ? " mit "+primary.id : "")+" · "+calendars.length+
+    (calendars.length===1 ? " gespeicherter Kalender" : " gespeicherte Kalender") :
+    "Für dieses Google-Konto sind keine gespeicherten Kalender verfügbar.");
 }
 
 const weekday = new Intl.DateTimeFormat("de-DE",{timeZone:berlin,weekday:"short",day:"2-digit",month:"2-digit"});
@@ -162,7 +165,7 @@ function drawAdvisers() {
     dot.className = "calendar-color";
     dot.setAttribute("aria-hidden","true");
     dot.style.setProperty("--event-color",validColor(calendar.backgroundColor));
-    button.append(dot,adviserName(calendar));
+    button.append(dot,adviserName(calendar)+(calendar.accessRole==="freeBusyReader" ? " · nur Belegtzeiten" : ""));
     button.setAttribute("aria-pressed",String(calendar === selectedCalendar));
     button.onclick = () => selectAdviser(calendar);
     const gear = document.createElement("button");
@@ -270,6 +273,21 @@ function eventQuery(from,to) {
   return {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(calendarMidnight(from)).toISOString(),
     timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(status,transparency,start,end,summary,location,colorId)"};
 }
+async function calendarEvents(calendar, from, to, accessToken) {
+  const query = eventQuery(from,to);
+  if (calendar.accessRole!=="freeBusyReader") {
+    return googleItems("calendars/"+encodeURIComponent(calendar.id)+"/events",query,accessToken);
+  }
+  const response = await request(calendarBase+"freeBusy",{
+    method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+    body:JSON.stringify({timeMin:query.timeMin,timeMax:query.timeMax,timeZone:berlin,items:[{id:calendar.id}]})
+  });
+  const result = response.calendars?.[calendar.id];
+  if (!result || result.errors?.length) throw new Error("Belegtzeiten konnten nicht geladen werden.");
+  return (result.busy ?? []).map(period => ({
+    summary:"Belegt",start:{dateTime:period.start},end:{dateTime:period.end}
+  }));
+}
 async function loadWeek(background = false) {
   if (!selectedCalendar || !token) return;
   const current = ++weekVersion;
@@ -283,7 +301,7 @@ async function loadWeek(background = false) {
     byId("week").replaceChildren();
     }
   try {
-    const items = await googleItems("calendars/"+encodeURIComponent(calendar.id)+"/events",eventQuery(from,to),token);
+    const items = await calendarEvents(calendar,from,to,token);
     if (current !== weekVersion) return;
     const nextEvents = normalizeEvents(items,true);
     if (background && JSON.stringify(weekEvents) === JSON.stringify(nextEvents)) return;
@@ -295,7 +313,8 @@ async function loadWeek(background = false) {
     loadedWeek = from;
     byId("week-status").textContent = shortDate.format(calendarMidnight(from))+" – "+shortDate.format(calendarMidnight(shiftDay(from,6)));
     drawWeek();
-    if (activeSearch) calculateWeek(false);
+    if (calendar.accessRole==="freeBusyReader") planStatus("Dieser Kalender gibt nur Belegtzeiten frei. Für Fahrzeiten werden Terminorte benötigt.");
+    else if (activeSearch) calculateWeek(false);
     else if (journeyDay) openJourney(journeyDay,undefined,false);
   } catch (error) {
     if (current !== weekVersion) return;
@@ -562,7 +581,7 @@ byId("connect").onclick = () => {
       connect(reply.access_token,Date.now()+Number(reply.expires_in || 3600)*1000).catch(() => { reset(); status("Google-Kalender konnten nicht geladen werden."); });
     }
   });
-  client.requestAccessToken({prompt:""});
+  client.requestAccessToken({prompt:"select_account"});
 };
 byId("disconnect").onclick = () => {
   const accessToken = token;
@@ -820,6 +839,10 @@ async function calculateWeek(explicit) {
   const accessToken = token;
   const selected = selectedCalendar;
   if (!selected) return;
+  if (selected.accessRole==="freeBusyReader") {
+    planStatus("Dieser Kalender gibt nur Belegtzeiten frei. Für Fahrzeiten werden Terminorte benötigt.");
+    return;
+  }
   if (explicit) setTimelineMode("week");
   const day = selectedDay;
   const from = monday(day);
@@ -830,7 +853,7 @@ async function calculateWeek(explicit) {
   planStatus("Termine und Fahrzeiten für die Woche werden berechnet …");
   try {
     const events = loadedWeek===from ? weekEvents.filter(event=>!event.transparent) :
-      normalizeEvents(await googleItems("calendars/"+encodeURIComponent(selected.id)+"/events",eventQuery(from,shiftDay(from,7)),accessToken));
+      normalizeEvents(await calendarEvents(selected,from,shiftDay(from,7),accessToken));
     if (current !== revision) return;
     const automatic = await loadAdviserLocations().then(people=>findHome(selected,people)).catch(()=> "");
     if (current !== revision) return;
