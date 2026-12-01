@@ -16,6 +16,10 @@ const status = message => { byId("status").textContent = message; };
 const minutes = value => Math.ceil(value / 60);
 let token = "";
 let calendars = [];
+let selectedCalendar = null;
+let weekEvents = [];
+let weekVersion = 0;
+let loadedWeek = "";
 let revision = 0;
 const geocodes = new Map();
 const drives = new Map();
@@ -61,7 +65,13 @@ function reset() {
   revision++;
   token = "";
   calendars = [];
-  form.hidden = true;
+  selectedCalendar = null;
+  weekVersion++;
+  loadedWeek = "";
+  weekEvents = [];
+  byId("workspace").hidden = true;
+  byId("calculate").disabled = false;
+  byId("week").replaceChildren();
   byId("connect").hidden = false;
   byId("disconnect").hidden = true;
   byId("calendars").replaceChildren();
@@ -74,23 +84,116 @@ async function connect(accessToken) {
   const items = await googleItems("users/me/calendarList",{minAccessRole:"reader",maxResults:"250"},accessToken);
   if (current !== revision) return;
   calendars = items.filter(item => !item.deleted && !/holiday@group\.v\.calendar\.google\.com$/i.test(item.id));
-  const calendarList = byId("calendars");
-  calendarList.replaceChildren();
-  for (const [index,calendar] of calendars.entries()) {
-    const label = document.createElement("label");
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.value = String(index);
-    box.checked = calendar.primary === true;
-    label.append(box,calendar.summaryOverride || calendar.summary || "Google-Kalender");
-    calendarList.append(label);
-  }
-  if (calendars.length && !calendarList.querySelector(":checked")) calendarList.querySelector("input").checked = true;
-  form.hidden = !calendars.length;
+  byId("workspace").hidden = !calendars.length;
   byId("disconnect").hidden = false;
   byId("connect").hidden = true;
-  status(calendars.length ? "Wähle die Kalender und gib die PLZ des neuen Termins ein." : "Für dieses Google-Konto sind keine Kalender mit Leseberechtigung verfügbar.");
+  byId("filter").value = "";
+  drawAdvisers();
+  const first = calendars.find(calendar => !calendar.primary) ?? calendars[0];
+  if (first) selectAdviser(first);
+  status(first ? "Google-Kalender verbunden." : "Für dieses Google-Konto sind keine Kalender mit Leseberechtigung verfügbar.");
 }
+
+const weekday = new Intl.DateTimeFormat("de-DE",{timeZone:berlin,weekday:"short",day:"2-digit",month:"2-digit"});
+const shortDate = new Intl.DateTimeFormat("de-DE",{timeZone:berlin,day:"2-digit",month:"2-digit",year:"numeric"});
+function shiftDay(day, offset) {
+  const utc = new Date(day+"T00:00:00Z");
+  utc.setUTCDate(utc.getUTCDate()+offset);
+  return utc.toISOString().slice(0,10);
+}
+function monday(day) {
+  const weekdayNumber = new Date(day+"T00:00:00Z").getUTCDay();
+  return shiftDay(day,-((weekdayNumber+6)%7));
+}
+function adviserName(calendar) {
+  return calendar.summaryOverride || calendar.summary || "Google-Kalender";
+}
+function drawAdvisers() {
+  const container = byId("calendars");
+  const search = byId("filter").value.trim().toLocaleLowerCase("de");
+  const visible = calendars.filter(calendar => adviserName(calendar).toLocaleLowerCase("de").includes(search));
+  container.replaceChildren(...visible.map(calendar => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.textContent = adviserName(calendar);
+    button.setAttribute("aria-pressed",String(calendar === selectedCalendar));
+    button.onclick = () => selectAdviser(calendar);
+    return button;
+  }));
+  if (!visible.length) container.textContent = "Keine passenden Berater gefunden.";
+}
+function clearCalculation() {
+  revision++;
+  byId("calculate").disabled = false;
+  results.replaceChildren();
+}
+function selectAdviser(calendar) {
+  selectedCalendar = calendar;
+  drawAdvisers();
+  clearCalculation();
+  loadWeek();
+}
+function setDay(day) {
+  if (!day) return;
+  byId("day").value = day;
+  clearCalculation();
+  if (loadedWeek === monday(day)) drawWeek();
+  else loadWeek();
+}
+function eventQuery(from,to) {
+  return {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(calendarMidnight(from)).toISOString(),
+    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(status,transparency,start,end,summary,location)"};
+}
+async function loadWeek() {
+  if (!selectedCalendar || !token) return;
+  const current = ++weekVersion;
+  const from = monday(byId("day").value);
+  const to = shiftDay(from,7);
+  const calendar = selectedCalendar;
+  loadedWeek = "";
+  byId("calendar-title").textContent = adviserName(calendar);
+  byId("week-status").textContent = "Kalender wird geladen …";
+  byId("week").replaceChildren();
+  try {
+    const items = await googleItems("calendars/"+encodeURIComponent(calendar.id)+"/events",eventQuery(from,to),token);
+    if (current !== weekVersion) return;
+    weekEvents = normalizeEvents(items,true);
+    loadedWeek = from;
+    byId("week-status").textContent = shortDate.format(calendarMidnight(from))+" – "+shortDate.format(calendarMidnight(shiftDay(from,6)));
+    drawWeek();
+  } catch (error) {
+    if (current !== weekVersion) return;
+    if (error.httpStatus === 401) {
+      reset();
+      status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
+    } else byId("week-status").textContent = "Dieser Kalender konnte nicht geladen werden.";
+  }
+}
+function drawWeek() {
+  const currentDay = byId("day").value;
+  const days = Array.from({length:7},(_,index) => {
+    const day = shiftDay(loadedWeek,index);
+    const start = calendarMidnight(day);
+    const end = calendarMidnight(day,1);
+    const entries = weekEvents.filter(event => event.start<end && event.end>start).map(event => {
+      const time = event.timed ? (event.start<start ? "…" : clock.format(event.start))+"–"+
+        (event.end>end ? "…" : clock.format(event.end)) : "Ganztägig";
+      return '<div class="week-event"><time>'+time+'</time><strong>'+escapeHtml(event.title)+'</strong></div>';
+    }).join("");
+    return '<section class="week-day"><h3><button type="button" class="day-pick" data-day="'+day+
+      '" aria-pressed="'+(day===currentDay)+'">'+weekday.format(start)+'</button></h3>'+
+      (entries || '<div class="muted">Keine Termine</div>')+'</section>';
+  });
+  const week = byId("week");
+  week.innerHTML = days.join("");
+  week.querySelectorAll("[data-day]").forEach(button => { button.onclick = () => setDay(button.dataset.day); });
+}
+byId("filter").oninput = drawAdvisers;
+byId("day").onchange = event => setDay(event.target.value || dateFormatter.format(new Date()));
+byId("today").onclick = () => setDay(dateFormatter.format(new Date()));
+byId("prev").onclick = () => setDay(shiftDay(byId("day").value || dateFormatter.format(new Date()),-7));
+byId("next").onclick = () => setDay(shiftDay(byId("day").value || dateFormatter.format(new Date()),7));
 
 function geocode(postal) {
   if (!geocodes.has(postal)) {
@@ -132,8 +235,8 @@ function getDrives(target, postals) {
   }
   return drives.get(key);
 }
-function normalizeEvents(items) {
-  return items.filter(event => event.status !== "cancelled" && event.transparency !== "transparent").map(event => {
+function normalizeEvents(items, includeFree = false) {
+  return items.filter(event => event.status !== "cancelled" && (includeFree || event.transparency !== "transparent")).map(event => {
     const timed = Boolean(event.start?.dateTime && event.end?.dateTime);
     const start = timed ? Date.parse(event.start.dateTime) : event.start?.date ? calendarMidnight(event.start.date) : NaN;
     const end = timed ? Date.parse(event.end.dateTime) : event.end?.date ? calendarMidnight(event.end.date) : NaN;
@@ -210,8 +313,8 @@ form.onsubmit = async event => {
   event.preventDefault();
   const current = ++revision;
   const accessToken = token;
-  const selected = Array.from(byId("calendars").querySelectorAll(":checked"), box => calendars[Number(box.value)]);
-  if (!selected.length) { status("Wähle mindestens einen Kalender aus."); return; }
+  const selected = selectedCalendar;
+  if (!selected) return;
   const target = byId("postal").value.trim();
   const day = byId("day").value;
   const duration = Number(byId("duration").value);
@@ -220,17 +323,8 @@ form.onsubmit = async event => {
   results.replaceChildren();
   status("Termine und Fahrzeiten werden geladen …");
   try {
-    const query = {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(start).toISOString(),
-      timeMax:new Date(calendarMidnight(day,1)).toISOString(),fields:"nextPageToken,items(status,transparency,start,end,summary,location)"};
-    const sheets = await Promise.all(selected.map(async calendar => {
-      try {
-        const events = await googleItems("calendars/"+encodeURIComponent(calendar.id)+"/events",query,accessToken);
-        return {calendar,events:normalizeEvents(events)};
-      } catch (error) {
-        if (error.httpStatus === 401) throw error;
-        return {calendar,error:true};
-      }
-    }));
+    const items = await googleItems("calendars/"+encodeURIComponent(selected.id)+"/events",eventQuery(day,shiftDay(day,1)),accessToken);
+    const sheets = [{calendar:selected,events:normalizeEvents(items)}];
     if (current !== revision) return;
     const allPostals = Array.from(new Set(sheets.flatMap(sheet => (sheet.events ?? []).map(event => event.postal))
       .filter(postal => postal && postal !== target))).sort();
@@ -244,7 +338,7 @@ form.onsubmit = async event => {
     results.innerHTML = sheets.map(sheet => renderCalendar(sheet,times,duration,lowerBound)).join("")+
       '<p class="muted">Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></p>';
     status(routeProblem || (allPostals.length>limited.length
-      ? "Fahrzeiten für bis zu 12 verschiedene Termin-PLZ berechnet. Wähle bei Bedarf weniger Kalender."
+      ? "Fahrzeiten für bis zu 12 verschiedene Termin-PLZ berechnet. Weitere PLZ haben keine berechnete Fahrzeit."
       : "Terminlücken für PLZ "+target+" geprüft."));
   } catch (error) {
     if (current !== revision) return;
@@ -253,6 +347,6 @@ form.onsubmit = async event => {
       status("Deine Google-Freigabe ist abgelaufen. Bitte verbinde den Kalender erneut.");
     } else status("Die Kalenderabfrage konnte nicht abgeschlossen werden.");
   } finally {
-    byId("calculate").disabled = false;
+    if (current === revision) byId("calculate").disabled = false;
   }
 };
