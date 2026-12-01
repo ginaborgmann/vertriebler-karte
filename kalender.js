@@ -4,6 +4,7 @@ const byId = id => document.getElementById(id);
 const form = byId("planner");
 const planStatus = message => { byId("plan-status").textContent = message; };
 let routePlan = null;
+const defaultAppointmentMinutes = 60;
 const profileStorageKey = "mse-adviser-profiles-v1";
 const searchStorageKey = "mse-week-search-v1";
 const readLocal = (key,fallback) => {
@@ -17,7 +18,6 @@ let editingCalendar = null;
 let activeSearch = readLocal(searchStorageKey,null);
 if (/^\d{5}$/.test(activeSearch?.target ?? "")) {
   byId("postal").value = activeSearch.target;
-  if (Number.isInteger(activeSearch.duration) && activeSearch.duration>=5 && activeSearch.duration<=480) byId("duration").value = activeSearch.duration;
 } else activeSearch = null;
 let journeyDay = "";
 let journeyVersion = 0;
@@ -186,7 +186,7 @@ function openProfile(calendar) {
   const profile = profiles.get(calendar.id);
   byId("profile-name").value = adviserName(calendar);
   byId("profile-postal").value = profile?.postal ?? "";
-  byId("profile-duration").value = profile?.duration ?? 60;
+  byId("profile-duration").value = profile?.duration ?? defaultAppointmentMinutes;
   byId("profile-start").value = profile?.start ?? "08:00";
   byId("profile-end").value = profile?.end ?? "18:00";
   for (const box of profileForm.querySelectorAll("[name=workday]")) box.checked = (profile?.days ?? [1,2,3,4,5]).includes(Number(box.value));
@@ -255,7 +255,7 @@ function clearCalculation() {
 function selectAdviser(calendar) {
   hideJourney();
   selectedCalendar = calendar;
-  byId("duration").value = profiles.get(calendar.id)?.duration ?? activeSearch?.duration ?? byId("duration").value;
+  byId("duration").value = profiles.get(calendar.id)?.duration ?? defaultAppointmentMinutes;
   drawAdvisers();
   clearCalculation();
   loadWeek();
@@ -800,7 +800,7 @@ async function calculateWeek(explicit) {
   const duration = Number(byId("duration").value);
   if (!/^\d{5}$/.test(target ?? "") || !Number.isInteger(duration) || duration<5 || duration>480) return;
   if (explicit) {
-    activeSearch = {target,duration};
+    activeSearch = {target};
     saveLocal(searchStorageKey,activeSearch);
   }
   const current = ++revision;
