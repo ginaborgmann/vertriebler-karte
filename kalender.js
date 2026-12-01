@@ -79,6 +79,9 @@ const googleSessionKey = "mse-calendar-google-session-v1";
 let calendars = [];
 let selectedCalendar = null;
 let weekEvents = [];
+const weekCache = new Map();
+const pendingWeeks = new Map();
+const weekCacheMs = 30000;
 let weekVersion = 0;
 let loadedWeek = "";
 let revision = 0;
@@ -148,6 +151,8 @@ function reset() {
   weekVersion++;
   loadedWeek = "";
   weekEvents = [];
+  weekCache.clear();
+  pendingWeeks.clear();
   byId("workspace").hidden = true;
   byId("calculate").disabled = false;
   byId("week").replaceChildren();
@@ -161,6 +166,8 @@ async function connect(accessToken, expiresAt, activity = Date.now()) {
   const priorCalendarId = selectedCalendar?.id;
   const priorDuration = byId("duration").value;
   if (token && token!==accessToken) {
+    weekCache.clear();
+    pendingWeeks.clear();
     sharedAvailable = false;
     sharedRows = [];
     renderPlanningProfile();
@@ -491,11 +498,29 @@ async function calendarEvents(calendar, from, to, accessToken) {
     summary:"Belegt",start:{dateTime:period.start},end:{dateTime:period.end}
   }));
 }
+function fetchWeekEvents(calendar, from, accessToken, refresh = false) {
+  const key = JSON.stringify([calendar.id,from,calendar.accessRole]);
+  const cached = weekCache.get(key);
+  if (!refresh && cached && Date.now()-cached.loadedAt<weekCacheMs) return cached.events;
+  if (pendingWeeks.has(key)) return pendingWeeks.get(key);
+  const job = calendarEvents(calendar,from,shiftDay(from,7),accessToken).then(items => {
+    const events = normalizeEvents(items,true);
+    if (pendingWeeks.get(key)===job && token===accessToken) {
+      weekCache.delete(key);
+      if (weekCache.size>=24) weekCache.delete(weekCache.keys().next().value);
+      weekCache.set(key,{events,loadedAt:Date.now()});
+    }
+    return events;
+  }).finally(() => {
+    if (pendingWeeks.get(key)===job) pendingWeeks.delete(key);
+  });
+  pendingWeeks.set(key,job);
+  return job;
+}
 async function loadWeek(background = false) {
   if (!selectedCalendar || !token || endIdleSession()) return;
   const current = ++weekVersion;
   const from = monday(selectedDay);
-  const to = shiftDay(from,7);
   const calendar = selectedCalendar;
   const accessToken = token;
   const range = shortDate.format(calendarMidnight(from))+" – "+shortDate.format(calendarMidnight(shiftDay(from,6)));
@@ -522,9 +547,8 @@ async function loadWeek(background = false) {
     return;
   }
   try {
-    const items = await calendarEvents(calendar,from,to,accessToken);
-    if (current !== weekVersion) return;
-    const nextEvents = normalizeEvents(items,true);
+    const nextEvents = await fetchWeekEvents(calendar,from,accessToken,background);
+    if (current !== weekVersion || token!==accessToken) return;
     if (background && JSON.stringify(weekEvents) === JSON.stringify(nextEvents)) return;
     if (background && (routePlan || byId("calculate").disabled)) {
       clearCalculation();
@@ -694,27 +718,44 @@ function geocode(postal) {
   }
   return geocodes.get(postal);
 }
+const driveLegs = new Map();
 function getDrives(target, postals) {
-  const key = target+"|"+postals.join(",");
-  if (!drives.has(key)) {
-    const job = (async () => {
-      const coords = await Promise.all([target,...postals].map(postal => geocode(postal).catch(() => null)));
-      if (!coords[0]) throw new Error("Die neue PLZ konnte nicht aufgelöst werden.");
-      const resolved = postals.map((postal,index) => ({postal,coord:coords[index+1]})).filter(item => item.coord);
-      const result = new Map([[target,{to:0,from:0,toDistance:0,coord:coords[0]}]]);
-      if (!resolved.length) return result;
-      const positions = [coords[0],...resolved.map(item => item.coord)].map(coord => coord.join(",")).join(";");
-      const table = (config.routing || "https://router.project-osrm.org")+"/table/v1/driving/"+positions+"?annotations=";
-      const data = await request(table+"duration,distance").catch(() => request(table+"duration"));
-      if (data.code !== "Ok" || !data.durations) throw new Error("Fahrzeiten konnten nicht berechnet werden.");
-      resolved.forEach((item,index) => result.set(item.postal,{to:data.durations[index+1]?.[0],from:data.durations[0]?.[index+1],
-        toDistance:data.distances?.[index+1]?.[0],coord:item.coord}));
-      return result;
-    })();
-    drives.set(key,job);
-    job.catch(() => drives.delete(key));
-  }
-  return drives.get(key);
+  const key = target+"|"+[...postals].sort().join(",");
+  if (drives.has(key)) return drives.get(key);
+  const job = (async () => {
+    const targetLookup = geocode(target).catch(() => null);
+    const result = new Map();
+    const missing = postals.filter(postal => {
+      const known = driveLegs.get(target+"|"+postal);
+      if (known) result.set(postal,known);
+      return !known;
+    });
+    const [targetCoord,...coords] = await Promise.all([targetLookup,...missing.map(postal => geocode(postal).catch(() => null))]);
+    if (!targetCoord) throw new Error("Die neue PLZ konnte nicht aufgelöst werden.");
+    result.set(target,{to:0,from:0,toDistance:0,coord:targetCoord});
+    const resolved = missing.map((postal,index) => ({postal,coord:coords[index]})).filter(item => item.coord);
+    if (!resolved.length) return result;
+    const positions = [targetCoord,...resolved.map(item => item.coord)].map(coord => coord.join(",")).join(";");
+    const table = (config.routing || "https://router.project-osrm.org")+"/table/v1/driving/"+positions+"?annotations=";
+    const data = await request(table+"duration,distance").catch(() => request(table+"duration"));
+    if (data.code !== "Ok" || !data.durations) throw new Error("Fahrzeiten konnten nicht berechnet werden.");
+    resolved.forEach((item,index) => {
+      const leg = {to:data.durations[index+1]?.[0],from:data.durations[0]?.[index+1],
+        toDistance:data.distances?.[index+1]?.[0],coord:item.coord};
+      result.set(item.postal,leg);
+      if (Number.isFinite(leg.to) && Number.isFinite(leg.from)) {
+        if (driveLegs.size>=400) driveLegs.delete(driveLegs.keys().next().value);
+        driveLegs.set(target+"|"+item.postal,leg);
+      }
+    });
+    return result;
+  })();
+  if (drives.size>=48) drives.delete(drives.keys().next().value);
+  drives.set(key,job);
+  job.then(result => {
+    if (result.size!==postals.length+1 && drives.get(key)===job) drives.delete(key);
+  },() => { if (drives.get(key)===job) drives.delete(key); });
+  return job;
 }
 function eventPostal(event) {
   function plain(value) {
@@ -1031,10 +1072,10 @@ async function openJourney(day, selectedSlot, scroll = true) {
   byId("journey-stops").replaceChildren();
   if (scroll) byId("journey").scrollIntoView({block:"start"});
   byId("journey-status").textContent = "Tagesroute wird berechnet …";
-  const automatic = await loadAdviserLocations().then(people=>findHome(calendar,people)).catch(()=> "");
-  if (version!==journeyVersion) return;
   const profilePostal = profileFor(calendar)?.postal;
-  const home = journeyOverrides.get(calendar.id) ?? (profilePostal || automatic);
+  const home = journeyOverrides.get(calendar.id) ?? (profilePostal ||
+    await loadAdviserLocations().then(people=>findHome(calendar,people)).catch(()=> ""));
+  if (version!==journeyVersion) return;
   byId("journey-home").value = home;
   byId("journey-source").textContent = (home ? "Start: "+(journeyOverrides.has(calendar.id)?"manuell gewählte PLZ.":profilePostal ? "PLZ aus dem Beraterprofil." : "PLZ aus der Vertrieblerkarte.") :
     "Keine eindeutige Start-PLZ in der Vertrieblerkarte. Du kannst sie oben eingeben.")+" Die Karte nutzt PLZ-Mittelpunkte.";
@@ -1167,13 +1208,14 @@ async function calculateWeek(explicit) {
   if (loadedWeek === from) drawWeek();
   planStatus("Termine und Fahrzeiten für die Woche werden berechnet …");
   try {
-    const events = loadedWeek===from ? weekEvents.filter(event=>!event.transparent) :
-      normalizeEvents(await calendarEvents(selected,from,shiftDay(from,7),accessToken));
-    if (current !== revision) return;
-    const automatic = await loadAdviserLocations().then(people=>findHome(selected,people)).catch(()=> "");
-    if (current !== revision) return;
     const profile = profileFor(selected);
-    const home = journeyOverrides.get(selected.id) ?? (profile?.postal || automatic);
+    const knownHome = journeyOverrides.get(selected.id) ?? (profile?.postal || undefined);
+    const [calendarWeek, home] = await Promise.all([
+      loadedWeek===from ? weekEvents : fetchWeekEvents(selected,from,accessToken),
+      knownHome ?? loadAdviserLocations().then(people=>findHome(selected,people)).catch(()=> "")
+    ]);
+    if (current !== revision) return;
+    const events = calendarWeek.filter(event=>!event.transparent);
     const allPostals = Array.from(new Set([home,...events.map(event => event.postal)].filter(postal => postal && postal !== target)));
     const limited = allPostals.slice(0,12);
     const times = await getDrives(target,limited);
