@@ -50,6 +50,31 @@ async function request(endpoint,body) {
 function planRequest(action,body={}) {
   return request(schedule,{action,token:adminToken || storedToken(),...body});
 }
+function addDays(date,days) {
+  return new Date(date.getTime()+days*86400000);
+}
+function isoDay(date) { return date.toISOString().slice(0,10); }
+function mondayOf(date) { return addDays(date,-((date.getUTCDay()+6)%7)); }
+function easterSunday(year) {
+  const a=year%19, b=Math.floor(year/100), c=year%100;
+  const d=Math.floor(b/4), e=b%4, f=Math.floor((b+8)/25), g=Math.floor((b-f+1)/3);
+  const h=(19*a+b-d-g+15)%30, i=Math.floor(c/4), k=c%4;
+  const l=(32+2*e+2*i-h-k)%7, m=Math.floor((a+11*h+22*l)/451);
+  const day=h+l-7*m+114;
+  return new Date(Date.UTC(year,Math.floor(day/31)-1,day%31+1));
+}
+function holidaysForMonth(value) {
+  const year=Number(value.slice(0,4)), easter=easterSunday(year);
+  const holidays=[
+    [year+"-01-01","Neujahr"],[year+"-05-01","Tag der Arbeit"],
+    [year+"-10-03","Tag der Deutschen Einheit"],
+    [year+"-12-25","1. Weihnachtstag"],[year+"-12-26","2. Weihnachtstag"],
+    ...[[-2,"Karfreitag"],[1,"Ostermontag"],[39,"Christi Himmelfahrt"],[50,"Pfingstmontag"]]
+      .map(([days,name])=>[isoDay(addDays(easter,days)),name]),
+  ];
+  if (year>=2017) holidays.push([year+"-10-31","Reformationstag"]);
+  return new Map(holidays.filter(([date])=>date.startsWith(value)));
+}
 function controls() {
   const employee = Boolean(storedToken());
   byId("login-panel").hidden = employee || Boolean(adminToken);
@@ -60,6 +85,7 @@ function controls() {
   byId("person-calendar-field").hidden = !adminToken;
   if (!adminToken) selectedPerson = "";
   byId("add-series").hidden = !adminToken;
+  byId("copy-week").hidden = !adminToken;
   if (!adminToken) byId("people-admin").open = false;
 }
 function personKey(entry) {
@@ -138,6 +164,7 @@ function drawCalendar(entries) {
     if (!grouped.has(entry.work_day)) grouped.set(entry.work_day,[]);
     grouped.get(entry.work_day).push(entry);
   }
+  const holidays = holidaysForMonth(month);
   const first = monthDate(month);
   const next = monthDate(shiftMonth(month,1));
   const offset = (first.getUTCDay()+6)%7;
@@ -149,8 +176,9 @@ function drawCalendar(entries) {
   }
   for (const date=new Date(first);date<next;date.setUTCDate(date.getUTCDate()+1)) {
     const iso = date.toISOString().slice(0,10);
-    const day = node("section",null,"day");
-    day.setAttribute("aria-label",longDate.format(date));
+    const holiday = holidays.get(iso);
+    const day = node("section",null,holiday ? "day holiday" : "day");
+    day.setAttribute("aria-label",longDate.format(date)+(holiday ? " · "+holiday : ""));
     const head = node("div",null,"day-head");
     const number = node("time",String(date.getUTCDate()));
     number.dateTime = iso;
@@ -187,7 +215,9 @@ function drawCalendar(entries) {
       }
       shifts.append(item);
     }
-    day.append(head,shifts);
+    day.append(head);
+    if (holiday) day.append(node("p",holiday,"holiday-name"));
+    day.append(shifts);
     content.append(day);
   }
   days.replaceChildren(content);
@@ -476,10 +506,13 @@ function syncExportControls() {
   byId("print-plan-button").disabled = loadedMonth!==month;
 }
 function exportPlan() {
-  const rows = filteredEntries().map(entry=>[
-    exportDate.format(new Date(entry.work_day+"T00:00:00Z")),entry.name,entry.kind==="sick" ? "Abwesend" : entry.label,
+  const records = filteredEntries().map(entry=>({date:entry.work_day,cells:[
+    entry.name,entry.kind==="sick" ? "Abwesend" : entry.label,
     entry.starts_at && entry.ends_at ? rangeText(entry.starts_at,entry.ends_at) : "",
-  ]);
+  ]}));
+  for (const [date,name] of holidaysForMonth(month)) records.push({date,cells:["","Feiertag: "+name,""]});
+  records.sort((a,b)=>a.date.localeCompare(b.date));
+  const rows = records.map(({date,cells})=>[exportDate.format(new Date(date+"T00:00:00Z")),...cells]);
   const person = selectedPerson ? byId("person-calendar").selectedOptions[0]?.textContent : "";
   return {title:"Arbeitsplan · "+monthName.format(monthDate(month)),subtitle:person || "Ganzes Team",rows,
     filename:"Arbeitsplan-"+month+".pdf"};
@@ -565,4 +598,59 @@ byId("download-plan").onclick = async () => {
   } finally { exportingPdf = false; syncExportControls(); }
 };
 
+const copyDialog = byId("copy-dialog");
+const copyForm = byId("copy-form");
+let copyPerson = "";
+function copyWeekDates() {
+  const from = new Date(copyForm.elements.from.value+"T00:00:00Z");
+  const to = new Date(copyForm.elements.to.value+"T00:00:00Z");
+  return [from,to].map(date=>Number.isFinite(date.getTime()) ? mondayOf(date) : null);
+}
+function showCopyWeeks() {
+  const [from,to] = copyWeekDates();
+  const formatRange = start=>exportDate.format(start)+" bis "+exportDate.format(addDays(start,6));
+  byId("copy-preview").textContent = from && to ?
+    formatRange(from)+" → "+formatRange(to) : "Wähle einen Tag in jeder Woche.";
+}
+copyForm.oninput = showCopyWeeks;
+byId("copy-week").onclick = () => {
+  if (!adminToken) return;
+  copyPerson = selectedPerson;
+  const first = monthDate(month);
+  const monday = addDays(first,(8-first.getUTCDay())%7);
+  copyForm.elements.from.value = isoDay(monday);
+  copyForm.elements.to.value = isoDay(addDays(monday,7));
+  byId("copy-scope").textContent = copyPerson ?
+    byId("person-calendar").selectedOptions[0].textContent : "Ganzes Team";
+  byId("copy-status").textContent = "";
+  showCopyWeeks();
+  copyDialog.showModal();
+};
+byId("copy-cancel").onclick = () => copyDialog.close();
+copyDialog.addEventListener("cancel",event=>{
+  if (copyForm.querySelector("button").disabled) event.preventDefault();
+});
+copyForm.onsubmit = async event => {
+  event.preventDefault();
+  if (!adminToken) return;
+  const [from,to] = copyWeekDates();
+  const status = byId("copy-status");
+  if (!from || !to || +from===+to) {
+    status.textContent = "Wähle zwei verschiedene Wochen.";
+    return;
+  }
+  const fields = [...copyForm.elements];
+  fields.forEach(field=>{field.disabled=true;});
+  status.textContent = "Schichten werden kopiert …";
+  try {
+    const [source,personId] = copyPerson.split(":");
+    const {count,skipped} = await planRequest("copy_week",{from:isoDay(from),to:isoDay(to),personId,source:personId ? source : null});
+    month = isoDay(to).slice(0,7);
+    savedMessage = count+" Schichten kopiert"+(skipped ? ", "+skipped+" wegen bestehender Einträge übersprungen." : ".");
+    copyDialog.close();
+    await loadPlan();
+  } catch (error) {
+    status.textContent = error.message || "Die Woche konnte nicht kopiert werden.";
+  } finally { fields.forEach(field=>{field.disabled=false;}); }
+};
 loadPlan();

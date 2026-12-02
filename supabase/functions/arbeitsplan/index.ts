@@ -83,6 +83,19 @@ Deno.serve(async request => {
       accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));
       return reply({accounts});
     }
+    if (body.action==="copy_week") {
+      const from = readDay(body.from), to = readDay(body.to);
+      const {personId,source} = body;
+      if (!from || !to || from.getUTCDay()!==1 || to.getUTCDay()!==1 || body.from===body.to ||
+          (personId!=null && (typeof personId!=="string" || !uuid.test(personId) || !["account","planner"].includes(source)))) {
+        return reply({error:"Wähle zwei verschiedene Wochen."},400);
+      }
+      const {data,error} = await db.rpc("portal_copy_work_week",{
+        source_monday:body.from,target_monday:body.to,person_id:personId ?? null,person_source:personId ? source : null,
+      });
+      if (error) throw error;
+      return reply(data);
+    }
     if (body.action==="delete_entry") {
       const {id,revision} = body;
       if (typeof id!=="string" || !uuid.test(id) || !Number.isInteger(revision) || revision<1) {
