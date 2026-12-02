@@ -3,17 +3,17 @@
 [hidden]{display:none!important}
 body{position:relative;isolation:isolate;margin:0;min-height:100vh;background:#111917}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
-  linear-gradient(180deg,#0b14116b,#0b141121 38%,#0b14116b),
-  url("arbeitsplan-uhrwerk.jpg") center / cover no-repeat}
-@media(max-width:40rem){body::before{background-position:center,64% center}}
+  linear-gradient(180deg,#050e1816,#07111b32 45%,#07111b8c),
+  url("arbeitsplan-bahnhofsuhr.jpg") center 35% / cover no-repeat}
+@media(max-width:40rem){body::before{background-position:center,79% top}}
 .top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem clamp(1rem,4vw,3rem);background:#121917da;border-bottom:1px solid var(--line)}
 nav,.actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 nav{gap:1.2rem}
 a{color:var(--gold);text-underline-offset:.2em}
-main{width:min(90rem,100% - 2rem);margin:auto;padding:2rem 0 4rem}
+main{width:min(90rem,100% - 2rem);margin:auto;padding:clamp(2rem,7vh,4.5rem) 0 4rem}
 h1{font:500 clamp(2.4rem,5vw,4.4rem)/1 Georgia,serif;letter-spacing:-.04em;margin:0 0 1.65rem;text-shadow:0 .12em .5em #000}
 h2{font-size:clamp(1.25rem,3vw,1.65rem);margin:0}
-.panel,dialog{background:#19251ff3;border:1px solid var(--line);border-radius:1rem;padding:clamp(.85rem,2vw,1.5rem);margin-bottom:1rem}
+.panel,dialog{background:#172425ed;border:1px solid var(--line);border-radius:1rem;padding:clamp(.85rem,2vw,1.5rem);margin-bottom:1rem}
 dialog{color:inherit;margin:auto;width:min(34rem,100% - 2rem)}
 dialog::backdrop{background:#08120bd9}
 .fields{display:flex;flex-wrap:wrap;align-items:end;gap:.7rem;margin-top:1rem}
