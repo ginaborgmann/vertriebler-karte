@@ -414,7 +414,7 @@ function render() {
         (adminDay ? '<section aria-labelledby="historyTitle"><h3 id="historyTitle">Zeitprotokoll</h3>'+
           '<div class="history-controls"><label class="admin-date">Schichtdatum<input id="adminDay" type="date" required></label>'+
           '<button class="secondary" id="historyToday">Heute</button></div><div id="historyEntries"></div></section>'
-        : '<details><summary>Nutzer verwalten</summary><div id="accounts"></div></details>'+
+        : '<details><summary>Nutzer verwalten</summary><div id="accounts"></div><form id="createAccount"><h3>Zugang vergeben</h3><label>Name<input name="name" maxlength="120" required autocomplete="off"></label><label>Passwort<input name="password" type="password" minlength="6" required autocomplete="new-password"></label><button>Konto anlegen</button></form><p id="accountStatus" role="status"></p></details>'+
           '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle"><span aria-hidden="true">🎄 </span>Pausenstatus im Team</h3>'+
           '<div id="pauseRoster" aria-live="polite"></div></section><div id="team"></div>')
       : '<form id="adminForm"><label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label><button>Übersicht öffnen</button></form>');
@@ -438,6 +438,13 @@ function render() {
       } else {
         renderAccounts();
         renderPauseRoster();
+        bindForm("createAccount", async form => {
+          byId("accountStatus").textContent = "";
+          const data = await call("admin_create", {token:adminToken,...Object.fromEntries(form)});
+          byId("createAccount").reset();
+          byId("accountStatus").textContent = "Zugang für "+data.name+" wurde angelegt.";
+          acceptAdmin(await call("admin", {token:adminToken}));
+        });
       }
       byId("adminLogout").onclick = () => perform(async () => {
         await call("logout", {token:adminToken});
@@ -471,18 +478,12 @@ function render() {
       byId("retry").onclick = restore;
       return;
     }
-    const register = mode === "register";
-    view.innerHTML = '<h2>'+(register ? 'Einmalig registrieren' : 'Mitarbeiter anmelden')+'</h2>'+
+    view.innerHTML = '<h2>Login</h2>'+
       '<form id="loginForm"><label>Name<input name="name" maxlength="120" required autocomplete="username"></label>'+
-      '<label>Passwort<input name="password" type="password" minlength="6" required autocomplete="'+
-      (register ? 'new-password' : 'current-password')+'"></label>'+
-      (register ? '<p>Mindestens sechs Zeichen.</p>' : '')+
-      '<div class="actions"><button>'+(register ? 'Konto erstellen' : 'Anmelden')+'</button>'+
-      '<button type="button" class="secondary" id="switch">'+(register ? 'Zur Anmeldung' : 'Konto erstellen')+
-      '</button></div></form>';
-    byId("switch").onclick = () => switchMode(register ? "employee" : "register");
+      '<label>Passwort<input name="password" type="password" minlength="6" required autocomplete="current-password"></label>'+
+      '<button>Anmelden</button></form>';
     bindForm("loginForm", async form => {
-      accept(await call(register ? "register" : "login", Object.fromEntries(form)));
+      accept(await call("login", Object.fromEntries(form)));
       mode = "employee";
       render();
     });

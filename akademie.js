@@ -29,6 +29,10 @@ function libraryStatus(message) { byId("library-status").textContent = message; 
 function showAdmin(signedIn) {
   byId("admin-login").hidden = signedIn;
   byId("upload").hidden = !signedIn;
+  byId("account-admin").hidden = !signedIn;
+  byId("account-admin").open = false;
+  byId("create-account").reset();
+  byId("account-status").textContent = "";
 }
 function closeVideo() {
   playerVersion++;
@@ -66,7 +70,7 @@ async function loadLibrary() {
   list.replaceChildren();
   byId("employee-login").hidden = true;
   if (!adminToken && !employeeToken()) {
-    libraryStatus("Melde dich mit deinem Pausentool-Konto an, um die Videos zu sehen.");
+    libraryStatus("Melde dich an, um die Schulungsvideos zu sehen.");
     byId("employee-login").hidden = false;
     return;
   }
@@ -94,6 +98,40 @@ async function loadLibrary() {
     byId("employee-login").hidden = error.status!==401;
   }
 }
+byId("employee-login").onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  button.disabled = true;
+  libraryStatus("Anmeldung wird geprüft …");
+  try {
+    const data = await post(pauseEndpoint,{action:"login",...Object.fromEntries(new FormData(form))});
+    localStorage.setItem(employeeKey,data.token);
+    form.reset();
+    await loadLibrary();
+  } catch (error) { libraryStatus(error.message); }
+  finally { button.disabled = false; }
+};
+byId("create-account").onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  const status = byId("account-status");
+  button.disabled = true;
+  status.textContent = "Zugang wird angelegt …";
+  try {
+    const data = await post(pauseEndpoint,{action:"admin_create",token:adminToken,...Object.fromEntries(new FormData(form))});
+    form.reset();
+    status.textContent = "Zugang für "+data.name+" wurde angelegt.";
+  } catch (error) {
+    if (error.status===401) {
+      adminToken = "";
+      showAdmin(false);
+      adminStatus(error.message);
+      await loadLibrary();
+    } else status.textContent = error.message;
+  } finally { button.disabled = false; }
+};
 byId("admin-login").onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
