@@ -13,6 +13,12 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const videos = db.storage.from("terminierungsakademie");
 const materialBucket = db.storage.from("akademie-material");
 const documents = () => db.from("academy_materials");
+const folderOrders = () => db.from("academy_folder_orders");
+async function fetchOrder(category: string, type: string) {
+  const {data,error} = await folderOrders().select("item_keys").eq("category",category).eq("content_type",type).maybeSingle();
+  if (error) throw error;
+  return data?.item_keys ?? [];
+}
 const materialTypes = {
   jpg: { kind:"image", mime:"image/jpeg" },
   jpeg: { kind:"image", mime:"image/jpeg" },
@@ -82,6 +88,18 @@ Deno.serve(async request => {
       if (error) throw error;
       return data ? reply({category}) : reply({error:"Beitrag nicht gefunden."},404);
     }
+    if (body.action === "reorder") {
+      if (role!=="admin") return reply({error:"Nur Admins können Inhalte sortieren."},403);
+      const {type,keys} = body;
+      if (!["video","material"].includes(type) || !Array.isArray(keys) || keys.length<2 || keys.length>200 ||
+          new Set(keys).size!==keys.length || keys.some((key:unknown)=>typeof key!=="string" || key.length>480 ||
+            !(type==="material" ? validMaterialId.test(key) : validPath.test(key) || /^youtube:[A-Za-z0-9_-]{11}$/.test(key)))) {
+        return reply({error:"Ungültige Reihenfolge."},400);
+      }
+      const {error} = await folderOrders().upsert({category,content_type:type,item_keys:keys},{onConflict:"category,content_type"});
+      if (error) throw error;
+      return reply({saved:true});
+    }
     if (body.action === "materials") {
       const entries = [];
       const limit = 100;
@@ -92,7 +110,7 @@ Deno.serve(async request => {
         entries.push(...data);
         if (data.length < limit) break;
       }
-      return reply({ materials:entries });
+      return reply({ materials:entries,order:await fetchOrder(category,"material") });
     }
     if (body.action === "material_open" || body.action === "material_remove") {
       const removing = body.action === "material_remove";
@@ -173,7 +191,7 @@ Deno.serve(async request => {
         }
         if (data.length < 400) break;
       }
-      return reply({ videos: [
+      return reply({ order:await fetchOrder(category,"video"),videos: [
         ...youtubeVideos.filter(video => !removed.has("youtube:"+video.youtubeId)).map(video => ({ ...video, title: titles.get("youtube:"+video.youtubeId) ?? video.title, category:assignments.get("youtube:"+video.youtubeId) ?? video.category })),
         ...library.filter(video => !removed.has(video.path)).map(video => ({ ...video, title: titles.get(video.path) ?? video.title, category:assignments.get(video.path) ?? "gespraech" })),
       ] });

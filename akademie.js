@@ -12,6 +12,16 @@ let playingVideo = null;
 let activeCategory = "";
 let draggedContent = null;
 let movingContent = false;
+let bookImages = [];
+let bookIndex = 0;
+let bookVersion = 0;
+function contentKey(kind,entry) {
+  return kind==="material" ? entry.id : entry.youtubeId ? "youtube:"+entry.youtubeId : entry.path;
+}
+function orderedContent(items,order,kind) {
+  const positions = new Map((order ?? []).map((key,index)=>[key,index]));
+  return items.sort((a,b)=>(positions.get(contentKey(kind,a)) ?? Infinity)-(positions.get(contentKey(kind,b)) ?? Infinity) || 0);
+}
 const categoryNames = {crm:"CRM",gespraech:"Terminierung",photovoltaik:"PV Wissen"};
 let materialsVersion = 0;
 let pendingMaterial = null;
@@ -204,8 +214,8 @@ async function loadLibrary() {
   }
   libraryStatus("Die Videothek wird geladen …");
   try {
-    const result = await academy("list");
-    const videos = result.videos.filter(video=>(video.category ?? "gespraech")===activeCategory);
+    const result = await academy("list",{category:activeCategory});
+    const videos = orderedContent(result.videos.filter(video=>(video.category ?? "gespraech")===activeCategory),result.order,"video");
     if (current!==libraryVersion) return;
     libraryStatus(videos.length ? "" : "In diesem Ordner gibt es noch keine Videos.");
     for (const video of videos) {
@@ -225,6 +235,7 @@ async function loadLibrary() {
       entry.append(button);
       if (adminToken) {
         enableContentDrag(button,"video",video);
+        enableContentOrder(entry,"video",video,videos);
         const rename = document.createElement("button");
         rename.type = "button";
         rename.className = "secondary rename-button";
@@ -386,13 +397,17 @@ async function loadMaterials() {
   const list = byId("material-list");
   const status = byId("materials-status");
   section.hidden = !activeCategory || (!adminToken && !employeeToken());
+  bookImages = [];
+  byId("pv-book-open").hidden = true;
   list.replaceChildren();
   if (section.hidden) return;
   status.textContent = "Lernmaterial wird geladen …";
   try {
-    const result = await academy("materials");
-    const materials = result.materials.filter(entry=>(entry.category ?? "gespraech")===activeCategory);
+    const result = await academy("materials",{category:activeCategory});
+    const materials = orderedContent(result.materials.filter(entry=>(entry.category ?? "gespraech")===activeCategory),result.order,"material");
     if (current!==materialsVersion) return;
+    bookImages = activeCategory==="photovoltaik" ? materials.filter(entry=>entry.kind==="image") : [];
+    byId("pv-book-open").hidden = !bookImages.length;
     status.textContent = materials.length ? "" : "In diesem Ordner gibt es noch keine Artikel oder Dateien.";
     for (const entry of materials) {
       const format = materialKinds[entry.kind];
@@ -401,16 +416,23 @@ async function loadMaterials() {
       const summary = materialNode("summary");
       applyContentMotif(summary,entry.title,entry.kind);
       summary.append(materialNode("small",format.label),document.createTextNode(entry.title));
-      if (adminToken) enableContentDrag(summary,"material",entry);
+      if (adminToken) {
+        enableContentDrag(summary,"material",entry);
+        enableContentOrder(card,"material",entry,materials);
+      }
       card.append(summary);
       if (entry.body) card.append(materialNode("p",entry.body,"material-text"));
       const actions = materialNode("div",null,"actions");
       const message = materialNode("p");
       message.setAttribute("role","status");
       if (entry.kind!=="article") {
-        const open = materialNode("button",entry.kind==="image" ? "Bild anzeigen" : entry.kind==="pdf" ? "PDF öffnen" : "Präsentation herunterladen","secondary");
+        const open = materialNode("button",entry.kind==="image" ? activeCategory==="photovoltaik" ? "Im Bilderbuch ansehen" : "Bild anzeigen" : entry.kind==="pdf" ? "PDF öffnen" : "Präsentation herunterladen","secondary");
         open.type = "button";
         open.onclick = async () => {
+          if (entry.kind==="image" && activeCategory==="photovoltaik") {
+            openBook(bookImages.findIndex(image=>image.id===entry.id));
+            return;
+          }
           open.disabled = true;
           message.textContent = "Datei wird geladen …";
           try {
@@ -444,7 +466,7 @@ async function loadMaterials() {
           remove.disabled = true;
           try {
             await academy("material_remove",{id:entry.id});
-            card.remove();
+            await loadMaterials();
             status.textContent = "Beitrag wurde entfernt.";
           } catch (error) { message.textContent = error.message; }
           finally { remove.disabled = false; }
@@ -566,7 +588,7 @@ syncMaterialFields();
 
 function enableContentDrag(element,kind,entry) {
   element.draggable = true;
-  element.title = "In einen Ordner ziehen";
+  element.title = "Zum Sortieren oder in einen Ordner ziehen";
   element.ondragstart = event => {
     if (!adminToken || movingContent) { event.preventDefault(); return; }
     draggedContent = {kind,entry};
@@ -575,8 +597,50 @@ function enableContentDrag(element,kind,entry) {
   };
   element.ondragend = clearFolderDrag;
 }
+function enableContentOrder(target,kind,entry,items) {
+  const canDrop = () => adminToken && !movingContent && draggedContent?.kind===kind &&
+    contentKey(kind,draggedContent.entry)!==contentKey(kind,entry);
+  const position = event => {
+    const rect = target.getBoundingClientRect();
+    return kind==="video" ? event.clientX>=rect.left+rect.width/2 : event.clientY>=rect.top+rect.height/2;
+  };
+  target.ondragover = event => {
+    if (!canDrop()) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    target.classList.toggle("sort-before",!position(event));
+    target.classList.toggle("sort-after",position(event));
+  };
+  target.ondragleave = event => {
+    if (!target.contains(event.relatedTarget)) target.classList.remove("sort-before","sort-after");
+  };
+  target.ondrop = event => {
+    if (!canDrop()) return;
+    event.preventDefault();
+    const moving = draggedContent.entry;
+    const after = position(event);
+    clearFolderDrag();
+    const remaining = items.filter(item=>contentKey(kind,item)!==contentKey(kind,moving));
+    const at = remaining.findIndex(item=>contentKey(kind,item)===contentKey(kind,entry));
+    remaining.splice(at+(after ? 1 : 0),0,moving);
+    saveContentOrder(kind,remaining);
+  };
+}
+async function saveContentOrder(type,items) {
+  if (!adminToken || movingContent) return;
+  movingContent = true;
+  const status = byId("organize-status");
+  status.textContent = "Reihenfolge wird gespeichert …";
+  try {
+    await academy("reorder",{category:activeCategory,type,keys:items.map(item=>contentKey(type,item))});
+    await loadLibrary();
+    status.textContent = "Reihenfolge gespeichert.";
+  } catch (error) { status.textContent = error.message || "Sortieren fehlgeschlagen."; }
+  finally { movingContent = false; }
+}
 function clearFolderDrag() {
   draggedContent = null;
+  document.querySelectorAll(".sort-before,.sort-after").forEach(item=>item.classList.remove("sort-before","sort-after"));
   document.querySelectorAll("[data-category]").forEach(folder=>folder.classList.remove("drop-folder"));
 }
 async function moveContent({kind,entry},category) {
@@ -594,6 +658,52 @@ async function moveContent({kind,entry},category) {
   } catch (error) { status.textContent = error.message || "Verschieben fehlgeschlagen."; }
   finally { movingContent = false; }
 }
+const pvBook = byId("pv-book");
+async function showBookPage(index) {
+  if (index<0 || index>=bookImages.length) return;
+  const current = ++bookVersion;
+  bookIndex = index;
+  const page = bookImages[index];
+  const image = byId("pv-book-image");
+  const original = byId("pv-book-original");
+  const status = byId("pv-book-status");
+  image.hidden = true;
+  image.removeAttribute("src");
+  original.hidden = true;
+  original.removeAttribute("href");
+  byId("pv-book-page-title").textContent = page.title;
+  byId("pv-book-caption").textContent = page.body || "";
+  byId("pv-book-prev").disabled = index===0;
+  byId("pv-book-next").disabled = index===bookImages.length-1;
+  byId("pv-book-count").textContent = (index+1)+" / "+bookImages.length;
+  status.textContent = "Bild wird geladen …";
+  try {
+    const {url} = await academy("material_open",{id:page.id});
+    if (current!==bookVersion) return;
+    image.alt = page.title;
+    image.onload = () => { if (current===bookVersion) { image.hidden=false; status.textContent=""; } };
+    image.onerror = () => { if (current===bookVersion) status.textContent="Bild konnte nicht angezeigt werden."; };
+    image.src = url;
+    original.href = url;
+    original.hidden = false;
+  } catch (error) {
+    if (current===bookVersion) status.textContent = error.message || "Bild konnte nicht geladen werden.";
+  }
+}
+function openBook(index=0) {
+  if (!bookImages.length) return;
+  if (!pvBook.open) pvBook.showModal();
+  showBookPage(Math.max(0,index));
+}
+byId("pv-book-open").onclick = () => openBook();
+byId("pv-book-close").onclick = () => pvBook.close();
+byId("pv-book-prev").onclick = () => showBookPage(bookIndex-1);
+byId("pv-book-next").onclick = () => showBookPage(bookIndex+1);
+pvBook.addEventListener("close",()=>{ bookVersion++; byId("pv-book-image").removeAttribute("src"); });
+pvBook.addEventListener("keydown",event=>{
+  if (event.key==="ArrowLeft") showBookPage(bookIndex-1);
+  if (event.key==="ArrowRight") showBookPage(bookIndex+1);
+});
 document.querySelectorAll("[data-category]").forEach(button => {
   const validDrop = () => adminToken && draggedContent && (draggedContent.entry.category ?? "gespraech")!==button.dataset.category;
   button.ondragover = event => {
