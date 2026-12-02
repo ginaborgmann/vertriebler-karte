@@ -477,7 +477,7 @@ function syncExportControls() {
 }
 function exportPlan() {
   const rows = filteredEntries().map(entry=>[
-    exportDate.format(new Date(entry.work_day+"T00:00:00Z")),entry.name,entry.label,
+    exportDate.format(new Date(entry.work_day+"T00:00:00Z")),entry.name,entry.kind==="sick" ? "Abwesend" : entry.label,
     entry.starts_at && entry.ends_at ? rangeText(entry.starts_at,entry.ends_at) : "",
   ]);
   const person = selectedPerson ? byId("person-calendar").selectedOptions[0]?.textContent : "";
