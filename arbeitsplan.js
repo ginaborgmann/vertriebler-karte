@@ -50,6 +50,8 @@ function controls() {
   byId("logout").hidden = !employee;
   byId("manage").textContent = adminToken ? "Admin abmelden" : "Admin";
   byId("add-shift").hidden = !adminToken;
+  byId("people-admin").hidden = !adminToken;
+  if (!adminToken) byId("people-admin").open = false;
 }
 function drawCalendar(entries) {
   const days = byId("days");
@@ -80,7 +82,7 @@ function drawCalendar(entries) {
     if (adminToken) {
       const add = node("button","+","secondary");
       add.type = "button";
-      add.setAttribute("aria-label","Schicht eintragen am "+longDate.format(date));
+      add.setAttribute("aria-label","Eintrag hinzufügen am "+longDate.format(date));
       add.onclick = () => openEditor(iso);
       head.append(add);
     }
@@ -88,11 +90,15 @@ function drawCalendar(entries) {
     for (const entry of grouped.get(iso) || []) {
       const item = node(adminToken ? "button" : "div",null,"shift");
       item.dataset.shift = entry.label.toLowerCase();
-      const start = entry.starts_at.slice(0,5), end = entry.ends_at.slice(0,5);
-      item.append(node("strong",entry.name),node("small",entry.label),node("small",start+"–"+end+(end<start ? " (+1 Tag)" : "")));
+      item.dataset.kind = entry.kind || "shift";
+      item.append(node("strong",entry.name),node("small",entry.label));
+      if (entry.starts_at && entry.ends_at) {
+        const start = entry.starts_at.slice(0,5), end = entry.ends_at.slice(0,5);
+        item.append(node("small",start+"–"+end+(end<start ? " (+1 Tag)" : "")));
+      }
       if (adminToken) {
         item.type = "button";
-        item.title = "Schicht bearbeiten";
+        item.title = "Eintrag bearbeiten";
         item.onclick = () => openEditor(iso,entry);
       }
       shifts.append(item);
@@ -120,7 +126,7 @@ async function loadPlan() {
     const {entries} = await planRequest("list",{month});
     if (current!==generation) return;
     drawCalendar(entries);
-    status.textContent = savedMessage || (entries.length ? "" : "Für diesen Monat sind noch keine Schichten eingetragen.");
+    status.textContent = savedMessage || (entries.length ? "" : "Für diesen Monat gibt es noch keine Einträge.");
     savedMessage = "";
   } catch (error) {
     if (current!==generation) return;
@@ -140,6 +146,20 @@ async function loadPlan() {
     } else status.textContent = error.message || "Der Arbeitsplan konnte nicht geladen werden.";
   }
 }
+function syncEntryFields() {
+  const form = byId("shift-form");
+  const isShift = form.elements.kind.value==="shift";
+  for (const field of form.querySelectorAll(".shift-field")) {
+    field.hidden = !isShift;
+    const input = field.querySelector("input");
+    input.required = isShift;
+    input.disabled = !isShift;
+  }
+  const lastDay = form.elements.lastDay;
+  byId("last-day-field").hidden = isShift || Boolean(editing);
+  lastDay.disabled = isShift || Boolean(editing);
+  lastDay.min = form.elements.date.value;
+}
 function openEditor(iso,entry=null) {
   if (!adminToken) return;
   const form = byId("shift-form");
@@ -147,23 +167,52 @@ function openEditor(iso,entry=null) {
   form.reset();
   const options = [node("option","Bitte auswählen")];
   options[0].value = "";
-  const available = entry && !accounts.some(account=>account.id===entry.employee_id) ?
-    [...accounts,{id:entry.employee_id,name:entry.name+" (nicht aktiv)"}] : accounts;
+  const previous = entry ? {
+    id:entry.planner_employee_id || entry.employee_id,
+    source:entry.planner_employee_id ? "planner" : "account",
+    name:entry.name,
+  } : null;
+  const available = previous && !accounts.some(account=>account.id===previous.id && account.source===previous.source) ?
+    [...accounts,{...previous,name:previous.name+" (nicht aktiv)"}] : accounts;
   for (const account of available) {
     const option = node("option",account.name);
-    option.value = account.id;
+    option.value = account.source+":"+account.id;
     options.push(option);
   }
   byId("employee").replaceChildren(...options);
-  form.elements.employee.value = entry?.employee_id || "";
+  form.elements.employee.value = previous ? previous.source+":"+previous.id : "";
   form.elements.date.value = iso;
-  form.elements.label.value = entry?.label || "";
-  form.elements.start.value = entry?.starts_at.slice(0,5) || "";
-  form.elements.end.value = entry?.ends_at.slice(0,5) || "";
-  byId("editor-title").textContent = entry ? "Schicht bearbeiten" : "Schicht eintragen";
-  byId("editor-status").textContent = accounts.length ? "" : "Lege zuerst ein aktives Teamkonto an.";
+  form.elements.kind.value = entry?.kind || "shift";
+  form.elements.label.value = entry?.kind==="shift" ? entry.label : "";
+  form.elements.start.value = entry?.starts_at?.slice(0,5) || "";
+  form.elements.end.value = entry?.ends_at?.slice(0,5) || "";
+  byId("editor-title").textContent = entry ? "Eintrag bearbeiten" : "Eintrag hinzufügen";
+  byId("editor-status").textContent = accounts.length ? "" : "Lege zuerst einen Mitarbeiter im Arbeitsplan an.";
+  syncEntryFields();
   editor.showModal();
 }
+byId("entry-kind").onchange = syncEntryFields;
+byId("shift-form").elements.date.onchange = syncEntryFields;
+byId("person-form").onsubmit = async event => {
+  event.preventDefault();
+  if (!adminToken) return;
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  const status = byId("person-status");
+  const token = adminToken;
+  button.disabled = true;
+  status.textContent = "Mitarbeiter wird angelegt …";
+  try {
+    const {person} = await planRequest("create_person",{name:new FormData(form).get("name")});
+    if (adminToken!==token) return;
+    accounts.push(person);
+    accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));
+    form.reset();
+    status.textContent = person.name+" kann jetzt eingeplant werden.";
+  } catch (error) {
+    if (adminToken===token) status.textContent = error.message || "Mitarbeiter konnte nicht angelegt werden.";
+  } finally { button.disabled = false; }
+};
 async function submitLogin(event,admin) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -233,18 +282,22 @@ byId("shift-form").onsubmit = async event => {
   const status = byId("editor-status");
   const date = values.get("date");
   fields.forEach(field=>{field.disabled=true;});
-  status.textContent = "Schicht wird gespeichert …";
+  status.textContent = "Eintrag wird gespeichert …";
   try {
-    const shift = {employeeId:values.get("employee"),workDay:date,label:values.get("label"),start:values.get("start"),end:values.get("end")};
+    const [source,employeeId] = values.get("employee").split(":");
+    const shift = {
+      source,employeeId,workDay:date,lastDay:values.get("lastDay"),kind:values.get("kind"),
+      label:values.get("label"),start:values.get("start"),end:values.get("end"),
+    };
     if (editing) { shift.id=editing.id; shift.revision=editing.revision; }
-    await planRequest("save",shift);
+    const {count} = await planRequest("save",shift);
     month = date.slice(0,7);
-    savedMessage = "Schicht wurde gespeichert.";
+    savedMessage = count>1 ? count+" Tage wurden gespeichert." : "Eintrag wurde gespeichert.";
     editor.close();
     await loadPlan();
   } catch (error) {
-    status.textContent = error.message || "Die Schicht konnte nicht gespeichert werden.";
-  } finally { fields.forEach(field=>{field.disabled=false;}); }
+    status.textContent = error.message || "Der Eintrag konnte nicht gespeichert werden.";
+  } finally { fields.forEach(field=>{field.disabled=false;}); syncEntryFields(); }
 };
 window.addEventListener("storage",event=>{ if (event.key===employeeKey) loadPlan(); });
 loadPlan();

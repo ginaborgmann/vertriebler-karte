@@ -14,6 +14,13 @@ const time = /^([01]\d|2[0-3]):[0-5]\d$/;
 const day = /^\d{4}-\d{2}-\d{2}$/;
 const reply = (data:unknown,status=200) => new Response(JSON.stringify(data),{status,headers:cors});
 const shifts = () => db.from("portal_work_shifts");
+const people = () => db.from("portal_planning_people");
+
+function readDay(value: unknown) {
+  if (typeof value!=="string" || !day.test(value) || value.startsWith("0000")) return null;
+  const parsed = new Date(value+"T00:00:00Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10)===value ? parsed : null;
+}
 
 Deno.serve(async request => {
   if (request.method==="OPTIONS") return new Response(null,{status:204,headers:cors});
@@ -37,13 +44,20 @@ Deno.serve(async request => {
       const entries = [];
       const pageSize = 250;
       for(let offset=0;;offset+=pageSize) {
-        const {data,error} = await shifts().select("id,employee_id,work_day,starts_at,ends_at,label,revision,pausemanager_employees(display_name,login)")
+        const {data,error} = await shifts().select("id,employee_id,planner_employee_id,work_day,starts_at,ends_at,label,kind,revision,pausemanager_employees(display_name,login),portal_planning_people(name)")
           .gte("work_day",from).lte("work_day",next.toISOString().slice(0,10))
           .order("work_day").order("starts_at").order("id").range(offset,offset+pageSize-1);
         if (error) throw error;
-        for (const {pausemanager_employees:employee,...entry} of data) {
+        for (const {pausemanager_employees:employee,portal_planning_people:planner,...entry} of data) {
           const account = Array.isArray(employee) ? employee[0] : employee;
-          entries.push({...entry,name:account?.display_name || account?.login || "Teammitglied"});
+          const person = Array.isArray(planner) ? planner[0] : planner;
+          const name = person?.name || account?.display_name || account?.login || "Teammitglied";
+          if (role==="admin") entries.push({...entry,name});
+          else entries.push({
+            name,work_day:entry.work_day,starts_at:entry.starts_at,ends_at:entry.ends_at,
+            kind:entry.kind==="sick" ? "absence" : entry.kind,
+            label:entry.kind==="sick" ? "Abwesend" : entry.label,
+          });
         }
         if (data.length<pageSize) break;
       }
@@ -57,31 +71,66 @@ Deno.serve(async request => {
         const {data,error} = await db.from("pausemanager_employees").select("id,display_name,login").is("deleted_at",null)
           .order("display_name").order("id").range(offset,offset+size-1);
         if (error) throw error;
-        accounts.push(...data.map(row=>({id:row.id,name:row.display_name || row.login})));
+        accounts.push(...data.map(row=>({id:row.id,source:"account",name:row.display_name || row.login})));
         if (data.length<size) break;
       }
+      for(let offset=0;;offset+=size) {
+        const {data,error} = await people().select("id,name").order("name").order("id").range(offset,offset+size-1);
+        if (error) throw error;
+        accounts.push(...data.map(row=>({...row,source:"planner"})));
+        if (data.length<size) break;
+      }
+      accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));
       return reply({accounts});
+    }
+    if (body.action==="create_person") {
+      const name = typeof body.name==="string" ? body.name.trim().replace(/\s+/g," ") : "";
+      if (!name || name.length>120) return reply({error:"Bitte gib einen Namen mit bis zu 120 Zeichen ein."},400);
+      const {data,error} = await people().insert({name}).select("id,name").single();
+      if (error?.code==="23505") return reply({error:"Dieser Name ist im Arbeitsplan bereits vorhanden."},409);
+      if (error) throw error;
+      return reply({person:{...data,source:"planner"}});
     }
     if (body.action==="save") {
       const {employeeId,workDay,start,end,id,revision} = body;
-      const label = typeof body.label==="string" ? body.label.trim() : "";
-      const parsed = typeof workDay==="string" && day.test(workDay) && !workDay.startsWith("0000") ? new Date(workDay+"T00:00:00Z") : null;
-      if (typeof employeeId!=="string" || !uuid.test(employeeId) || !parsed || !Number.isFinite(parsed.getTime()) ||
-          parsed.toISOString().slice(0,10)!==workDay || typeof start!=="string" || !time.test(start) ||
-          typeof end!=="string" || !time.test(end) || start===end || !label || label.length>60 ||
+      const source = body.source ?? "account";
+      const kind = body.kind ?? "shift";
+      const absence = kind==="sick" || kind==="vacation";
+      const label = absence ? (kind==="sick" ? "Krank" : "Urlaub") : typeof body.label==="string" ? body.label.trim() : "";
+      const parsed = readDay(workDay);
+      const until = body.lastDay ? readDay(body.lastDay) : parsed;
+      const range = parsed && until ? (until.getTime()-parsed.getTime())/86400000 : -1;
+      if (typeof employeeId!=="string" || !uuid.test(employeeId) || !["account","planner"].includes(source) ||
+          range<0 || range>365 || (range>0 && (!absence || id!=null)) ||
+          (!absence && (kind!=="shift" || typeof start!=="string" || !time.test(start) ||
+          typeof end!=="string" || !time.test(end) || start===end || !label || label.length>60)) ||
           (id!=null && (typeof id!=="string" || !uuid.test(id) || !Number.isInteger(revision) || revision<1))) {
-        return reply({error:"Bitte prüfe Teammitglied, Datum, Schichtname und Uhrzeiten."},400);
+        return reply({error:"Bitte prüfe Teammitglied, Datum und die Angaben zum Eintrag."},400);
       }
-      const {data:account,error:accountError} = await db.from("pausemanager_employees").select("id").eq("id",employeeId).is("deleted_at",null).maybeSingle();
+      const accountQuery = source==="planner" ? people().select("id").eq("id",employeeId) :
+        db.from("pausemanager_employees").select("id").eq("id",employeeId).is("deleted_at",null);
+      const {data:account,error:accountError} = await accountQuery.maybeSingle();
       if (accountError) throw accountError;
-      if (!account) return reply({error:"Dieses Konto ist nicht aktiv."},400);
-      const values = {employee_id:employeeId,work_day:workDay,starts_at:start,ends_at:end,label};
-      const {data,error} = id==null ? await shifts().insert(values).select("id").single() :
-        await shifts().update({...values,revision:revision+1}).eq("id",id).eq("revision",revision).select("id").maybeSingle();
-      if (error?.code==="23505") return reply({error:"Für dieses Teammitglied gibt es zu diesem Start schon eine Schicht."},409);
+      if (!account) return reply({error:"Diese Person ist für den Arbeitsplan nicht verfügbar."},400);
+      const values = {
+        employee_id:source==="account" ? employeeId : null,
+        planner_employee_id:source==="planner" ? employeeId : null,
+        work_day:workDay,starts_at:absence ? null : start,ends_at:absence ? null : end,label,kind,
+      };
+      if (id!=null) {
+        const {data,error} = await shifts().update({...values,revision:revision+1}).eq("id",id).eq("revision",revision).select("id").maybeSingle();
+        if (error?.code==="23505") return reply({error:"Für diese Person gibt es bereits einen entsprechenden Eintrag."},409);
+        if (error) throw error;
+        if (!data) return reply({error:"Der Eintrag wurde inzwischen geändert. Lade den Monat neu und öffne ihn erneut."},409);
+        return reply({id:data.id,count:1});
+      }
+      const rows = Array.from({length:range+1},(_,index)=>({
+        ...values,work_day:new Date(parsed!.getTime()+index*86400000).toISOString().slice(0,10),
+      }));
+      const {data,error} = await shifts().insert(rows).select("id");
+      if (error?.code==="23505") return reply({error:"Für diese Person gibt es bereits einen entsprechenden Eintrag. Der Zeitraum wurde nicht gespeichert."},409);
       if (error) throw error;
-      if (!data) return reply({error:"Die Schicht wurde inzwischen geändert. Lade den Monat neu und öffne die Schicht erneut."},409);
-      return reply({id:data.id});
+      return reply({id:data[0].id,count:data.length});
     }
     return reply({error:"Unbekannte Aktion."},400);
   } catch (error) {

@@ -49,3 +49,9 @@ button:hover:not(:disabled){filter:brightness(1.16)}
   .day{min-height:3.1rem}
 }
 @media(max-width:32rem){.days,dialog .fields{grid-template-columns:1fr}}
+
+#people-admin{margin-top:1rem}
+#people-admin summary{cursor:pointer;color:var(--gold);font-weight:680}
+#person-status:empty{display:none}
+.shift[data-kind="sick"],.shift[data-kind="absence"]{border-left-color:#d6a5a0}
+.shift[data-kind="vacation"]{border-left-color:#89c6bd}
