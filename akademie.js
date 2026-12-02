@@ -1,0 +1,157 @@
+"use strict";
+const byId = id => document.getElementById(id);
+const base = window.SUPABASE_URL;
+const pauseEndpoint = base + "/functions/v1/pausemanager";
+const academyEndpoint = base + "/functions/v1/terminierungsakademie";
+const employeeKey = "employee_portal_session";
+let adminToken = "";
+let libraryVersion = 0;
+let playerVersion = 0;
+
+async function post(endpoint, payload) {
+  const response = await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const data = await response.json();
+  if (!response.ok || data.error) {
+    const error = new Error(data.error || "Die Anfrage ist fehlgeschlagen.");
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+function employeeToken() {
+  try { return localStorage.getItem(employeeKey) || ""; } catch { return ""; }
+}
+function academy(action, params = {}) {
+  return post(academyEndpoint,{action,token:adminToken || employeeToken(),...params});
+}
+function adminStatus(message) { byId("admin-status").textContent = message; }
+function libraryStatus(message) { byId("library-status").textContent = message; }
+function showAdmin(signedIn) {
+  byId("admin-login").hidden = signedIn;
+  byId("upload").hidden = !signedIn;
+}
+function closeVideo() {
+  playerVersion++;
+  const player = byId("player");
+  player.removeAttribute("src");
+  player.load();
+  byId("player-section").hidden = true;
+  byId("player-status").textContent = "";
+}
+async function playVideo(video) {
+  const current = ++playerVersion;
+  const player = byId("player");
+  player.pause();
+  player.removeAttribute("src");
+  player.load();
+  byId("player-section").hidden = false;
+  byId("player-title").textContent = video.title;
+  byId("player-status").textContent = "Video wird geladen …";
+  try {
+    const {url} = await academy("play",{path:video.path});
+    if (current!==playerVersion) return;
+    player.src = url;
+    byId("player-status").textContent = "";
+    player.play().catch(() => {});
+  } catch (error) {
+    if (current===playerVersion) byId("player-status").textContent = error.message;
+  }
+}
+byId("player").onerror = () => {
+  if (byId("player").hasAttribute("src")) byId("player-status").textContent = "Das Video konnte nicht abgespielt werden.";
+};
+async function loadLibrary() {
+  const current = ++libraryVersion;
+  const list = byId("library-list");
+  list.replaceChildren();
+  byId("employee-login").hidden = true;
+  if (!adminToken && !employeeToken()) {
+    libraryStatus("Melde dich mit deinem Pausentool-Konto an, um die Videos zu sehen.");
+    byId("employee-login").hidden = false;
+    return;
+  }
+  libraryStatus("Die Videothek wird geladen …");
+  try {
+    const {videos} = await academy("list");
+    if (current!==libraryVersion) return;
+    libraryStatus(videos.length ? "" : "Es wurden noch keine Schulungsvideos hochgeladen.");
+    for (const video of videos) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "video-card";
+      const icon = document.createElement("span");
+      icon.setAttribute("aria-hidden","true");
+      icon.textContent = "▶";
+      const title = document.createElement("span");
+      title.textContent = video.title;
+      button.append(icon,title);
+      button.onclick = () => playVideo(video);
+      list.append(button);
+    }
+  } catch (error) {
+    if (current!==libraryVersion) return;
+    libraryStatus(error.message);
+    byId("employee-login").hidden = error.status!==401;
+  }
+}
+byId("admin-login").onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  button.disabled = true;
+  adminStatus("Anmeldung wird geprüft …");
+  try {
+    const data = await post(pauseEndpoint,{action:"admin_login",password:new FormData(form).get("password")});
+    adminToken = data.token;
+    showAdmin(true);
+    adminStatus("");
+    await loadLibrary();
+  } catch (error) { adminStatus(error.message); }
+  finally { form.reset(); button.disabled = false; }
+};
+byId("upload").onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const fields = new FormData(form);
+  const title = String(fields.get("title")).trim();
+  const file = fields.get("file");
+  const button = form.querySelector('button:not([type="button"])');
+  const logout = byId("admin-logout");
+  const formats = {mp4:"video/mp4",webm:"video/webm"};
+  const extension = file?.name.split(".").pop().toLowerCase();
+  const mime = Object.hasOwn(formats,extension) ? formats[extension] : "";
+  if (!title || !mime || !file.size || file.size>52428800) {
+    adminStatus("Bitte wähle einen Titel und ein MP4- oder WebM-Video bis 50 MB.");
+    return;
+  }
+  button.disabled = true;
+  logout.disabled = true;
+  adminStatus("Video wird hochgeladen …");
+  try {
+    const storage = window.supabase.createClient(base,window.SUPABASE_PUBLISHABLE_KEY).storage;
+    const upload = await academy("upload",{title,mime,size:file.size});
+    const {error} = await storage.from("terminierungsakademie").uploadToSignedUrl(upload.path,upload.token,file.slice(0,file.size,mime),{contentType:mime});
+    if (error) throw error;
+    form.reset();
+    adminStatus("Das Video ist veröffentlicht und für das Team verfügbar.");
+    await loadLibrary();
+  } catch (error) {
+    if (error.status===401) {
+      adminToken = "";
+      showAdmin(false);
+    }
+    adminStatus(error.message || "Das Video konnte nicht hochgeladen werden.");
+  } finally { button.disabled = false; logout.disabled = false; }
+};
+byId("admin-logout").onclick = async () => {
+  const token = adminToken;
+  adminToken = "";
+  closeVideo();
+  showAdmin(false);
+  adminStatus("");
+  await Promise.all([loadLibrary(),post(pauseEndpoint,{action:"logout",token}).catch(()=>{})]);
+};
+window.addEventListener("storage",event => {
+  if (event.key===employeeKey && !adminToken) { closeVideo(); loadLibrary(); }
+});
+loadLibrary();

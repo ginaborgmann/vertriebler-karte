@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminierungsakademie · My Solar Express</title>
+<link rel="stylesheet" href="akademie.css?v=1">
+<script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" defer></script>
+<script src="config.js?v=50" defer></script>
+<script src="akademie.js?v=1" defer></script>
+</head>
+<body>
+<header>
+  <nav aria-label="Portal"><a href="index.html">Startseite</a><a href="kalender.html">Kalender</a><a href="pause.html">Pausentool</a></nav>
+  <a href="#admin">Video hochladen</a>
+</header>
+<main>
+  <section class="intro">
+    <h1>Terminierungsakademie</h1>
+    <p>Schulungsvideos für unser Terminierungsteam</p>
+  </section>
+  <section class="panel library" aria-labelledby="library-title">
+    <h2 id="library-title">Schulungsvideos</h2>
+    <p id="library-status" role="status">Die Videothek wird geladen …</p>
+    <a id="employee-login" href="pause.html" hidden>Im Pausentool anmelden</a>
+    <section id="player-section" aria-label="Videoplayer" hidden>
+      <h3 id="player-title"></h3>
+      <video id="player" controls playsinline preload="metadata"></video>
+      <p id="player-status" role="status"></p>
+    </section>
+    <div id="library-list" class="video-grid"></div>
+  </section>
+  <section class="panel" id="admin" aria-labelledby="admin-title">
+    <h2 id="admin-title">Video hochladen</h2>
+    <form id="admin-login">
+      <label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label>
+      <button>Als Admin anmelden</button>
+    </form>
+    <form id="upload" hidden>
+      <label>Videotitel<input name="title" maxlength="80" required placeholder="z. B. Erstgespräch und Terminvereinbarung"></label>
+      <label>Videodatei<input name="file" type="file" accept="video/mp4,video/webm,.mp4,.webm" required></label>
+      <p>MP4 oder WebM · bis 50 MB</p>
+      <div class="actions"><button>Video veröffentlichen</button><button type="button" class="secondary" id="admin-logout">Admin abmelden</button></div>
+    </form>
+    <p id="admin-status" role="status"></p>
+  </section>
+</main>
+</body>
+</html>
