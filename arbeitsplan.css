@@ -102,3 +102,14 @@ button:hover:not(:disabled){filter:brightness(1.16)}
 .legend-holiday{background:#30271b;border-color:#c49c64}
 #copy-preview{grid-column:1/-1;margin:0;font-size:.85rem}
 #copy-status:empty{display:none}
+
+#drag-hint{margin:.5rem 0;color:#d9e3d8;font-size:.83rem}
+.shift[draggable=true]{cursor:grab}
+.shift[draggable=true]:active{cursor:grabbing}
+.shift.is-dragging{opacity:.55}
+.day.drop-target,.shift.drop-target{outline:2px solid #e8ca91;outline-offset:-2px}
+.shift-name{display:flex;align-items:baseline;gap:.3rem;min-width:0}
+.shift[data-person] .shift-name::before{content:"";flex:none;width:.55rem;height:.55rem;border-radius:50%;background:var(--person-color,#c7cdbc)}
+.shift[data-person=faris]{--person-color:#72d7e8}
+.shift[data-person=fatma]{--person-color:#f5a6c8}
+.shift[data-person=sascha]{--person-color:#ffd183}

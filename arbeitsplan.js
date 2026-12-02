@@ -14,6 +14,10 @@ let adminToken = "";
 let accounts = [];
 let selectedPerson = "";
 let visibleEntries = [];
+let draggingShift = null;
+let dropHighlight = null;
+let dragSaving = false;
+const personOrder = ["faris","fatma","sascha"];
 let loadedMonth = "";
 let pdfLibrary;
 let exportingPdf = false;
@@ -82,11 +86,33 @@ function controls() {
   byId("manage").textContent = adminToken ? "Admin abmelden" : "Admin";
   byId("add-shift").hidden = !adminToken;
   byId("people-admin").hidden = !adminToken;
+  byId("drag-hint").hidden = !adminToken;
   byId("person-calendar-field").hidden = !adminToken;
   if (!adminToken) selectedPerson = "";
   byId("add-series").hidden = !adminToken;
   byId("copy-week").hidden = !adminToken;
   if (!adminToken) byId("people-admin").open = false;
+}
+function firstName(person) {
+  return person.name.trim().toLocaleLowerCase("de").match(/^[\p{L}\p{M}]+/u)?.[0] || "";
+}
+function comparePeople(a,b) {
+  const rank = person=>{ const index=personOrder.indexOf(firstName(person)); return index===-1 ? personOrder.length : index; };
+  return rank(a)-rank(b) || a.name.localeCompare(b.name,"de",{sensitivity:"base"});
+}
+function canDrag(entry) {
+  return Boolean(entry?.id && entry.kind==="shift" && !entry.actual_start);
+}
+function setDropHighlight(element) {
+  if (dropHighlight===element) return;
+  dropHighlight?.classList.remove("drop-target");
+  dropHighlight = element;
+  dropHighlight?.classList.add("drop-target");
+}
+function clearDrag() {
+  draggingShift?.element.classList.remove("is-dragging");
+  draggingShift = null;
+  setDropHighlight(null);
 }
 function personKey(entry) {
   return entry.planner_employee_id ? "planner:"+entry.planner_employee_id : "account:"+entry.employee_id;
@@ -140,7 +166,7 @@ function drawBalances(entries) {
     const previous = grouped.get(key);
     grouped.set(key,{name:entry.name,difference:(previous?.difference || 0)+difference});
   }
-  const balances = [...grouped.values()].filter(item=>item.difference).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  const balances = [...grouped.values()].filter(item=>item.difference).sort(comparePeople);
   if (!balances.length) return;
   section.hidden = false;
   section.append(node("h3","Abweichungen im Monat"));
@@ -193,13 +219,17 @@ function drawCalendar(entries) {
       head.append(add);
     }
     const shifts = node("div",null,"shifts");
-    for (const entry of grouped.get(iso) || []) {
+    const entriesForDay = (grouped.get(iso) || []).sort((a,b)=>comparePeople(a,b) || (a.starts_at || "").localeCompare(b.starts_at || ""));
+    const dropEntries = new Map();
+    for (const entry of entriesForDay) {
       const item = node(adminToken ? "button" : "div",null,"shift");
       const label = entry.label.toLowerCase();
       item.dataset.shift = label.startsWith("früh") ? "early" : label.startsWith("spät") ? "late" :
         label.startsWith("mittel") ? "middle" : label.startsWith("nacht") ? "night" : "";
       item.dataset.kind = entry.kind || "shift";
-      item.append(node("strong",entry.name),node("small",entry.label));
+      item.append(node("strong",entry.name,"shift-name"),node("small",entry.label));
+      const first = firstName(entry);
+      if (personOrder.includes(first)) item.dataset.person = first;
       if (entry.starts_at && entry.ends_at) {
         item.append(node("small",(adminToken ? "Geplant " : "")+rangeText(entry.starts_at,entry.ends_at)));
       }
@@ -212,8 +242,52 @@ function drawCalendar(entries) {
         item.type = "button";
         item.title = "Eintrag bearbeiten";
         item.onclick = () => openEditor(iso,entry);
+        item.dataset.entryId = entry.id;
+        dropEntries.set(entry.id,entry);
+        if (canDrag(entry)) {
+          item.draggable = true;
+          item.ondragstart = event => {
+            if (dragSaving) { event.preventDefault(); return; }
+            clearDrag();
+            draggingShift = {entry,element:item};
+            event.dataTransfer.setData("text/plain",entry.id);
+            event.dataTransfer.effectAllowed = "move";
+            item.classList.add("is-dragging");
+          };
+          item.ondragend = clearDrag;
+        }
       }
       shifts.append(item);
+    }
+    if (adminToken) {
+      function dropDestination(event) {
+        const card = event.target.closest(".shift");
+        const target = card ? dropEntries.get(card.dataset.entryId) : null;
+        if (!draggingShift || dragSaving) return null;
+        const original = draggingShift.entry;
+        if (card && (!canDrag(target) || target.id===original.id || personKey(target)===personKey(original))) return null;
+        if (!card && iso===original.work_day) return null;
+        return {target,element:card || day};
+      }
+      day.ondragover = event => {
+        if (!draggingShift) return;
+        const drop = dropDestination(event);
+        setDropHighlight(drop?.element ?? null);
+        if (!drop) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+      };
+      day.ondragleave = event => {
+        if (!day.contains(event.relatedTarget) && day.contains(dropHighlight)) setDropHighlight(null);
+      };
+      day.ondrop = event => {
+        const drop = dropDestination(event);
+        if (!drop) return;
+        event.preventDefault();
+        const original = draggingShift.entry;
+        clearDrag();
+        moveShift(original,iso,drop.target);
+      };
     }
     day.append(head);
     if (holiday) day.append(node("p",holiday,"holiday-name"));
@@ -222,7 +296,20 @@ function drawCalendar(entries) {
   }
   days.replaceChildren(content);
 }
+async function moveShift(entry,destination,target) {
+  const status = byId("plan-status");
+  dragSaving = true;
+  status.textContent = target ? "Schichten werden getauscht …" : "Schicht wird verschoben …";
+  try {
+    await planRequest("move_shift",{id:entry.id,revision:entry.revision,destination,targetId:target?.id,targetRevision:target?.revision});
+    savedMessage = target ? "Schichten wurden getauscht." : "Schicht wurde verschoben.";
+    await loadPlan();
+  } catch (error) {
+    status.textContent = error.message || "Die Schicht konnte nicht verschoben werden.";
+  } finally { dragSaving = false; }
+}
 async function loadPlan() {
+  clearDrag();
   const current = ++generation;
   const status = byId("plan-status");
   const plan = byId("plan");
@@ -368,7 +455,7 @@ byId("person-form").onsubmit = async event => {
     const {person} = await planRequest("create_person",{name:new FormData(form).get("name")});
     if (adminToken!==token) return;
     accounts.push(person);
-    accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));
+    accounts.sort(comparePeople);
     renderPersonOptions();
     form.reset();
     status.textContent = person.name+" kann jetzt eingeplant werden.";
@@ -390,7 +477,7 @@ async function submitLogin(event,admin) {
         await request(portal,{action:"logout",token:auth.token}).catch(()=>{});
         throw error;
       });
-      accounts = data.accounts;
+      accounts = data.accounts.sort(comparePeople);
       renderPersonOptions();
       adminToken = auth.token;
       byId("admin-panel").hidden = true;
@@ -511,7 +598,7 @@ function exportPlan() {
     entry.starts_at && entry.ends_at ? rangeText(entry.starts_at,entry.ends_at) : "",
   ]}));
   for (const [date,name] of holidaysForMonth(month)) records.push({date,cells:["","Feiertag: "+name,""]});
-  records.sort((a,b)=>a.date.localeCompare(b.date));
+  records.sort((a,b)=>a.date.localeCompare(b.date) || comparePeople({name:a.cells[0]},{name:b.cells[0]}));
   const rows = records.map(({date,cells})=>[exportDate.format(new Date(date+"T00:00:00Z")),...cells]);
   const person = selectedPerson ? byId("person-calendar").selectedOptions[0]?.textContent : "";
   return {title:"Arbeitsplan · "+monthName.format(monthDate(month)),subtitle:person || "Ganzes Team",rows,

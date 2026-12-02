@@ -83,6 +83,19 @@ Deno.serve(async request => {
       accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));
       return reply({accounts});
     }
+    if (body.action==="move_shift") {
+      const {id,revision,destination,targetId,targetRevision} = body;
+      if (typeof id!=="string" || !uuid.test(id) || !Number.isInteger(revision) || revision<1 || !readDay(destination) ||
+          (targetId!=null && (typeof targetId!=="string" || !uuid.test(targetId) || targetId===id ||
+          !Number.isInteger(targetRevision) || targetRevision<1))) {
+        return reply({error:"Ungültiges Ziel für die Schicht."},400);
+      }
+      const {data,error} = await db.rpc("portal_move_work_shift",{
+        shift_id:id,shift_revision:revision,destination,target_shift_id:targetId ?? null,target_revision:targetRevision ?? null,
+      });
+      if (error) throw error;
+      return reply(data,data.error ? 409 : 200);
+    }
     if (body.action==="copy_week") {
       const from = readDay(body.from), to = readDay(body.to);
       const {personId,source} = body;
