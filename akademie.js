@@ -69,7 +69,9 @@ async function loadLibrary() {
   const list = byId("library-list");
   list.replaceChildren();
   byId("employee-login").hidden = true;
-  if (!adminToken && !employeeToken()) {
+  const signedIn = Boolean(employeeToken());
+  byId("employee-logout").hidden = !signedIn;
+  if (!adminToken && !signedIn) {
     libraryStatus("Melde dich an, um die Schulungsvideos zu sehen.");
     byId("employee-login").hidden = false;
     return;
@@ -189,7 +191,24 @@ byId("admin-logout").onclick = async () => {
   adminStatus("");
   await Promise.all([loadLibrary(),post(pauseEndpoint,{action:"logout",token}).catch(()=>{})]);
 };
+byId("employee-logout").onclick = async () => {
+  const button = byId("employee-logout");
+  const token = employeeToken();
+  if (!token || button.disabled) return;
+  button.disabled = true;
+  try {
+    try { await post(pauseEndpoint,{action:"logout",token}); }
+    catch (error) { if (error.status!==401) throw error; }
+    if (employeeToken()===token) localStorage.removeItem(employeeKey);
+    closeVideo();
+    await loadLibrary();
+  } catch (error) {
+    libraryStatus(error.message || "Abmelden fehlgeschlagen. Bitte versuche es erneut.");
+  } finally { button.disabled = false; }
+};
 window.addEventListener("storage",event => {
-  if (event.key===employeeKey && !adminToken) { closeVideo(); loadLibrary(); }
+  if (event.key!==employeeKey) return;
+  byId("employee-logout").hidden = !employeeToken();
+  if (!adminToken) { closeVideo(); loadLibrary(); }
 });
 loadLibrary();

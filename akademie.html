@@ -7,12 +7,15 @@
 <link rel="stylesheet" href="akademie.css?v=1">
 <script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="akademie.js?v=2" defer></script>
+<script src="akademie.js?v=3" defer></script>
 </head>
 <body>
 <header>
   <nav aria-label="Portal"><a href="index.html">Startseite</a><a href="kalender.html">Kalender</a><a href="pause.html">Pausentool</a></nav>
-  <a href="#admin">Video hochladen</a>
+  <div class="actions">
+    <a href="#admin">Video hochladen</a>
+    <button id="employee-logout" type="button" class="secondary" hidden>Abmelden</button>
+  </div>
 </header>
 <main>
   <section class="intro">
