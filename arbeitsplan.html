@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Arbeitsplan · My Solar Express</title>
-  <link rel="stylesheet" href="arbeitsplan.css?v=7">
+  <link rel="stylesheet" href="arbeitsplan.css?v=8">
   <script src="config.js?v=50" defer></script>
-  <script src="arbeitsplan.js?v=8" defer></script>
+  <script src="arbeitsplan.js?v=9" defer></script>
 </head>
 <body>
 <header class="top">
@@ -40,7 +40,6 @@
         <button id="next" type="button" class="secondary" aria-label="Nächster Monat">→</button>
         <button id="refresh" type="button" class="secondary">Aktualisieren</button>
         <button id="add-shift" type="button" hidden>Eintrag hinzufügen</button>
-        <button id="copy-week" type="button" class="secondary" hidden>Woche kopieren</button>
         <button id="add-series" type="button" class="secondary" hidden>Schichtserie eintragen</button>
       </div>
     </div>
@@ -62,7 +61,7 @@
     </div>
     <p id="drag-hint" hidden>Schicht auf einen Tag ziehen zum Verschieben. Auf eine andere Schicht ziehen zum Tauschen.</p>
     <p id="plan-status" role="status"></p>
-    <div class="weekdays" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+    <div class="weekdays" id="weekdays" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
     <div id="time-balances" class="time-balances" hidden></div>
     <div id="days" class="days"></div>
     <footer class="plan-footer">
@@ -85,7 +84,14 @@
     <label><span id="first-day-label">Datum</span><input type="date" name="date" required></label>
     <label id="last-day-field" hidden><span id="last-day-label">Bis einschließlich (optional)</span><input type="date" name="lastDay"></label>
     <label class="shift-field">Schichtname<input name="label" list="labels" maxlength="60" required></label>
-    <datalist id="labels"><option value="Frühschicht"><option value="Mittelschicht"><option value="Spätschicht"><option value="Nachtschicht"></datalist>
+    <datalist id="labels">
+      <option value="Frühschicht" label="08:30–17:00">
+      <option value="Spätschicht" label="11:30–20:00">
+      <option value="Kurzschicht vormittags" label="09:00–13:00">
+      <option value="Kurzschicht abends" label="16:00–20:00">
+      <option value="Samstagsschicht" label="10:00–16:00">
+      <option value="Mittelschicht"><option value="Nachtschicht">
+    </datalist>
     <label class="shift-field">Geplanter Beginn<input type="time" name="start" required></label>
     <label class="shift-field">Geplantes Ende<input type="time" name="end" required></label>
     <fieldset id="actual-times" hidden>
@@ -111,17 +117,6 @@
     <div class="actions"><button id="save-entry">Eintrag speichern</button><button type="button" class="danger" id="delete-entry" hidden>Eintrag löschen</button><button type="button" class="secondary" id="edit-cancel">Abbrechen</button></div>
   </form>
   <p id="editor-status" role="status"></p>
-</dialog>
-<dialog id="copy-dialog" aria-labelledby="copy-title">
-  <h2 id="copy-title">Woche kopieren</h2>
-  <p id="copy-scope"></p>
-  <form id="copy-form" class="fields">
-    <label>Tag in der Ausgangswoche<input name="from" type="date" required></label>
-    <label>Tag in der Zielwoche<input name="to" type="date" required></label>
-    <p id="copy-preview"></p>
-    <div class="actions"><button>Schichten kopieren</button><button type="button" class="secondary" id="copy-cancel">Abbrechen</button></div>
-  </form>
-  <p id="copy-status" role="status"></p>
 </dialog>
 </body>
 </html>

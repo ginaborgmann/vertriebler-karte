@@ -18,6 +18,14 @@ let draggingShift = null;
 let dropHighlight = null;
 let dragSaving = false;
 const personOrder = ["faris","fatma","sascha"];
+const shiftPresets = new Map([
+  ["frühschicht",["08:30","17:00"]],["spätschicht",["11:30","20:00"]],
+  ["kurzschicht vormittags",["09:00","13:00"]],["kurzschicht abends",["16:00","20:00"]],
+  ["samstagsschicht",["10:00","16:00"]],
+]);
+let copiedWeek = null;
+let activeWeekMenu = null;
+let pastingWeek = false;
 let loadedMonth = "";
 let pdfLibrary;
 let exportingPdf = false;
@@ -90,7 +98,9 @@ function controls() {
   byId("person-calendar-field").hidden = !adminToken;
   if (!adminToken) selectedPerson = "";
   byId("add-series").hidden = !adminToken;
-  byId("copy-week").hidden = !adminToken;
+  byId("days").classList.toggle("with-week-actions",Boolean(adminToken));
+  byId("weekdays").classList.toggle("with-week-actions",Boolean(adminToken));
+  if (!adminToken) copiedWeek = null;
   if (!adminToken) byId("people-admin").open = false;
 }
 function firstName(person) {
@@ -183,7 +193,65 @@ function rangeText(start,end) {
   const from = start.slice(0,5), to = end?.slice(0,5);
   return to ? from+"–"+to+(to<from ? " (+1 Tag)" : "") : "ab "+from;
 }
+function closeWeekMenu(restoreFocus=false) {
+  if (!activeWeekMenu) return;
+  const {menu,gear} = activeWeekMenu;
+  menu.hidden = true;
+  gear.setAttribute("aria-expanded","false");
+  activeWeekMenu = null;
+  if (restoreFocus) gear.focus();
+}
+function createWeekControl(date) {
+  const monday = isoDay(mondayOf(date));
+  const formatted = exportDate.format(new Date(monday+"T00:00:00Z"));
+  const control = node("div",null,"week-control");
+  const gear = node("button","⚙","secondary week-gear");
+  gear.type = "button";
+  gear.title = "Woche ab "+formatted;
+  gear.setAttribute("aria-label","Aktionen für die Woche ab "+formatted);
+  gear.setAttribute("aria-expanded","false");
+  const menu = node("div",null,"week-menu");
+  menu.hidden = true;
+  const copy = node("button","Woche kopieren");
+  const paste = node("button","Woche einfügen");
+  copy.type = paste.type = "button";
+  gear.onclick = () => {
+    if (activeWeekMenu?.gear===gear) { closeWeekMenu(); return; }
+    closeWeekMenu();
+    paste.disabled = pastingWeek || !copiedWeek || copiedWeek.monday===monday;
+    menu.hidden = false;
+    gear.setAttribute("aria-expanded","true");
+    activeWeekMenu = {control,gear,menu};
+  };
+  copy.onclick = () => {
+    copiedWeek = {monday,person:selectedPerson};
+    closeWeekMenu(true);
+    byId("plan-status").textContent = "Woche ab "+formatted+" kopiert. Öffne das Zahnrad der Zielwoche und wähle „Woche einfügen“.";
+  };
+  paste.onclick = async () => {
+    if (!adminToken || pastingWeek || !copiedWeek || copiedWeek.monday===monday) return;
+    const sourceWeek = copiedWeek;
+    closeWeekMenu(true);
+    pastingWeek = true;
+    const status = byId("plan-status");
+    status.textContent = "Schichten werden eingefügt …";
+    try {
+      const [source,personId] = sourceWeek.person.split(":");
+      const {count,skipped} = await planRequest("copy_week",{
+        from:sourceWeek.monday,to:monday,personId,source:personId ? source : null,
+      });
+      savedMessage = count+" Schichten eingefügt"+(skipped ? ", "+skipped+" wegen bestehender Einträge übersprungen." : ".");
+      await loadPlan();
+    } catch (error) {
+      status.textContent = error.message || "Die Woche konnte nicht eingefügt werden.";
+    } finally { pastingWeek = false; }
+  };
+  menu.append(copy,paste);
+  control.append(gear,menu);
+  return control;
+}
 function drawCalendar(entries) {
+  closeWeekMenu();
   const days = byId("days");
   const grouped = new Map();
   for (const entry of entries) {
@@ -195,6 +263,7 @@ function drawCalendar(entries) {
   const next = monthDate(shiftMonth(month,1));
   const offset = (first.getUTCDay()+6)%7;
   const content = document.createDocumentFragment();
+  if (adminToken) content.append(createWeekControl(first));
   for (let i=0;i<offset;i++) {
     const empty = node("div",null,"offset");
     empty.setAttribute("aria-hidden","true");
@@ -202,6 +271,7 @@ function drawCalendar(entries) {
   }
   for (const date=new Date(first);date<next;date.setUTCDate(date.getUTCDate()+1)) {
     const iso = date.toISOString().slice(0,10);
+    if (adminToken && date.getUTCDate()>1 && date.getUTCDay()===1) content.append(createWeekControl(date));
     const holiday = holidays.get(iso);
     const day = node("section",null,holiday ? "day holiday" : "day");
     day.setAttribute("aria-label",longDate.format(date)+(holiday ? " · "+holiday : ""));
@@ -310,6 +380,7 @@ async function moveShift(entry,destination,target) {
 }
 async function loadPlan() {
   clearDrag();
+  closeWeekMenu();
   const current = ++generation;
   const status = byId("plan-status");
   const plan = byId("plan");
@@ -438,6 +509,12 @@ function openEditor(iso,entry=null,series=false) {
   syncEntryFields();
   editor.showModal();
 }
+function applyShiftPreset(form) {
+  if (form.elements.kind.value!=="shift") return;
+  const preset = shiftPresets.get(form.elements.label.value.trim().toLocaleLowerCase("de"));
+  if (preset) [form.elements.start.value,form.elements.end.value] = preset;
+}
+byId("shift-form").elements.label.oninput = () => applyShiftPreset(byId("shift-form"));
 byId("entry-kind").onchange = syncEntryFields;
 byId("shift-form").elements.date.onchange = syncEntryFields;
 byId("shift-form").elements.lastDay.onchange = updateSeriesPreview;
@@ -685,59 +762,10 @@ byId("download-plan").onclick = async () => {
   } finally { exportingPdf = false; syncExportControls(); }
 };
 
-const copyDialog = byId("copy-dialog");
-const copyForm = byId("copy-form");
-let copyPerson = "";
-function copyWeekDates() {
-  const from = new Date(copyForm.elements.from.value+"T00:00:00Z");
-  const to = new Date(copyForm.elements.to.value+"T00:00:00Z");
-  return [from,to].map(date=>Number.isFinite(date.getTime()) ? mondayOf(date) : null);
-}
-function showCopyWeeks() {
-  const [from,to] = copyWeekDates();
-  const formatRange = start=>exportDate.format(start)+" bis "+exportDate.format(addDays(start,6));
-  byId("copy-preview").textContent = from && to ?
-    formatRange(from)+" → "+formatRange(to) : "Wähle einen Tag in jeder Woche.";
-}
-copyForm.oninput = showCopyWeeks;
-byId("copy-week").onclick = () => {
-  if (!adminToken) return;
-  copyPerson = selectedPerson;
-  const first = monthDate(month);
-  const monday = addDays(first,(8-first.getUTCDay())%7);
-  copyForm.elements.from.value = isoDay(monday);
-  copyForm.elements.to.value = isoDay(addDays(monday,7));
-  byId("copy-scope").textContent = copyPerson ?
-    byId("person-calendar").selectedOptions[0].textContent : "Ganzes Team";
-  byId("copy-status").textContent = "";
-  showCopyWeeks();
-  copyDialog.showModal();
-};
-byId("copy-cancel").onclick = () => copyDialog.close();
-copyDialog.addEventListener("cancel",event=>{
-  if (copyForm.querySelector("button").disabled) event.preventDefault();
+document.addEventListener("pointerdown",event=>{
+  if (activeWeekMenu && !activeWeekMenu.control.contains(event.target)) closeWeekMenu();
 });
-copyForm.onsubmit = async event => {
-  event.preventDefault();
-  if (!adminToken) return;
-  const [from,to] = copyWeekDates();
-  const status = byId("copy-status");
-  if (!from || !to || +from===+to) {
-    status.textContent = "Wähle zwei verschiedene Wochen.";
-    return;
-  }
-  const fields = [...copyForm.elements];
-  fields.forEach(field=>{field.disabled=true;});
-  status.textContent = "Schichten werden kopiert …";
-  try {
-    const [source,personId] = copyPerson.split(":");
-    const {count,skipped} = await planRequest("copy_week",{from:isoDay(from),to:isoDay(to),personId,source:personId ? source : null});
-    month = isoDay(to).slice(0,7);
-    savedMessage = count+" Schichten kopiert"+(skipped ? ", "+skipped+" wegen bestehender Einträge übersprungen." : ".");
-    copyDialog.close();
-    await loadPlan();
-  } catch (error) {
-    status.textContent = error.message || "Die Woche konnte nicht kopiert werden.";
-  } finally { fields.forEach(field=>{field.disabled=false;}); }
-};
+document.addEventListener("keydown",event=>{
+  if (event.key==="Escape" && activeWeekMenu) { event.preventDefault(); closeWeekMenu(true); }
+});
 loadPlan();

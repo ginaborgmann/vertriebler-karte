@@ -100,8 +100,6 @@ button:hover:not(:disabled){filter:brightness(1.16)}
 .day.holiday time,.holiday-name{color:#ffda99}
 .holiday-name{margin:.16rem 0 .45rem;font-size:.73rem;font-weight:650;overflow-wrap:anywhere}
 .legend-holiday{background:#30271b;border-color:#c49c64}
-#copy-preview{grid-column:1/-1;margin:0;font-size:.85rem}
-#copy-status:empty{display:none}
 
 #drag-hint{margin:.5rem 0;color:#d9e3d8;font-size:.83rem}
 .shift[draggable=true]{cursor:grab}
@@ -113,3 +111,16 @@ button:hover:not(:disabled){filter:brightness(1.16)}
 .shift[data-person=faris]{--person-color:#72d7e8}
 .shift[data-person=fatma]{--person-color:#f5a6c8}
 .shift[data-person=sascha]{--person-color:#ffd183}
+
+@media(min-width:49.01rem){
+  .days.with-week-actions,.weekdays.with-week-actions{grid-template-columns:2.1rem repeat(7,minmax(0,1fr))}
+  .weekdays.with-week-actions::before{content:""}
+}
+.week-control{position:relative;align-self:start;min-width:0}
+.week-gear{width:2rem;height:2rem;padding:0;display:grid;place-items:center;font-size:1.04rem}
+.week-menu{position:absolute;z-index:3;top:calc(100% + .22rem);left:0;display:grid;gap:.22rem;width:max-content;
+  max-width:min(16rem,calc(100vw - 3.5rem));padding:.35rem;background:#1f2d25;border:1px solid var(--line);border-radius:.5rem;
+  box-shadow:0 .7rem 1.8rem #0008}
+.week-menu button{padding:.35rem .55rem;text-align:left;background:transparent;color:inherit;border-color:transparent;font-size:.84rem}
+.week-menu button:not(:disabled):hover,.week-menu button:focus-visible{background:#37463d}
+@media(max-width:49rem){.week-control{grid-column:1/-1}}
