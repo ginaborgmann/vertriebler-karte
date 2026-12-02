@@ -85,3 +85,11 @@ textarea{resize:vertical}
 .categories .category-folder[aria-pressed=true]{background:var(--gold);color:#271c0c}
 .material-category{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem}
 .material-category label{width:auto}
+
+#organize-status:empty{display:none}
+.categories .drop-folder{outline:2px solid var(--gold);outline-offset:3px;background:#4a3925}
+[draggable=true]{cursor:grab}
+[draggable=true]:active{cursor:grabbing}
+.content-controls,#rename-video{background:#324239;border-radius:.65rem;padding:.7rem}
+.content-controls{display:flex;align-items:end;gap:.45rem;flex-wrap:wrap}
+form.content-controls{display:grid;width:100%}

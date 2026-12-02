@@ -10,6 +10,8 @@ let playerVersion = 0;
 let editingVideo = null;
 let playingVideo = null;
 let activeCategory = "";
+let draggedContent = null;
+let movingContent = false;
 const categoryNames = {crm:"CRM",gespraech:"Terminierung",photovoltaik:"PV Wissen"};
 let materialsVersion = 0;
 let pendingMaterial = null;
@@ -196,6 +198,7 @@ async function loadLibrary() {
       entry.className = "video-entry";
       entry.append(button);
       if (adminToken) {
+        enableContentDrag(button,"video",video);
         const rename = document.createElement("button");
         rename.type = "button";
         rename.className = "secondary rename-button";
@@ -371,6 +374,7 @@ async function loadMaterials() {
       const card = materialNode("details",null,"material-card");
       const summary = materialNode("summary");
       summary.append(materialNode("small",format.label),document.createTextNode(entry.title));
+      if (adminToken) enableContentDrag(summary,"material",entry);
       card.append(summary);
       if (entry.body) card.append(materialNode("p",entry.body,"material-text"));
       const actions = materialNode("div",null,"actions");
@@ -406,7 +410,7 @@ async function loadMaterials() {
         actions.append(open);
       }
       if (adminToken) {
-        const remove = materialNode("button","Beitrag entfernen","remove-video");
+        const remove = materialNode("button","Löschen","remove-video");
         remove.type = "button";
         remove.onclick = async () => {
           if (!window.confirm("„"+entry.title+"“ aus der Akademie entfernen?")) return;
@@ -427,7 +431,7 @@ async function loadMaterials() {
         }
         categorySelect.value = entry.category ?? "gespraech";
         categoryLabel.append(categorySelect);
-        const save = materialNode("button","Ordner speichern","secondary");
+        const save = materialNode("button","Verschieben","secondary");
         save.type = "button";
         save.onclick = async () => {
           save.disabled = true;
@@ -439,7 +443,41 @@ async function loadMaterials() {
         };
         const categoryControls = materialNode("div",null,"material-category");
         categoryControls.append(categoryLabel,save);
-        actions.append(categoryControls,remove);
+        const manage = materialNode("div",null,"content-controls");
+        const edit = materialNode("button","Ändern","secondary");
+        edit.type = "button";
+        const editForm = materialNode("form",null,"content-controls");
+        editForm.hidden = true;
+        const titleLabel = materialNode("label","Titel");
+        const title = materialNode("input");
+        title.maxLength = 100;
+        title.required = true;
+        title.value = entry.title;
+        titleLabel.append(title);
+        const textLabel = materialNode("label",entry.kind==="article" ? "Artikeltext" : "Beschreibung");
+        const text = materialNode("textarea");
+        text.maxLength = 12000;
+        text.rows = 4;
+        text.required = entry.kind==="article";
+        text.value = entry.body || "";
+        textLabel.append(text);
+        const update = materialNode("button","Änderungen speichern");
+        editForm.append(titleLabel,textLabel,update);
+        edit.onclick = () => {
+          editForm.hidden = !editForm.hidden;
+          if (!editForm.hidden) title.focus();
+        };
+        editForm.onsubmit = async event => {
+          event.preventDefault();
+          update.disabled = true;
+          try {
+            await academy("material_edit",{id:entry.id,title:title.value,text:text.value});
+            await loadMaterials();
+          } catch (error) { message.textContent = error.message; }
+          finally { update.disabled = false; }
+        };
+        manage.append(edit,categoryControls,remove);
+        actions.append(manage,editForm);
       }
       card.append(actions,message);
       list.append(card);
@@ -499,7 +537,52 @@ byId("material-form").onsubmit = async event => {
 };
 syncMaterialFields();
 
+function enableContentDrag(element,kind,entry) {
+  element.draggable = true;
+  element.title = "In einen Ordner ziehen";
+  element.ondragstart = event => {
+    if (!adminToken || movingContent) { event.preventDefault(); return; }
+    draggedContent = {kind,entry};
+    event.dataTransfer.setData("text/plain",entry.title);
+    event.dataTransfer.effectAllowed = "move";
+  };
+  element.ondragend = clearFolderDrag;
+}
+function clearFolderDrag() {
+  draggedContent = null;
+  document.querySelectorAll("[data-category]").forEach(folder=>folder.classList.remove("drop-folder"));
+}
+async function moveContent({kind,entry},category) {
+  if (!adminToken || movingContent) return;
+  movingContent = true;
+  const status = byId("organize-status");
+  status.textContent = "Inhalt wird verschoben …";
+  try {
+    if (kind==="video") {
+      await academy("rename",{title:entry.title,category,...(entry.youtubeId ? {youtubeId:entry.youtubeId} : {path:entry.path})});
+      if (playingVideo===entry) closeVideo();
+    } else await academy("material_category",{id:entry.id,category});
+    await loadLibrary();
+    status.textContent = "Verschoben nach „"+categoryNames[category]+"“.";
+  } catch (error) { status.textContent = error.message || "Verschieben fehlgeschlagen."; }
+  finally { movingContent = false; }
+}
 document.querySelectorAll("[data-category]").forEach(button => {
+  const validDrop = () => adminToken && draggedContent && (draggedContent.entry.category ?? "gespraech")!==button.dataset.category;
+  button.ondragover = event => {
+    if (!validDrop()) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    button.classList.add("drop-folder");
+  };
+  button.ondragleave = () => button.classList.remove("drop-folder");
+  button.ondrop = event => {
+    if (!validDrop()) return;
+    event.preventDefault();
+    const item = draggedContent;
+    clearFolderDrag();
+    moveContent(item,button.dataset.category);
+  };
   button.onclick = () => {
     if (button.dataset.category===activeCategory) return;
     activeCategory = button.dataset.category;

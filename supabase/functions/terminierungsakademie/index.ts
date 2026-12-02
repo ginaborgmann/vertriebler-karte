@@ -64,10 +64,21 @@ Deno.serve(async request => {
     if (role !== "admin" && role !== "employee") return reply({ error: "Die Anmeldung ist abgelaufen." }, 401);
     const category = body.category ?? "gespraech";
     if (!categories.has(category)) return reply({error:"Ungültige Kategorie."},400);
-    if (body.action === "material_category") {
+    if (body.action === "material_category" || body.action === "material_edit") {
       if (role!=="admin") return reply({error:"Nur Admins können Kategorien ändern."},403);
       if (typeof body.id!=="string" || !validMaterialId.test(body.id)) return reply({error:"Ungültiger Beitrag."},400);
-      const {data,error} = await documents().update({category}).eq("id",body.id).is("removed_at",null).select("id").maybeSingle();
+      let change: Record<string,string> = {category};
+      if (body.action==="material_edit") {
+        const title = typeof body.title==="string" ? body.title.trim() : "";
+        const text = typeof body.text==="string" ? body.text.trim() : "";
+        if (!title || title.length>100 || text.length>12000) return reply({error:"Bitte prüfe Titel und Text."},400);
+        const {data:entry,error:entryError} = await documents().select("kind").eq("id",body.id).is("removed_at",null).maybeSingle();
+        if (entryError) throw entryError;
+        if (!entry) return reply({error:"Beitrag nicht gefunden."},404);
+        if (entry.kind==="article" && !text) return reply({error:"Bitte gib einen Artikeltext ein."},400);
+        change = {title,body:text};
+      }
+      const {data,error} = await documents().update(change).eq("id",body.id).is("removed_at",null).select("id").maybeSingle();
       if (error) throw error;
       return data ? reply({category}) : reply({error:"Beitrag nicht gefunden."},404);
     }

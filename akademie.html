@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminierungsakademie · My Solar Express</title>
-<link rel="stylesheet" href="akademie.css?v=9">
+<link rel="stylesheet" href="akademie.css?v=10">
 <script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="akademie.js?v=10" defer></script>
+<script src="akademie.js?v=11" defer></script>
 </head>
 <body>
 <header>
@@ -22,6 +22,7 @@
     <h1>Terminierungsakademie</h1>
     <p>Videos, Artikel und Lernmaterial für unser Terminierungsteam</p>
   </section>
+  <p id="organize-status" role="status"></p>
   <nav class="categories" aria-label="Ordner der Akademie">
     <button type="button" class="secondary category-folder" data-category="crm" aria-pressed="false" aria-controls="folder-library">CRM</button>
     <button type="button" class="secondary category-folder" data-category="gespraech" aria-pressed="false" aria-controls="folder-library">Terminierung</button>
@@ -47,7 +48,7 @@
       <h3 id="video-settings-title">Video verwalten</h3>
       <label>Ordner<select id="rename-category" name="category" required><option value="crm">CRM</option><option value="gespraech">Terminierung</option><option value="photovoltaik">PV Wissen</option></select></label>
       <label>Videotitel<input id="rename-title" name="title" maxlength="80" required></label>
-      <div class="actions"><button>Titel speichern</button><button type="button" class="remove-video" id="remove-video">Video entfernen</button><button type="button" class="secondary" id="rename-cancel">Abbrechen</button></div>
+      <div class="actions"><button>Änderungen speichern</button><button type="button" class="remove-video" id="remove-video">Löschen</button><button type="button" class="secondary" id="rename-cancel">Abbrechen</button></div>
       <p id="rename-status" role="status"></p>
     </form>
     <div id="library-list" class="video-grid"></div>
