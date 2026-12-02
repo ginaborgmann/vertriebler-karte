@@ -1,7 +1,16 @@
 :root{color-scheme:dark;--text:#f7f5ef;--muted:#c0c6c1;--gold:#ffcf8a;--border:#ffffff22;font-family:"Inter",system-ui,sans-serif}
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;color:var(--text);background:radial-gradient(ellipse at 92% 4%,#284b40 0%,transparent 45rem),#121917;min-height:100vh}
+body{position:relative;isolation:isolate;margin:0;color:var(--text);background:#121917;min-height:100vh}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:linear-gradient(90deg,#08150de5 0%,#08150d99 40%,#08150d25 80%),
+    url("akademie-dschungel.jpg") 65% 48% / cover no-repeat;
+}
 header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem clamp(1rem,5vw,4rem);background:#121917de;border-bottom:1px solid var(--border)}
 nav,.actions{display:flex;gap:.8rem 1.15rem;flex-wrap:wrap}
 a{color:var(--gold);text-underline-offset:.2em}
@@ -10,29 +19,24 @@ main{width:min(70rem,100% - 2rem);margin:auto;padding:clamp(1rem,3vw,2.4rem) 0 4
   display:flex;
   flex-direction:column;
   justify-content:center;
-  min-height:clamp(20rem,42vw,31rem);
+  min-height:clamp(15rem,34vw,26rem);
   margin-bottom:1.5rem;
-  padding:clamp(1.25rem,5vw,4rem);
-  border:1px solid var(--border);
-  border-radius:1.2rem;
-  background:linear-gradient(90deg,#08150de8 0%,#08150d9c 36%,#08150d10 76%),
-    url("akademie-dschungel.jpg") 64% 48% / cover no-repeat,#16261e;
+  padding:clamp(.3rem,3vw,2rem);
 }
-.intro h1{max-width:10ch;text-shadow:0 .14em .45em #0009}
-.intro p{color:#e4e9e3;margin:.75rem 0 0;text-shadow:0 2px 6px #000}
+.intro h1{max-width:14ch;text-shadow:0 .14em .45em #000d}
+.intro p{color:#f3f5ef;margin:.75rem 0 0;text-shadow:0 2px 6px #000}
 @media (max-width:40rem){
-  .intro{
-    min-height:25rem;
-    justify-content:flex-end;
-    background:linear-gradient(0deg,#08150df8 0%,#08150dbc 20%,#08150d00 58%),
-      url("akademie-dschungel.jpg") 83% 48% / cover no-repeat,#16261e;
+  body::before{
+    background:linear-gradient(0deg,#08150df0 0%,#08150d88 48%,#08150d22 100%),
+      url("akademie-dschungel.jpg") 84% 47% / cover no-repeat;
   }
+  .intro{min-height:19rem;justify-content:flex-end}
   .intro h1{max-width:100%;font-size:clamp(1.85rem,7vw,2.9rem)}
 }
 h1{font-size:clamp(2.15rem,6.6vw,4.7rem);letter-spacing:-.06em;line-height:1.04;margin:0;overflow-wrap:anywhere}
 h2,h3{margin:0 0 .65rem}
 p{color:var(--muted);line-height:1.5}
-.panel{padding:clamp(1rem,4vw,2rem);background:#1b2522;border:1px solid var(--border);border-radius:1.2rem;margin-bottom:1rem}
+.panel{padding:clamp(1rem,4vw,2rem);background:#15201bf0;box-shadow:0 .65rem 2rem #07100e69;border:1px solid var(--border);border-radius:1.2rem;margin-bottom:1rem}
 form{display:grid;gap:1rem;justify-items:start;max-width:35rem}
 form p{margin:0}
 label{display:grid;gap:.4rem;width:100%;font-weight:600}
