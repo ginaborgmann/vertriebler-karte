@@ -9,8 +9,8 @@ let libraryVersion = 0;
 let playerVersion = 0;
 let editingVideo = null;
 let playingVideo = null;
-let activeCategory = "gespraech";
-const categoryNames = {gespraech:"Im Gespräch",photovoltaik:"Photovoltaik-Wissen",crm:"CRM"};
+let activeCategory = "";
+const categoryNames = {crm:"CM",photovoltaik:"Virtual Text",gespraech:"Im Gespräch"};
 let materialsVersion = 0;
 let pendingMaterial = null;
 const materialKinds = {
@@ -167,6 +167,9 @@ async function loadLibrary() {
   byId("employee-login").hidden = true;
   const signedIn = Boolean(employeeToken());
   byId("employee-logout").hidden = !signedIn;
+  byId("folder-library").hidden = !activeCategory;
+  if (!activeCategory) return;
+  byId("library-title").textContent = categoryNames[activeCategory]+" · Schulungsvideos";
   if (!adminToken && !signedIn) {
     libraryStatus("Melde dich an, um die Schulungsvideos zu sehen.");
     byId("employee-login").hidden = false;
@@ -177,7 +180,7 @@ async function loadLibrary() {
     const result = await academy("list");
     const videos = result.videos.filter(video=>(video.category ?? "gespraech")===activeCategory);
     if (current!==libraryVersion) return;
-    libraryStatus(videos.length ? "" : "In dieser Kategorie gibt es noch keine Videos.");
+    libraryStatus(videos.length ? "" : "In diesem Ordner gibt es noch keine Videos.");
     for (const video of videos) {
       const button = document.createElement("button");
       button.type = "button";
@@ -353,7 +356,7 @@ async function loadMaterials() {
   const section = byId("materials");
   const list = byId("material-list");
   const status = byId("materials-status");
-  section.hidden = !adminToken && !employeeToken();
+  section.hidden = !activeCategory || (!adminToken && !employeeToken());
   list.replaceChildren();
   if (section.hidden) return;
   status.textContent = "Lernmaterial wird geladen …";
@@ -361,7 +364,7 @@ async function loadMaterials() {
     const result = await academy("materials");
     const materials = result.materials.filter(entry=>(entry.category ?? "gespraech")===activeCategory);
     if (current!==materialsVersion) return;
-    status.textContent = materials.length ? "" : "In dieser Kategorie gibt es noch keine Artikel oder Dateien.";
+    status.textContent = materials.length ? "" : "In diesem Ordner gibt es noch keine Artikel oder Dateien.";
     for (const entry of materials) {
       const format = materialKinds[entry.kind];
       if (!format) continue;
@@ -415,7 +418,7 @@ async function loadMaterials() {
           } catch (error) { message.textContent = error.message; }
           finally { remove.disabled = false; }
         };
-        const categoryLabel = materialNode("label","Kategorie");
+        const categoryLabel = materialNode("label","Ordner");
         const categorySelect = materialNode("select");
         for (const [value,name] of Object.entries(categoryNames)) {
           const option = materialNode("option",name);
@@ -424,7 +427,7 @@ async function loadMaterials() {
         }
         categorySelect.value = entry.category ?? "gespraech";
         categoryLabel.append(categorySelect);
-        const save = materialNode("button","Kategorie speichern","secondary");
+        const save = materialNode("button","Ordner speichern","secondary");
         save.type = "button";
         save.onclick = async () => {
           save.disabled = true;
@@ -505,6 +508,7 @@ document.querySelectorAll("[data-category]").forEach(button => {
     byId("material-category").value = activeCategory;
     closeVideo();
     loadLibrary();
+    byId("library-title").focus();
   };
 });
 loadLibrary();
