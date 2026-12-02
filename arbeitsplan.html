@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Arbeitsplan · My Solar Express</title>
-  <link rel="stylesheet" href="arbeitsplan.css?v=4">
+  <link rel="stylesheet" href="arbeitsplan.css?v=5">
   <script src="config.js?v=50" defer></script>
-  <script src="arbeitsplan.js?v=4" defer></script>
+  <script src="arbeitsplan.js?v=5" defer></script>
 </head>
 <body>
 <header class="top">
@@ -61,9 +61,18 @@
     </div>
     <p id="plan-status" role="status"></p>
     <div class="weekdays" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+    <div id="time-balances" class="time-balances" hidden></div>
     <div id="days" class="days"></div>
+    <footer class="plan-footer">
+      <div class="actions">
+        <button id="download-plan" type="button" class="secondary" disabled>Arbeitsplan als PDF herunterladen</button>
+        <button id="print-plan-button" type="button" class="secondary" disabled>Drucken</button>
+      </div>
+      <p id="export-status" role="status"></p>
+    </footer>
   </section>
 </main>
+<section id="print-plan" class="print-only" aria-hidden="true"></section>
 <dialog id="editor" aria-labelledby="editor-title">
   <h2 id="editor-title">Schicht eintragen</h2>
   <form id="shift-form" class="fields">

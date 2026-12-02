@@ -14,6 +14,9 @@ let adminToken = "";
 let accounts = [];
 let selectedPerson = "";
 let visibleEntries = [];
+let loadedMonth = "";
+let pdfLibrary;
+let exportingPdf = false;
 let editing = null;
 let seriesMode = false;
 let generation = 0;
@@ -75,10 +78,50 @@ function renderPersonOptions() {
   selector.replaceChildren(...options);
   selector.value = selectedPerson;
 }
+function filteredEntries() {
+  return selectedPerson ? visibleEntries.filter(entry=>personKey(entry)===selectedPerson) : visibleEntries;
+}
 function drawVisibleEntries() {
-  const entries = selectedPerson ? visibleEntries.filter(entry=>personKey(entry)===selectedPerson) : visibleEntries;
+  const entries = filteredEntries();
   drawCalendar(entries);
+  drawBalances(entries);
   return entries.length;
+}
+function durationMinutes(start,end) {
+  const [sh,sm] = start.split(":").map(Number);
+  const [eh,em] = end.split(":").map(Number);
+  return (eh*60+em-sh*60-sm+1440)%1440;
+}
+function shiftDifference(entry) {
+  if (entry.kind!=="shift" || !entry.starts_at || !entry.ends_at || !entry.actual_start || !entry.actual_end) return null;
+  return durationMinutes(entry.actual_start,entry.actual_end)-durationMinutes(entry.starts_at,entry.ends_at);
+}
+function formatDifference(value) {
+  const absolute = Math.abs(value);
+  const hours = Math.floor(absolute/60), minutes = absolute%60;
+  return (value>0 ? "+" : "−")+(hours ? hours+" Std."+(minutes ? " " : "") : "")+(minutes ? minutes+" Min." : "");
+}
+function drawBalances(entries) {
+  const section = byId("time-balances");
+  section.replaceChildren();
+  section.hidden = true;
+  if (!adminToken) return;
+  const grouped = new Map();
+  for (const entry of entries) {
+    const difference = shiftDifference(entry);
+    if (!difference) continue;
+    const key = personKey(entry);
+    const previous = grouped.get(key);
+    grouped.set(key,{name:entry.name,difference:(previous?.difference || 0)+difference});
+  }
+  const balances = [...grouped.values()].filter(item=>item.difference).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  if (!balances.length) return;
+  section.hidden = false;
+  section.append(node("h3","Abweichungen im Monat"));
+  for (const {name,difference} of balances) {
+    section.append(node("span", (selectedPerson ? "" : name+" · ")+formatDifference(difference),
+      difference>0 ? "delta-positive" : "delta-negative"));
+  }
 }
 function emptyPlanMessage() {
   return selectedPerson ? "Für diese Person gibt es in diesem Monat noch keine Einträge." :
@@ -134,6 +177,8 @@ function drawCalendar(entries) {
       }
       if (adminToken && entry.actual_start) {
         item.append(node("small","Tatsächlich "+rangeText(entry.actual_start,entry.actual_end),"actual"));
+        const difference = shiftDifference(entry);
+        if (difference) item.append(node("strong",formatDifference(difference),difference>0 ? "delta-positive" : "delta-negative"));
       }
       if (adminToken) {
         item.type = "button";
@@ -153,6 +198,10 @@ async function loadPlan() {
   const plan = byId("plan");
   controls();
   visibleEntries = [];
+  loadedMonth = "";
+  syncExportControls();
+  byId("time-balances").hidden = true;
+  byId("export-status").textContent = "";
   if (!adminToken && !storedToken()) {
     plan.hidden = true;
     byId("days").replaceChildren();
@@ -166,6 +215,8 @@ async function loadPlan() {
     const {entries} = await planRequest("list",{month});
     if (current!==generation) return;
     visibleEntries = entries;
+    loadedMonth = month;
+    syncExportControls();
     const count = drawVisibleEntries();
     status.textContent = savedMessage || (count ? "" : emptyPlanMessage());
     savedMessage = "";
@@ -417,4 +468,101 @@ byId("delete-entry").onclick = async () => {
   } finally { fields.forEach(field=>{field.disabled=false;}); syncEntryFields(); }
 };
 window.addEventListener("storage",event=>{ if (event.key===employeeKey) loadPlan(); });
+const exportHeadings = ["Datum","Teammitglied","Eintrag","Geplante Zeit"];
+const exportDate = new Intl.DateTimeFormat("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC"});
+
+function syncExportControls() {
+  byId("download-plan").disabled = loadedMonth!==month || exportingPdf;
+  byId("print-plan-button").disabled = loadedMonth!==month;
+}
+function exportPlan() {
+  const rows = filteredEntries().map(entry=>[
+    exportDate.format(new Date(entry.work_day+"T00:00:00Z")),entry.name,entry.label,
+    entry.starts_at && entry.ends_at ? rangeText(entry.starts_at,entry.ends_at) : "",
+  ]);
+  const person = selectedPerson ? byId("person-calendar").selectedOptions[0]?.textContent : "";
+  return {title:"Arbeitsplan · "+monthName.format(monthDate(month)),subtitle:person || "Ganzes Team",rows,
+    filename:"Arbeitsplan-"+month+".pdf"};
+}
+function renderPrintPlan() {
+  const target = byId("print-plan");
+  target.replaceChildren();
+  if (loadedMonth!==month) return;
+  const plan = exportPlan();
+  target.append(node("h1",plan.title),node("p",plan.subtitle));
+  if (!plan.rows.length) { target.append(node("p","Keine Einträge für diese Auswahl.")); return; }
+  const table = node("table");
+  const heading = node("thead");
+  const headerRow = node("tr");
+  for (const text of exportHeadings) headerRow.append(node("th",text));
+  heading.append(headerRow);
+  const body = node("tbody");
+  for (const row of plan.rows) {
+    const line = node("tr");
+    for (const text of row) line.append(node("td",text));
+    body.append(line);
+  }
+  table.append(heading,body);
+  target.append(table);
+}
+function loadPdfLibrary() {
+  if (window.jspdf?.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+  if (!pdfLibrary) {
+    pdfLibrary = new Promise((resolve,reject)=>{
+      const script = document.createElement("script");
+      script.src = "vendor/jspdf-4.2.1.umd.min.js";
+      script.onload = () => window.jspdf?.jsPDF ? resolve(window.jspdf.jsPDF) : reject(new Error("PDF-Modul konnte nicht gestartet werden."));
+      script.onerror = () => reject(new Error("PDF-Modul konnte nicht geladen werden."));
+      document.head.append(script);
+    }).catch(error=>{ pdfLibrary=undefined; throw error; });
+  }
+  return pdfLibrary;
+}
+function downloadPlanPdf(Pdf,plan) {
+  const doc = new Pdf({format:"a4",unit:"mm"});
+  const margin = 14, columns = [margin,44,106,155], widths = [30,62,49,41];
+  const rowEnd = 196;
+  let y;
+  function pageHeader() {
+    doc.setFont("helvetica","bold").setFontSize(16).text(plan.title,margin,19);
+    doc.setFont("helvetica","normal").setFontSize(10).text(plan.subtitle,margin,25);
+    doc.setFont("helvetica","bold").setFontSize(9);
+    exportHeadings.forEach((value,i)=>doc.text(value,columns[i],34));
+    doc.setDrawColor(85).line(margin,37,rowEnd,37);
+    doc.setFont("helvetica","normal");
+    y = 42;
+  }
+  pageHeader();
+  if (!plan.rows.length) doc.text("Keine Einträge für diese Auswahl.",margin,y);
+  for (const row of plan.rows) {
+    const cells = row.map((value,i)=>doc.splitTextToSize(value,widths[i]-3));
+    const height = Math.max(1,...cells.map(lines=>lines.length))*4+2;
+    if (y+height>283) { doc.addPage(); pageHeader(); }
+    cells.forEach((lines,i)=>{ if (lines.length) doc.text(lines,columns[i],y); });
+    y += height;
+  }
+  doc.save(plan.filename);
+}
+window.addEventListener("beforeprint",renderPrintPlan);
+byId("print-plan-button").onclick = () => {
+  if (loadedMonth!==month) return;
+  renderPrintPlan();
+  window.print();
+};
+byId("download-plan").onclick = async () => {
+  if (loadedMonth!==month || exportingPdf) return;
+  const plan = exportPlan();
+  const status = byId("export-status");
+  exportingPdf = true;
+  syncExportControls();
+  status.textContent = "PDF wird erstellt …";
+  try {
+    const Pdf = await loadPdfLibrary();
+    downloadPlanPdf(Pdf,plan);
+    status.textContent = "";
+  } catch {
+    status.textContent = "PDF-Download fehlgeschlagen. Über „Drucken“ kannst du den Plan als PDF speichern.";
+  } finally { exportingPdf = false; syncExportControls(); }
+};
+
 loadPlan();
