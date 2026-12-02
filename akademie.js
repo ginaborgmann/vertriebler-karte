@@ -39,17 +39,31 @@ function closeVideo() {
   const player = byId("player");
   player.removeAttribute("src");
   player.load();
+  player.hidden = false;
+  byId("youtube-player").replaceChildren();
+  byId("youtube-fallback").hidden = true;
   byId("player-section").hidden = true;
   byId("player-status").textContent = "";
 }
 async function playVideo(video) {
-  const current = ++playerVersion;
+  closeVideo();
+  const current = playerVersion;
   const player = byId("player");
-  player.pause();
-  player.removeAttribute("src");
-  player.load();
   byId("player-section").hidden = false;
   byId("player-title").textContent = video.title;
+  if (typeof video.youtubeId==="string" && /^[A-Za-z0-9_-]{11}$/.test(video.youtubeId)) {
+    player.hidden = true;
+    const frame = document.createElement("iframe");
+    frame.title = video.title;
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.allowFullscreen = true;
+    frame.allow = "encrypted-media; picture-in-picture; fullscreen";
+    frame.src = "https://www.youtube-nocookie.com/embed/"+video.youtubeId;
+    byId("youtube-player").replaceChildren(frame);
+    byId("youtube-link").href = "https://www.youtube.com/watch?v="+video.youtubeId;
+    byId("youtube-fallback").hidden = false;
+    return;
+  }
   byId("player-status").textContent = "Video wird geladen …";
   try {
     const {url} = await academy("play",{path:video.path});

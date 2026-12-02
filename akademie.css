@@ -27,3 +27,4 @@ button:hover:not(:disabled){filter:brightness(1.13)}
 video{display:block;width:100%;max-height:70vh;background:#0a0e0d;border-radius:.7rem}
 #player-section{margin:1rem 0 1.25rem}
 #admin-status:empty,#library-status:empty,#player-status:empty{display:none}
+#youtube-player iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:.7rem;background:#0a0e0d}

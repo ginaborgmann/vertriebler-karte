@@ -11,6 +11,11 @@ const reply = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { headers: cors, status });
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const videos = db.storage.from("terminierungsakademie");
+const youtubeVideos = [
+  { title: "PV-Anlagen – Grundlagen und Aufbau", youtubeId: "8RwZTTnHXAc" },
+  { title: "Wie funktioniert eine Solarzelle?", youtubeId: "ZFlG4bz0Cfg" },
+  { title: "Erklärvideo 3", youtubeId: "kEujwGGoyjQ" },
+];
 const validPath = /^[0-9a-f-]{36}_[A-Za-z0-9_-]+\.(mp4|webm)$/;
 const extensions: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm" };
 
@@ -51,7 +56,7 @@ Deno.serve(async request => {
         }
         if (data.length < limit) break;
       }
-      return reply({ videos: library });
+      return reply({ videos: [...youtubeVideos, ...library] });
     }
     if (body.action === "play") {
       if (typeof body.path !== "string" || body.path.length > 480 || !validPath.test(body.path)) {

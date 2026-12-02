@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminierungsakademie · My Solar Express</title>
-<link rel="stylesheet" href="akademie.css?v=1">
+<link rel="stylesheet" href="akademie.css?v=2">
 <script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="akademie.js?v=3" defer></script>
+<script src="akademie.js?v=4" defer></script>
 </head>
 <body>
 <header>
@@ -34,6 +34,8 @@
     <section id="player-section" aria-label="Videoplayer" hidden>
       <h3 id="player-title"></h3>
       <video id="player" controls playsinline preload="metadata"></video>
+      <div id="youtube-player"></div>
+      <p id="youtube-fallback" hidden><a id="youtube-link" target="_blank" rel="noopener noreferrer">Auf YouTube ansehen</a></p>
       <p id="player-status" role="status"></p>
     </section>
     <div id="library-list" class="video-grid"></div>
