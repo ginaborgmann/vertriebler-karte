@@ -57,21 +57,26 @@ Deno.serve(async request => {
         if (data.length < limit) break;
       }
       const titles = new Map<string,string>();
+      const removed = new Set<string>();
       for (let offset = 0;; offset += 400) {
-        const { data, error } = await db.from("academy_video_titles").select("video_key,title").order("video_key").range(offset,offset+399);
+        const { data, error } = await db.from("academy_video_titles").select("video_key,title,removed").order("video_key").range(offset,offset+399);
         if (error) throw error;
-        for (const row of data) titles.set(row.video_key,row.title);
+        for (const row of data) {
+          if (row.removed) removed.add(row.video_key);
+          else if (row.title) titles.set(row.video_key,row.title);
+        }
         if (data.length < 400) break;
       }
       return reply({ videos: [
-        ...youtubeVideos.map(video => ({ ...video, title: titles.get("youtube:"+video.youtubeId) ?? video.title })),
-        ...library.map(video => ({ ...video, title: titles.get(video.path) ?? video.title })),
+        ...youtubeVideos.filter(video => !removed.has("youtube:"+video.youtubeId)).map(video => ({ ...video, title: titles.get("youtube:"+video.youtubeId) ?? video.title })),
+        ...library.filter(video => !removed.has(video.path)).map(video => ({ ...video, title: titles.get(video.path) ?? video.title })),
       ] });
     }
-    if (body.action === "rename") {
-      if (role !== "admin") return reply({ error: "Videotitel können nur Admins ändern." }, 403);
+    if (body.action === "rename" || body.action === "remove") {
+      if (role !== "admin") return reply({ error: "Nur Admins können Videos verwalten." }, 403);
+      const removing = body.action === "remove";
       const title = typeof body.title === "string" ? body.title.trim() : "";
-      if (!title || title.length > 80) return reply({ error: "Bitte gib einen Titel mit bis zu 80 Zeichen ein." }, 400);
+      if (!removing && (!title || title.length > 80)) return reply({ error: "Bitte gib einen Titel mit bis zu 80 Zeichen ein." }, 400);
       let videoKey;
       if (youtubeVideos.some(video => video.youtubeId === body.youtubeId)) {
         videoKey = "youtube:"+body.youtubeId;
@@ -81,14 +86,18 @@ Deno.serve(async request => {
         if (data.some(item => item.id && item.name === body.path)) videoKey = body.path;
       }
       if (!videoKey) return reply({ error: "Dieses Video wurde nicht gefunden." }, 404);
-      const { error } = await db.from("academy_video_titles").upsert({ video_key:videoKey,title },{ onConflict:"video_key" });
+      const change = removing ? {video_key:videoKey,removed:true} : {video_key:videoKey,title};
+      const { error } = await db.from("academy_video_titles").upsert(change,{ onConflict:"video_key" });
       if (error) throw error;
-      return reply({ title });
+      return reply(removing ? { removed:true } : { title });
     }
     if (body.action === "play") {
       if (typeof body.path !== "string" || body.path.length > 480 || !validPath.test(body.path)) {
         return reply({ error: "Ungültiges Video." }, 400);
       }
+      const { data: removed, error: stateError } = await db.from("academy_video_titles").select("video_key").eq("video_key",body.path).eq("removed",true).maybeSingle();
+      if (stateError) throw stateError;
+      if (removed) return reply({ error: "Dieses Video wurde aus der Akademie entfernt." }, 404);
       const { data, error } = await videos.createSignedUrl(body.path, 3600);
       if (error) throw error;
       return reply({ url: data.signedUrl });

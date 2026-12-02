@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminierungsakademie · My Solar Express</title>
-<link rel="stylesheet" href="akademie.css?v=4">
+<link rel="stylesheet" href="akademie.css?v=5">
 <script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="akademie.js?v=5" defer></script>
+<script src="akademie.js?v=6" defer></script>
 </head>
 <body>
 <header>
@@ -38,9 +38,10 @@
       <p id="youtube-fallback" hidden><a id="youtube-link" target="_blank" rel="noopener noreferrer">Auf YouTube ansehen</a></p>
       <p id="player-status" role="status"></p>
     </section>
-    <form id="rename-video" hidden>
+    <form id="rename-video" hidden aria-labelledby="video-settings-title">
+      <h3 id="video-settings-title">Video verwalten</h3>
       <label>Videotitel<input id="rename-title" name="title" maxlength="80" required></label>
-      <div class="actions"><button>Titel speichern</button><button type="button" class="secondary" id="rename-cancel">Abbrechen</button></div>
+      <div class="actions"><button>Titel speichern</button><button type="button" class="remove-video" id="remove-video">Video entfernen</button><button type="button" class="secondary" id="rename-cancel">Abbrechen</button></div>
       <p id="rename-status" role="status"></p>
     </form>
     <div id="library-list" class="video-grid"></div>

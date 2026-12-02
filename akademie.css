@@ -51,7 +51,9 @@ video{display:block;width:100%;max-height:70vh;background:#0a0e0d;border-radius:
 #admin-status:empty,#library-status:empty,#player-status:empty{display:none}
 #youtube-player iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:.7rem;background:#0a0e0d}
 
-.video-entry{display:grid;align-content:start;gap:.45rem;min-width:0}
-.video-entry .rename-button{justify-self:start}
+.video-entry{display:flex;align-items:stretch;gap:.35rem;min-width:0}
+.video-entry .video-card{flex:1;min-width:0}
+.video-entry .rename-button{flex:none;padding:.55rem;width:2.65rem;font-size:1.2rem}
+button.remove-video{background:#572b30;color:#ffe9e9;border-color:#bc6570}
 #rename-video{margin:1rem 0;padding:1rem;border:1px solid var(--border);border-radius:.7rem}
 #rename-status:empty{display:none}

@@ -106,7 +106,7 @@ byId("rename-video").onsubmit = async event => {
     if (editingVideo!==editing) return;
     video.title = saved;
     editing.title.textContent = saved;
-    rename.setAttribute("aria-label","Umbenennen: "+saved);
+    rename.setAttribute("aria-label","Video verwalten: "+saved);
     if (playingVideo===video) {
       byId("player-title").textContent = saved;
       const frame = byId("youtube-player").firstElementChild;
@@ -116,6 +116,26 @@ byId("rename-video").onsubmit = async event => {
     libraryStatus("Videotitel wurde gespeichert.");
   } catch (error) {
     if (editingVideo===editing) status.textContent = error.message || "Der Titel konnte nicht gespeichert werden.";
+  } finally { controls.forEach(control => { control.disabled = false; }); }
+};
+byId("remove-video").onclick = async () => {
+  if (!adminToken || !editingVideo) return;
+  const editing = editingVideo;
+  const {video} = editing;
+  if (!window.confirm("„"+video.title+"“ aus der Akademie entfernen?")) return;
+  const status = byId("rename-status");
+  const controls = Array.from(byId("rename-video").querySelectorAll("input,button"));
+  controls.forEach(control => { control.disabled = true; });
+  status.textContent = "Video wird entfernt …";
+  try {
+    await academy("remove",video.youtubeId ? {youtubeId:video.youtubeId} : {path:video.path});
+    if (editingVideo!==editing) return;
+    if (playingVideo===video) closeVideo();
+    editing.rename.closest(".video-entry").remove();
+    closeRename();
+    libraryStatus("Video wurde aus der Akademie entfernt.");
+  } catch (error) {
+    if (editingVideo===editing) status.textContent = error.message || "Das Video konnte nicht entfernt werden.";
   } finally { controls.forEach(control => { control.disabled = false; }); }
 };
 async function loadLibrary() {
@@ -154,8 +174,9 @@ async function loadLibrary() {
         const rename = document.createElement("button");
         rename.type = "button";
         rename.className = "secondary rename-button";
-        rename.textContent = "Umbenennen";
-        rename.setAttribute("aria-label","Umbenennen: "+video.title);
+        rename.textContent = "⚙";
+        rename.title = "Video verwalten";
+        rename.setAttribute("aria-label","Video verwalten: "+video.title);
         rename.onclick = () => {
           if (byId("rename-title").disabled) return;
           editingVideo = {video, title, rename};
