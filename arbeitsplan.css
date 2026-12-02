@@ -6,15 +6,15 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
   linear-gradient(180deg,#050e1816,#07111b32 45%,#07111b8c),
   url("arbeitsplan-bahnhofsuhr.jpg") center 35% / cover no-repeat}
 @media(max-width:40rem){body::before{background-position:center,79% top}}
-.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem clamp(1rem,4vw,3rem);background:#0b1926e6;border-bottom:1px solid var(--line)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem clamp(1rem,4vw,3rem);background:#0b1926a8;border-bottom:1px solid var(--line)}
 nav,.actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 nav{gap:1.2rem}
 a{color:var(--gold);text-underline-offset:.2em}
 main{width:min(90rem,100% - 2rem);margin:auto;padding:clamp(2rem,7vh,4.5rem) 0 4rem}
 h1{font:500 clamp(2.4rem,5vw,4.4rem)/1 Georgia,serif;letter-spacing:-.04em;margin:0 0 1.65rem;text-shadow:0 .12em .5em #000}
 h2{font-size:clamp(1.25rem,3vw,1.65rem);margin:0}
-.panel,dialog{background:#132635ed;border:1px solid var(--line);border-radius:1rem;padding:clamp(.85rem,2vw,1.5rem);margin-bottom:1rem}
-dialog{color:inherit;margin:auto;width:min(34rem,100% - 2rem)}
+.panel,dialog{background:#102333a8;border:1px solid var(--line);border-radius:1rem;padding:clamp(.85rem,2vw,1.5rem);margin-bottom:1rem}
+dialog{background:#132635eb;color:inherit;margin:auto;width:min(34rem,100% - 2rem)}
 dialog::backdrop{background:#07111ded}
 .fields{display:flex;flex-wrap:wrap;align-items:end;gap:.7rem;margin-top:1rem}
 dialog .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -23,7 +23,7 @@ label{display:grid;gap:.35rem;font-size:.88rem;font-weight:650}
 input,select,button{font:inherit;min-width:0;border:1px solid var(--line);border-radius:.55rem;padding:.54rem .72rem}
 input,select{background:#0c1c2a;color:#fff}
 button{color:#21190d;background:var(--gold);font-weight:680;cursor:pointer}
-button.secondary,.shift{color:#f1f5f7;background:#233d4d}
+button.secondary,.shift{color:#f1f5f7;background:#233d4dcc}
 button:disabled{opacity:.55;cursor:wait}
 button:hover:not(:disabled){filter:brightness(1.16)}
 :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
@@ -31,16 +31,16 @@ button:hover:not(:disabled){filter:brightness(1.16)}
 .weekdays,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.35rem}
 .weekdays{margin-bottom:.4rem;color:#bacdd7;font-size:.85rem}
 .weekdays span{padding-left:.45rem}
-.day{min-width:0;min-height:5.5rem;background:#10212e;border:1px solid #bfddeb26;border-radius:.55rem;padding:.42rem}
+.day{min-width:0;min-height:5.5rem;background:#10212e69;border:1px solid #bfddeb26;border-radius:.55rem;padding:.42rem}
 .day-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.3rem;gap:.25rem;font-size:.85rem;color:#dce9ef}
 .day-head button{padding:.02rem .35rem}
 .day time[aria-current=date]{color:var(--gold);font-weight:750}
 .day-weekday{display:none}
 .shifts{display:grid;gap:.3rem}
 .shift{text-align:left;display:grid;gap:.12rem;padding:.38rem .45rem;border:1px solid #afcbd644;border-left:3px solid #d7ae77;border-radius:.38rem;overflow-wrap:anywhere;font-size:.83rem}
-.shift[data-shift="early"]{background:#214849;border-left-color:#91d5cf}
+.shift[data-shift="early"]{background:#214849cc;border-left-color:#91d5cf}
 .shift[data-shift="middle"]{border-left-color:#88bfc5}
-.shift[data-shift="late"]{background:#353955;border-left-color:#c3b9eb}
+.shift[data-shift="late"]{background:#353955cc;border-left-color:#c3b9eb}
 .shift[data-shift="night"]{border-left-color:#78a9c7}
 .shift small{color:#d2dfe7;font-size:.75rem}
 .shift strong{font-weight:680}
@@ -100,7 +100,7 @@ button:hover:not(:disabled){filter:brightness(1.16)}
   .print-only th{border-bottom:1px solid #333}
 }
 
-.day.holiday{background:#352c23;border-color:#c49c64aa}
+.day.holiday{background:#352c23a6;border-color:#c49c64aa}
 .day.holiday time,.holiday-name{color:#f2cd96}
 .holiday-name{margin:.16rem 0 .45rem;font-size:.73rem;font-weight:650;overflow-wrap:anywhere}
 .legend-holiday{background:#352c23;border-color:#c49c64}
