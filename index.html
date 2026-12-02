@@ -17,8 +17,8 @@
       #172121 url("portal-winterwald.jpg") center 52% / cover no-repeat }
     main {
       min-height:100svh; width:min(68rem,100% - 2.5rem); margin-inline:auto; display:flex;
-      flex-direction:column; justify-content:space-between; gap:clamp(7rem,24vh,14rem);
-      padding-block:clamp(2rem,7vh,5rem) clamp(1.25rem,5vh,3rem);
+      flex-direction:column; justify-content:flex-start; gap:clamp(2rem,6vh,3.8rem);
+      padding-block:clamp(2rem,10vh,6rem) clamp(1.25rem,5vh,3rem);
     }
     .masthead { text-align:center; text-shadow:0 .2rem 1.25rem #000,0 .15rem 2rem #000 }
     h1 { margin:0; font:500 clamp(2.5rem,7.8vw,5.75rem)/.98 Georgia,serif; letter-spacing:-.05em }
@@ -48,7 +48,7 @@
     .menu-card:hover { background:#283831; border-color:#edd09d99; transform:translateY(-2px) }
     .menu-card:focus-visible { outline:2px solid #ffdc9c; outline-offset:3px }
     @media (max-width:48rem) {
-      main { gap:clamp(6rem,23vh,10rem) }
+      main { gap:clamp(1.6rem,5vh,3rem); padding-top:clamp(2rem,8vh,4.5rem) }
       .menu { grid-template-columns:repeat(2,minmax(0,1fr)) }
       .menu-card,.menu-card-primary { grid-column:auto }
       .menu-card:last-child { grid-column:1/-1 }
