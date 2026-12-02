@@ -12,6 +12,8 @@ const editor = byId("editor");
 let month = shiftMonth(today.slice(0,7),1);
 let adminToken = "";
 let accounts = [];
+let selectedPerson = "";
+let visibleEntries = [];
 let editing = null;
 let seriesMode = false;
 let generation = 0;
@@ -52,8 +54,39 @@ function controls() {
   byId("manage").textContent = adminToken ? "Admin abmelden" : "Admin";
   byId("add-shift").hidden = !adminToken;
   byId("people-admin").hidden = !adminToken;
+  byId("person-calendar-field").hidden = !adminToken;
+  if (!adminToken) selectedPerson = "";
   byId("add-series").hidden = !adminToken;
   if (!adminToken) byId("people-admin").open = false;
+}
+function personKey(entry) {
+  return entry.planner_employee_id ? "planner:"+entry.planner_employee_id : "account:"+entry.employee_id;
+}
+function renderPersonOptions() {
+  const selector = byId("person-calendar");
+  const all = node("option","Ganzes Team");
+  all.value = "";
+  const options = [all];
+  for (const person of accounts) {
+    const option = node("option",person.name);
+    option.value = person.source+":"+person.id;
+    options.push(option);
+  }
+  selector.replaceChildren(...options);
+  selector.value = selectedPerson;
+}
+function drawVisibleEntries() {
+  const entries = selectedPerson ? visibleEntries.filter(entry=>personKey(entry)===selectedPerson) : visibleEntries;
+  drawCalendar(entries);
+  return entries.length;
+}
+function emptyPlanMessage() {
+  return selectedPerson ? "Für diese Person gibt es in diesem Monat noch keine Einträge." :
+    "Für diesen Monat gibt es noch keine Einträge.";
+}
+function rangeText(start,end) {
+  const from = start.slice(0,5), to = end?.slice(0,5);
+  return to ? from+"–"+to+(to<from ? " (+1 Tag)" : "") : "ab "+from;
 }
 function drawCalendar(entries) {
   const days = byId("days");
@@ -91,12 +124,16 @@ function drawCalendar(entries) {
     const shifts = node("div",null,"shifts");
     for (const entry of grouped.get(iso) || []) {
       const item = node(adminToken ? "button" : "div",null,"shift");
-      item.dataset.shift = entry.label.toLowerCase();
+      const label = entry.label.toLowerCase();
+      item.dataset.shift = label.startsWith("früh") ? "early" : label.startsWith("spät") ? "late" :
+        label.startsWith("mittel") ? "middle" : label.startsWith("nacht") ? "night" : "";
       item.dataset.kind = entry.kind || "shift";
       item.append(node("strong",entry.name),node("small",entry.label));
       if (entry.starts_at && entry.ends_at) {
-        const start = entry.starts_at.slice(0,5), end = entry.ends_at.slice(0,5);
-        item.append(node("small",start+"–"+end+(end<start ? " (+1 Tag)" : "")));
+        item.append(node("small",(adminToken ? "Geplant " : "")+rangeText(entry.starts_at,entry.ends_at)));
+      }
+      if (adminToken && entry.actual_start) {
+        item.append(node("small","Tatsächlich "+rangeText(entry.actual_start,entry.actual_end),"actual"));
       }
       if (adminToken) {
         item.type = "button";
@@ -115,6 +152,7 @@ async function loadPlan() {
   const status = byId("plan-status");
   const plan = byId("plan");
   controls();
+  visibleEntries = [];
   if (!adminToken && !storedToken()) {
     plan.hidden = true;
     byId("days").replaceChildren();
@@ -127,8 +165,9 @@ async function loadPlan() {
   try {
     const {entries} = await planRequest("list",{month});
     if (current!==generation) return;
-    drawCalendar(entries);
-    status.textContent = savedMessage || (entries.length ? "" : "Für diesen Monat gibt es noch keine Einträge.");
+    visibleEntries = entries;
+    const count = drawVisibleEntries();
+    status.textContent = savedMessage || (count ? "" : emptyPlanMessage());
     savedMessage = "";
   } catch (error) {
     if (current!==generation) return;
@@ -168,6 +207,11 @@ function syncEntryFields() {
   lastDay.min = form.elements.date.value;
   byId("series-days").hidden = !seriesMode;
   byId("save-entry").textContent = seriesMode ? "Schichtserie speichern" : "Eintrag speichern";
+  const showActual = isShift && !seriesMode;
+  byId("actual-times").hidden = !showActual;
+  form.elements.actualStart.disabled = !showActual;
+  form.elements.actualEnd.disabled = !showActual;
+  byId("delete-entry").hidden = !editing;
   if (seriesMode) updateSeriesPreview();
 }
 function updateSeriesPreview() {
@@ -208,7 +252,7 @@ function openEditor(iso,entry=null,series=false) {
     options.push(option);
   }
   byId("employee").replaceChildren(...options);
-  form.elements.employee.value = previous ? previous.source+":"+previous.id : "";
+  form.elements.employee.value = previous ? previous.source+":"+previous.id : selectedPerson;
   form.elements.date.value = iso;
   form.elements.kind.value = entry?.kind || "shift";
   if (seriesMode) {
@@ -219,6 +263,8 @@ function openEditor(iso,entry=null,series=false) {
   form.elements.label.value = entry?.kind==="shift" ? entry.label : "";
   form.elements.start.value = entry?.starts_at?.slice(0,5) || "";
   form.elements.end.value = entry?.ends_at?.slice(0,5) || "";
+  form.elements.actualStart.value = entry?.actual_start?.slice(0,5) || "";
+  form.elements.actualEnd.value = entry?.actual_end?.slice(0,5) || "";
   byId("editor-title").textContent = seriesMode ? "Schichtserie eintragen" : entry ? "Eintrag bearbeiten" : "Eintrag hinzufügen";
   byId("editor-status").textContent = accounts.length ? "" : "Lege zuerst einen Mitarbeiter im Arbeitsplan an.";
   syncEntryFields();
@@ -242,6 +288,7 @@ byId("person-form").onsubmit = async event => {
     if (adminToken!==token) return;
     accounts.push(person);
     accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));
+    renderPersonOptions();
     form.reset();
     status.textContent = person.name+" kann jetzt eingeplant werden.";
   } catch (error) {
@@ -263,6 +310,7 @@ async function submitLogin(event,admin) {
         throw error;
       });
       accounts = data.accounts;
+      renderPersonOptions();
       adminToken = auth.token;
       byId("admin-panel").hidden = true;
     } else localStorage.setItem(employeeKey,auth.token);
@@ -300,6 +348,12 @@ byId("logout").onclick = async () => {
   } catch (error) { byId("plan-status").textContent = error.message; }
   finally { button.disabled = false; }
 };
+byId("person-calendar").onchange = event => {
+  selectedPerson = event.currentTarget.value;
+  if (visibleEntries.length) {
+    byId("plan-status").textContent = drawVisibleEntries() ? "" : emptyPlanMessage();
+  }
+};
 byId("previous").onclick = () => { month = shiftMonth(month,-1); loadPlan(); };
 byId("next").onclick = () => { month = shiftMonth(month,1); loadPlan(); };
 byId("refresh").onclick = loadPlan;
@@ -325,6 +379,10 @@ byId("shift-form").onsubmit = async event => {
       source,employeeId,workDay:date,lastDay:values.get("lastDay"),kind:values.get("kind"),
       label:values.get("label"),start:values.get("start"),end:values.get("end"),
     };
+    if (!seriesMode && shift.kind==="shift") {
+      shift.actualStart = values.get("actualStart");
+      shift.actualEnd = values.get("actualEnd");
+    }
     if (editing) { shift.id=editing.id; shift.revision=editing.revision; }
     if (seriesMode) {
       shift.weekdays = values.getAll("weekdays").map(Number);
@@ -338,6 +396,24 @@ byId("shift-form").onsubmit = async event => {
     await loadPlan();
   } catch (error) {
     status.textContent = error.message || "Der Eintrag konnte nicht gespeichert werden.";
+  } finally { fields.forEach(field=>{field.disabled=false;}); syncEntryFields(); }
+};
+byId("delete-entry").onclick = async () => {
+  if (!adminToken || !editing) return;
+  const entry = editing;
+  const day = longDate.format(new Date(entry.work_day+"T00:00:00Z"));
+  if (!window.confirm("„"+entry.label+"“ für "+entry.name+" am "+day+" löschen?")) return;
+  const fields = [...byId("shift-form").elements];
+  const status = byId("editor-status");
+  fields.forEach(field=>{field.disabled=true;});
+  status.textContent = "Eintrag wird gelöscht …";
+  try {
+    await planRequest("delete_entry",{id:entry.id,revision:entry.revision});
+    savedMessage = "Eintrag wurde gelöscht.";
+    editor.close();
+    await loadPlan();
+  } catch (error) {
+    status.textContent = error.message || "Der Eintrag konnte nicht gelöscht werden.";
   } finally { fields.forEach(field=>{field.disabled=false;}); syncEntryFields(); }
 };
 window.addEventListener("storage",event=>{ if (event.key===employeeKey) loadPlan(); });

@@ -44,7 +44,7 @@ Deno.serve(async request => {
       const entries = [];
       const pageSize = 250;
       for(let offset=0;;offset+=pageSize) {
-        const {data,error} = await shifts().select("id,employee_id,planner_employee_id,work_day,starts_at,ends_at,label,kind,revision,pausemanager_employees(display_name,login),portal_planning_people(name)")
+        const {data,error} = await shifts().select("id,employee_id,planner_employee_id,work_day,starts_at,ends_at,actual_start,actual_end,label,kind,revision,pausemanager_employees(display_name,login),portal_planning_people(name)")
           .gte("work_day",from).lte("work_day",next.toISOString().slice(0,10))
           .order("work_day").order("starts_at").order("id").range(offset,offset+pageSize-1);
         if (error) throw error;
@@ -83,6 +83,16 @@ Deno.serve(async request => {
       accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));
       return reply({accounts});
     }
+    if (body.action==="delete_entry") {
+      const {id,revision} = body;
+      if (typeof id!=="string" || !uuid.test(id) || !Number.isInteger(revision) || revision<1) {
+        return reply({error:"Ungültiger Eintrag."},400);
+      }
+      const {data,error} = await shifts().delete().eq("id",id).eq("revision",revision).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply({error:"Der Eintrag wurde inzwischen geändert oder gelöscht. Lade den Monat neu."},409);
+      return reply({deleted:true});
+    }
     if (body.action==="create_person") {
       const name = typeof body.name==="string" ? body.name.trim().replace(/\s+/g," ") : "";
       if (!name || name.length>120) return reply({error:"Bitte gib einen Namen mit bis zu 120 Zeichen ein."},400);
@@ -98,6 +108,14 @@ Deno.serve(async request => {
       const kind = body.kind ?? "shift";
       const absence = kind==="sick" || kind==="vacation";
       const label = absence ? (kind==="sick" ? "Krank" : "Urlaub") : typeof body.label==="string" ? body.label.trim() : "";
+      const hasActual = Object.hasOwn(body,"actualStart") || Object.hasOwn(body,"actualEnd");
+      const actualStart = body.actualStart ?? "";
+      const actualEnd = body.actualEnd ?? "";
+      if (hasActual && !absence && !series && (typeof actualStart!=="string" || typeof actualEnd!=="string" ||
+          (actualStart!=="" && !time.test(actualStart)) ||
+          (actualEnd!=="" && (!actualStart || !time.test(actualEnd) || actualStart===actualEnd)))) {
+        return reply({error:"Prüfe die tatsächlichen Zeiten. Gib vor dem tatsächlichen Ende einen Arbeitsbeginn ein."},400);
+      }
       const parsed = readDay(workDay);
       const until = body.lastDay ? readDay(body.lastDay) : parsed;
       const range = parsed && until ? (until.getTime()-parsed.getTime())/86400000 : -1;
@@ -127,6 +145,7 @@ Deno.serve(async request => {
         employee_id:source==="account" ? employeeId : null,
         planner_employee_id:source==="planner" ? employeeId : null,
         work_day:workDay,starts_at:absence ? null : start,ends_at:absence ? null : end,label,kind,
+        ...(absence || hasActual ? {actual_start:absence ? null : actualStart || null,actual_end:absence ? null : actualEnd || null} : {}),
       };
       if (id!=null) {
         const {data,error} = await shifts().update({...values,revision:revision+1}).eq("id",id).eq("revision",revision).select("id").maybeSingle();

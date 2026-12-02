@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Arbeitsplan · My Solar Express</title>
-  <link rel="stylesheet" href="arbeitsplan.css?v=3">
+  <link rel="stylesheet" href="arbeitsplan.css?v=4">
   <script src="config.js?v=50" defer></script>
-  <script src="arbeitsplan.js?v=3" defer></script>
+  <script src="arbeitsplan.js?v=4" defer></script>
 </head>
 <body>
 <header class="top">
@@ -51,6 +51,14 @@
       </form>
       <p id="person-status" role="status"></p>
     </details>
+    <div class="calendar-options">
+      <label id="person-calendar-field" hidden>Kalender für
+        <select id="person-calendar"><option value="">Ganzes Team</option></select>
+      </label>
+      <div class="schedule-legend" aria-label="Schichtfarben">
+        <span class="legend-early">Frühschicht</span><span class="legend-late">Spätschicht</span>
+      </div>
+    </div>
     <p id="plan-status" role="status"></p>
     <div class="weekdays" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
     <div id="days" class="days"></div>
@@ -67,8 +75,15 @@
     <label id="last-day-field" hidden><span id="last-day-label">Bis einschließlich (optional)</span><input type="date" name="lastDay"></label>
     <label class="shift-field">Schichtname<input name="label" list="labels" maxlength="60" required></label>
     <datalist id="labels"><option value="Frühschicht"><option value="Mittelschicht"><option value="Spätschicht"><option value="Nachtschicht"></datalist>
-    <label class="shift-field">Beginn<input type="time" name="start" required></label>
-    <label class="shift-field">Ende<input type="time" name="end" required></label>
+    <label class="shift-field">Geplanter Beginn<input type="time" name="start" required></label>
+    <label class="shift-field">Geplantes Ende<input type="time" name="end" required></label>
+    <fieldset id="actual-times" hidden>
+      <legend>Tatsächliche Arbeitszeiten</legend>
+      <div class="actual-inputs">
+        <label>Tatsächlicher Arbeitsbeginn<input type="time" name="actualStart"></label>
+        <label>Tatsächliches Arbeitsende<input type="time" name="actualEnd"></label>
+      </div>
+    </fieldset>
     <fieldset id="series-days" hidden>
       <legend>Wochentage</legend>
       <div class="weekday-choices">
@@ -82,7 +97,7 @@
       </div>
       <p id="series-preview" role="status"></p>
     </fieldset>
-    <div class="actions"><button id="save-entry">Eintrag speichern</button><button type="button" class="secondary" id="edit-cancel">Abbrechen</button></div>
+    <div class="actions"><button id="save-entry">Eintrag speichern</button><button type="button" class="danger" id="delete-entry" hidden>Eintrag löschen</button><button type="button" class="secondary" id="edit-cancel">Abbrechen</button></div>
   </form>
   <p id="editor-status" role="status"></p>
 </dialog>
