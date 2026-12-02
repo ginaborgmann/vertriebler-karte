@@ -127,3 +127,22 @@ form.content-controls{display:grid;width:100%}
 [data-motif="no-interest"]{--crm-mark:"✕";--crm-tint:#f2a4a4}
 [data-motif="open-lead"]{--crm-mark:"↗";--crm-tint:#add7f3}
 [data-motif="qualification"]{--crm-mark:"?!";--crm-tint:#f6cb86}
+
+[data-motif="sun"]{--crm-mark:"☀";--crm-tint:#ffdc8c}
+[data-motif="solar-cell"]{--crm-tint:#8ed8eb}
+[data-motif="solar-cell"]::after{
+  content:"";width:2.9rem;height:2.15rem;border:2px solid currentColor;border-radius:.2rem;
+  background:repeating-linear-gradient(90deg,transparent 0 .58rem,currentColor .58rem .65rem),
+    repeating-linear-gradient(0deg,#234b66 0 .43rem,currentColor .43rem .49rem);opacity:.43;
+}
+[data-motif="roof-pv"]{--crm-tint:#9cd8f0}
+[data-motif="roof-pv"]::after{
+  content:"";width:3.85rem;height:2.85rem;transform:translateY(-50%);opacity:.45;
+  background:linear-gradient(145deg,transparent 47%,currentColor 48% 53%,transparent 54%) left .15rem top/.95rem 1.15rem no-repeat,
+    linear-gradient(35deg,transparent 47%,currentColor 48% 53%,transparent 54%) left 1.1rem top/.95rem 1.15rem no-repeat,
+    linear-gradient(124deg,transparent 48%,currentColor 49% 53%,transparent 54%) right .15rem top/.95rem 1.15rem no-repeat,
+    repeating-linear-gradient(90deg,#244c65 0 .42rem,currentColor .42rem .49rem) right .62rem top .25rem/1.82rem .72rem no-repeat,
+    linear-gradient(currentColor,currentColor) left .52rem bottom .23rem/2px 1.34rem no-repeat,
+    linear-gradient(currentColor,currentColor) right .64rem bottom .23rem/2px 1.34rem no-repeat,
+    linear-gradient(currentColor,currentColor) left .52rem bottom .23rem/2.7rem 2px no-repeat;
+}

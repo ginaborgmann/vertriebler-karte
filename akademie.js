@@ -69,8 +69,16 @@ function crmMotif(title,kind) {
   if (/kontakt|kunde|lead/.test(name)) return "contact";
   return kind;
 }
-function applyCrmMotif(element,title,kind) {
+function pvMotif(title,kind) {
+  const name = title.toLocaleLowerCase("de");
+  if (/solarzelle|solar[\s-]*zelle/.test(name)) return "solar-cell";
+  if (/pv[\s-]*anlagen?|photovoltaik[\s-]*anlagen?|solaranlage|grundlagen.*aufbau/.test(name)) return "roof-pv";
+  if (/energie|sonne|solarstrom/.test(name)) return "sun";
+  return kind;
+}
+function applyContentMotif(element,title,kind) {
   if (activeCategory==="crm") element.dataset.motif = crmMotif(title,kind);
+  if (activeCategory==="photovoltaik") element.dataset.motif = pvMotif(title,kind);
 }
 function closeVideo() {
   playerVersion++;
@@ -143,7 +151,7 @@ byId("rename-video").onsubmit = async event => {
     if (editingVideo!==editing) return;
     video.title = saved;
     editing.title.textContent = saved;
-    if (activeCategory==="crm") applyCrmMotif(editing.title.parentElement,saved,"video");
+    applyContentMotif(editing.title.parentElement,saved,"video");
     rename.setAttribute("aria-label","Video verwalten: "+saved);
     if (playingVideo===video) {
       byId("player-title").textContent = saved;
@@ -204,7 +212,7 @@ async function loadLibrary() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "video-card";
-      applyCrmMotif(button,video.title,"video");
+      applyContentMotif(button,video.title,"video");
       const icon = document.createElement("span");
       icon.setAttribute("aria-hidden","true");
       icon.textContent = "▶";
@@ -391,7 +399,7 @@ async function loadMaterials() {
       if (!format) continue;
       const card = materialNode("details",null,"material-card");
       const summary = materialNode("summary");
-      applyCrmMotif(summary,entry.title,entry.kind);
+      applyContentMotif(summary,entry.title,entry.kind);
       summary.append(materialNode("small",format.label),document.createTextNode(entry.title));
       if (adminToken) enableContentDrag(summary,"material",entry);
       card.append(summary);
