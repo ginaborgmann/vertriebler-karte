@@ -33,6 +33,10 @@
       display:grid; place-items:center; width:2.55rem; height:2.55rem; border-radius:.63rem;
       background:#edc58e19; border:1px solid #edc58e44; color:#ffdda7; font-size:1.45rem; line-height:1;
     }
+    .menu-icon-calendar { position:relative }
+    .menu-icon-clock { position:absolute; right:-.16rem; bottom:-.12rem; display:grid; place-items:center;
+      width:1rem; height:1rem; border:1px solid #edc58e88; border-radius:50%; background:#1b2820;
+      color:#ffdda7; font:700 .77rem/1 system-ui,sans-serif }
     .menu-title { align-self:center; font-size:clamp(1rem,1.8vw,1.27rem); letter-spacing:-.03em; line-height:1.16; font-weight:710; overflow-wrap:anywhere }
     .menu-description { font-size:.86rem; color:#e4e0d5; line-height:1.4; overflow-wrap:anywhere }
     @media (max-width:54rem) { .menu { grid-template-columns:repeat(3,minmax(0,1fr)) } }
@@ -52,22 +56,22 @@
     <h1>My Solar Express <span>Terminierungsabteilung</span></h1>
     <nav class="menu" aria-label="Hauptmenü">
       <a class="menu-card" href="vertrieblerkarte.html">
-        <span class="menu-icon" aria-hidden="true">⌖</span>
+        <span class="menu-icon" aria-hidden="true">🗺️</span>
         <span class="menu-title">Vertrieblerkarte</span>
         <span class="menu-description">Standorte ansehen und Routen planen</span>
       </a>
       <a class="menu-card" href="route.html">
-        <span class="menu-icon" aria-hidden="true">↝</span>
+        <span class="menu-icon" aria-hidden="true">🛣️</span>
         <span class="menu-title">Routenplaner</span>
         <span class="menu-description">Fahrstrecken und Zwischenziele berechnen</span>
       </a>
       <a class="menu-card" href="pause.html">
-        <span class="menu-icon" aria-hidden="true">Ⅱ</span>
+        <span class="menu-icon" aria-hidden="true">☕</span>
         <span class="menu-title">Pausentool</span>
         <span class="menu-description">Schicht, Pausen und Unterbrechungen erfassen</span>
       </a>
       <a class="menu-card" href="kalender.html">
-        <span class="menu-icon" aria-hidden="true">▦</span>
+        <span class="menu-icon menu-icon-calendar" aria-hidden="true">🗓️<span class="menu-icon-clock">◷</span></span>
         <span class="menu-title">Kalender &amp; Fahrzeiten</span>
         <span class="menu-description">Google-Kalender und passende Terminlücken</span>
       </a>
