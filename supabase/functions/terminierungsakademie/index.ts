@@ -39,7 +39,7 @@ Deno.serve(async request => {
     return reply({ error: "Ungültige Anfrage." }, 400);
   }
   if (typeof body?.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token)) {
-    return reply({ error: "Bitte melde dich im Pausentool an." }, 401);
+    return reply({ error: "Bitte melde dich an." }, 401);
   }
   try {
     const { data: role, error: roleError } = await db.rpc("academy_portal_role", { session_token: body.token });
@@ -56,7 +56,34 @@ Deno.serve(async request => {
         }
         if (data.length < limit) break;
       }
-      return reply({ videos: [...youtubeVideos, ...library] });
+      const titles = new Map<string,string>();
+      for (let offset = 0;; offset += 400) {
+        const { data, error } = await db.from("academy_video_titles").select("video_key,title").order("video_key").range(offset,offset+399);
+        if (error) throw error;
+        for (const row of data) titles.set(row.video_key,row.title);
+        if (data.length < 400) break;
+      }
+      return reply({ videos: [
+        ...youtubeVideos.map(video => ({ ...video, title: titles.get("youtube:"+video.youtubeId) ?? video.title })),
+        ...library.map(video => ({ ...video, title: titles.get(video.path) ?? video.title })),
+      ] });
+    }
+    if (body.action === "rename") {
+      if (role !== "admin") return reply({ error: "Videotitel können nur Admins ändern." }, 403);
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      if (!title || title.length > 80) return reply({ error: "Bitte gib einen Titel mit bis zu 80 Zeichen ein." }, 400);
+      let videoKey;
+      if (youtubeVideos.some(video => video.youtubeId === body.youtubeId)) {
+        videoKey = "youtube:"+body.youtubeId;
+      } else if (typeof body.path === "string" && body.path.length <= 480 && validPath.test(body.path)) {
+        const { data, error } = await videos.list("", { search:body.path, limit:10 });
+        if (error) throw error;
+        if (data.some(item => item.id && item.name === body.path)) videoKey = body.path;
+      }
+      if (!videoKey) return reply({ error: "Dieses Video wurde nicht gefunden." }, 404);
+      const { error } = await db.from("academy_video_titles").upsert({ video_key:videoKey,title },{ onConflict:"video_key" });
+      if (error) throw error;
+      return reply({ title });
     }
     if (body.action === "play") {
       if (typeof body.path !== "string" || body.path.length > 480 || !validPath.test(body.path)) {

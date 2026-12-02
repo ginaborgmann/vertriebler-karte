@@ -7,6 +7,8 @@ const employeeKey = "employee_portal_session";
 let adminToken = "";
 let libraryVersion = 0;
 let playerVersion = 0;
+let editingVideo = null;
+let playingVideo = null;
 
 async function post(endpoint, payload) {
   const response = await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
@@ -36,6 +38,7 @@ function showAdmin(signedIn) {
 }
 function closeVideo() {
   playerVersion++;
+  playingVideo = null;
   const player = byId("player");
   player.removeAttribute("src");
   player.load();
@@ -47,6 +50,7 @@ function closeVideo() {
 }
 async function playVideo(video) {
   closeVideo();
+  playingVideo = video;
   const current = playerVersion;
   const player = byId("player");
   byId("player-section").hidden = false;
@@ -78,7 +82,44 @@ async function playVideo(video) {
 byId("player").onerror = () => {
   if (byId("player").hasAttribute("src")) byId("player-status").textContent = "Das Video konnte nicht abgespielt werden.";
 };
+function closeRename() {
+  const button = editingVideo?.rename;
+  editingVideo = null;
+  byId("rename-video").hidden = true;
+  button?.focus();
+}
+byId("rename-cancel").onclick = closeRename;
+byId("rename-video").onsubmit = async event => {
+  event.preventDefault();
+  const status = byId("rename-status");
+  const field = byId("rename-title");
+  const title = field.value.trim();
+  if (!adminToken || !editingVideo) return;
+  if (!title) { status.textContent = "Bitte gib einen Titel ein."; return; }
+  const editing = editingVideo;
+  const {video, rename} = editing;
+  const controls = Array.from(event.currentTarget.querySelectorAll("input,button"));
+  controls.forEach(control => { control.disabled = true; });
+  status.textContent = "Titel wird gespeichert …";
+  try {
+    const {title: saved} = await academy("rename",{title,...(video.youtubeId ? {youtubeId:video.youtubeId} : {path:video.path})});
+    if (editingVideo!==editing) return;
+    video.title = saved;
+    editing.title.textContent = saved;
+    rename.setAttribute("aria-label","Umbenennen: "+saved);
+    if (playingVideo===video) {
+      byId("player-title").textContent = saved;
+      const frame = byId("youtube-player").firstElementChild;
+      if (frame) frame.title = saved;
+    }
+    closeRename();
+    libraryStatus("Videotitel wurde gespeichert.");
+  } catch (error) {
+    if (editingVideo===editing) status.textContent = error.message || "Der Titel konnte nicht gespeichert werden.";
+  } finally { controls.forEach(control => { control.disabled = false; }); }
+};
 async function loadLibrary() {
+  if (editingVideo) closeRename();
   const current = ++libraryVersion;
   const list = byId("library-list");
   list.replaceChildren();
@@ -106,7 +147,27 @@ async function loadLibrary() {
       title.textContent = video.title;
       button.append(icon,title);
       button.onclick = () => playVideo(video);
-      list.append(button);
+      const entry = document.createElement("div");
+      entry.className = "video-entry";
+      entry.append(button);
+      if (adminToken) {
+        const rename = document.createElement("button");
+        rename.type = "button";
+        rename.className = "secondary rename-button";
+        rename.textContent = "Umbenennen";
+        rename.setAttribute("aria-label","Umbenennen: "+video.title);
+        rename.onclick = () => {
+          if (byId("rename-title").disabled) return;
+          editingVideo = {video, title, rename};
+          byId("rename-status").textContent = "";
+          byId("rename-title").value = video.title;
+          byId("rename-video").hidden = false;
+          byId("rename-title").focus();
+          byId("rename-title").select();
+        };
+        entry.append(rename);
+      }
+      list.append(entry);
     }
   } catch (error) {
     if (current!==libraryVersion) return;
