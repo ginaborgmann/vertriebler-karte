@@ -254,10 +254,18 @@ function createWeekControl(date) {
     status.textContent = "Schichten werden eingefügt …";
     try {
       const [source,personId] = sourceWeek.person.split(":");
-      const {count,skipped} = await planRequest("copy_week",{
-        from:sourceWeek.monday,to:monday,personId,source:personId ? source : null,
-      });
-      savedMessage = count+" Schichten eingefügt"+(skipped ? ", "+skipped+" wegen bestehender Einträge übersprungen." : ".");
+      const selection = {from:sourceWeek.monday,to:monday,personId,source:personId ? source : null};
+      const preview = await planRequest("copy_week",selection);
+      let count = preview.count;
+      if (preview.conflicts && window.confirm(
+        "An "+preview.conflicts+" Personentagen weichen die geplanten Schichten ab. Die geplanten Zeiten dort durch die Ausgangswoche ersetzen? Abwesenheiten und Ist-Zeiten bleiben erhalten."
+      )) {
+        const replaced = await planRequest("copy_week",{...selection,replacePlanned:true});
+        count += replaced.count;
+        savedMessage = count+" Schichten aus der Ausgangswoche übernommen.";
+      } else {
+        savedMessage = count+" Schichten eingefügt."+(preview.conflicts ? " "+preview.conflicts+" Personentage mit abweichenden Schichten blieben offen." : "");
+      }
       await loadPlan();
     } catch (error) {
       status.textContent = error.message || "Die Woche konnte nicht eingefügt werden.";

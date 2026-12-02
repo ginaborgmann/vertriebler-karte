@@ -135,6 +135,7 @@ Deno.serve(async request => {
       }
       const {data,error} = await db.rpc("portal_copy_work_week",{
         source_monday:body.from,target_monday:body.to,person_id:personId ?? null,person_source:personId ? source : null,
+        replace_planned:body.replacePlanned===true,
       });
       if (error) throw error;
       return reply(data);
