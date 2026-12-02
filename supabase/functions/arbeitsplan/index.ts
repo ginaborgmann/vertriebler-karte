@@ -91,7 +91,8 @@ Deno.serve(async request => {
       if (error) throw error;
       return reply({person:{...data,source:"planner"}});
     }
-    if (body.action==="save") {
+    if (body.action==="save" || body.action==="save_series") {
+      const series = body.action==="save_series";
       const {employeeId,workDay,start,end,id,revision} = body;
       const source = body.source ?? "account";
       const kind = body.kind ?? "shift";
@@ -101,7 +102,9 @@ Deno.serve(async request => {
       const until = body.lastDay ? readDay(body.lastDay) : parsed;
       const range = parsed && until ? (until.getTime()-parsed.getTime())/86400000 : -1;
       if (typeof employeeId!=="string" || !uuid.test(employeeId) || !["account","planner"].includes(source) ||
-          range<0 || range>365 || (range>0 && (!absence || id!=null)) ||
+          range<0 || range>365 || (range>0 && (!absence && !series || id!=null)) ||
+          (series && (kind!=="shift" || id!=null || !body.lastDay || !Array.isArray(body.weekdays) ||
+            !body.weekdays.length || body.weekdays.length>7 || body.weekdays.some((n:unknown)=>typeof n!=="number" || !Number.isInteger(n) || n<1 || n>7))) ||
           (!absence && (kind!=="shift" || typeof start!=="string" || !time.test(start) ||
           typeof end!=="string" || !time.test(end) || start===end || !label || label.length>60)) ||
           (id!=null && (typeof id!=="string" || !uuid.test(id) || !Number.isInteger(revision) || revision<1))) {
@@ -112,6 +115,14 @@ Deno.serve(async request => {
       const {data:account,error:accountError} = await accountQuery.maybeSingle();
       if (accountError) throw accountError;
       if (!account) return reply({error:"Diese Person ist für den Arbeitsplan nicht verfügbar."},400);
+      if (series) {
+        const {data,error} = await db.rpc("portal_add_shift_series",{
+          person_id:employeeId,person_source:source,first_day:workDay,last_day:body.lastDay,
+          weekdays:body.weekdays,begins:start,finishes:end,shift_label:label,
+        });
+        if (error) throw error;
+        return reply(data);
+      }
       const values = {
         employee_id:source==="account" ? employeeId : null,
         planner_employee_id:source==="planner" ? employeeId : null,

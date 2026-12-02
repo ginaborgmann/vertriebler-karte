@@ -55,3 +55,9 @@ button:hover:not(:disabled){filter:brightness(1.16)}
 #person-status:empty{display:none}
 .shift[data-kind="sick"],.shift[data-kind="absence"]{border-left-color:#d6a5a0}
 .shift[data-kind="vacation"]{border-left-color:#89c6bd}
+
+#series-days{grid-column:1/-1;margin:0;padding:.65rem .8rem;border:1px solid var(--line);border-radius:.6rem}
+.weekday-choices{display:flex;flex-wrap:wrap;gap:.45rem .8rem}
+.weekday-choices label{display:flex;align-items:center;gap:.2rem}
+.weekday-choices input{accent-color:var(--gold)}
+#series-preview{margin:.5rem 0 0;color:#d8dfd3;font-size:.86rem}

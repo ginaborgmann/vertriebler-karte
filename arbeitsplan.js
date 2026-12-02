@@ -13,6 +13,7 @@ let month = shiftMonth(today.slice(0,7),1);
 let adminToken = "";
 let accounts = [];
 let editing = null;
+let seriesMode = false;
 let generation = 0;
 let savedMessage = "";
 
@@ -51,6 +52,7 @@ function controls() {
   byId("manage").textContent = adminToken ? "Admin abmelden" : "Admin";
   byId("add-shift").hidden = !adminToken;
   byId("people-admin").hidden = !adminToken;
+  byId("add-series").hidden = !adminToken;
   if (!adminToken) byId("people-admin").open = false;
 }
 function drawCalendar(entries) {
@@ -156,14 +158,40 @@ function syncEntryFields() {
     input.disabled = !isShift;
   }
   const lastDay = form.elements.lastDay;
-  byId("last-day-field").hidden = isShift || Boolean(editing);
-  lastDay.disabled = isShift || Boolean(editing);
+  const showEnd = seriesMode || (!isShift && !editing);
+  byId("entry-kind-field").hidden = seriesMode;
+  byId("first-day-label").textContent = seriesMode ? "Von" : "Datum";
+  byId("last-day-label").textContent = seriesMode ? "Bis einschließlich" : "Bis einschließlich (optional)";
+  byId("last-day-field").hidden = !showEnd;
+  lastDay.disabled = !showEnd;
+  lastDay.required = seriesMode;
   lastDay.min = form.elements.date.value;
+  byId("series-days").hidden = !seriesMode;
+  byId("save-entry").textContent = seriesMode ? "Schichtserie speichern" : "Eintrag speichern";
+  if (seriesMode) updateSeriesPreview();
 }
-function openEditor(iso,entry=null) {
+function updateSeriesPreview() {
+  const form = byId("shift-form");
+  const from = Date.parse(form.elements.date.value+"T00:00:00Z");
+  const to = Date.parse(form.elements.lastDay.value+"T00:00:00Z");
+  const weekdays = new Set([...form.querySelectorAll('[name="weekdays"]:checked')].map(input=>Number(input.value)));
+  const length = (to-from)/86400000;
+  const status = byId("series-preview");
+  if (!(length>=0 && length<=365) || !weekdays.size) {
+    status.textContent = "Wähle einen gültigen Zeitraum bis 366 Tage und mindestens einen Wochentag.";
+    return;
+  }
+  let count = 0;
+  for (let date=from;date<=to;date+=86400000) {
+    if (weekdays.has(new Date(date).getUTCDay() || 7)) count++;
+  }
+  status.textContent = count+" passende Kalendertage. Bereits belegte Tage werden übersprungen.";
+}
+function openEditor(iso,entry=null,series=false) {
   if (!adminToken) return;
   const form = byId("shift-form");
   editing = entry;
+  seriesMode = series;
   form.reset();
   const options = [node("option","Bitte auswählen")];
   options[0].value = "";
@@ -183,16 +211,23 @@ function openEditor(iso,entry=null) {
   form.elements.employee.value = previous ? previous.source+":"+previous.id : "";
   form.elements.date.value = iso;
   form.elements.kind.value = entry?.kind || "shift";
+  if (seriesMode) {
+    const last = monthDate(shiftMonth(month,1));
+    last.setUTCDate(0);
+    form.elements.lastDay.value = last.toISOString().slice(0,10);
+  }
   form.elements.label.value = entry?.kind==="shift" ? entry.label : "";
   form.elements.start.value = entry?.starts_at?.slice(0,5) || "";
   form.elements.end.value = entry?.ends_at?.slice(0,5) || "";
-  byId("editor-title").textContent = entry ? "Eintrag bearbeiten" : "Eintrag hinzufügen";
+  byId("editor-title").textContent = seriesMode ? "Schichtserie eintragen" : entry ? "Eintrag bearbeiten" : "Eintrag hinzufügen";
   byId("editor-status").textContent = accounts.length ? "" : "Lege zuerst einen Mitarbeiter im Arbeitsplan an.";
   syncEntryFields();
   editor.showModal();
 }
 byId("entry-kind").onchange = syncEntryFields;
 byId("shift-form").elements.date.onchange = syncEntryFields;
+byId("shift-form").elements.lastDay.onchange = updateSeriesPreview;
+byId("series-days").onchange = updateSeriesPreview;
 byId("person-form").onsubmit = async event => {
   event.preventDefault();
   if (!adminToken) return;
@@ -269,6 +304,7 @@ byId("previous").onclick = () => { month = shiftMonth(month,-1); loadPlan(); };
 byId("next").onclick = () => { month = shiftMonth(month,1); loadPlan(); };
 byId("refresh").onclick = loadPlan;
 byId("add-shift").onclick = () => openEditor(month===today.slice(0,7) ? today : month+"-01");
+byId("add-series").onclick = () => openEditor(month+"-01",null,true);
 byId("edit-cancel").onclick = () => editor.close();
 editor.addEventListener("cancel",event => {
   if (byId("shift-form").querySelector("button").disabled) event.preventDefault();
@@ -290,9 +326,14 @@ byId("shift-form").onsubmit = async event => {
       label:values.get("label"),start:values.get("start"),end:values.get("end"),
     };
     if (editing) { shift.id=editing.id; shift.revision=editing.revision; }
-    const {count} = await planRequest("save",shift);
+    if (seriesMode) {
+      shift.weekdays = values.getAll("weekdays").map(Number);
+      if (!shift.weekdays.length) { status.textContent = "Wähle mindestens einen Wochentag."; return; }
+    }
+    const {count,skipped} = await planRequest(seriesMode ? "save_series" : "save",shift);
     month = date.slice(0,7);
-    savedMessage = count>1 ? count+" Tage wurden gespeichert." : "Eintrag wurde gespeichert.";
+    savedMessage = seriesMode ? count+" Schichten eingetragen"+(skipped ? ", "+skipped+" belegte Tage übersprungen." : ".") :
+      count>1 ? count+" Tage wurden gespeichert." : "Eintrag wurde gespeichert.";
     editor.close();
     await loadPlan();
   } catch (error) {
