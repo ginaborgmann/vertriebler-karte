@@ -123,3 +123,7 @@ form.content-controls{display:grid;width:100%}
 [data-motif="article"],[data-motif="pdf"]{--crm-mark:"≡"}
 [data-motif="slides"]{--crm-mark:"▣"}
 [data-motif="image"]{--crm-mark:"◈"}
+
+[data-motif="no-interest"]{--crm-mark:"✕";--crm-tint:#f2a4a4}
+[data-motif="open-lead"]{--crm-mark:"↗";--crm-tint:#add7f3}
+[data-motif="qualification"]{--crm-mark:"?!";--crm-tint:#f6cb86}

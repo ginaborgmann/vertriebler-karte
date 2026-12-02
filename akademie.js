@@ -58,6 +58,10 @@ function showAdmin(signedIn) {
 }
 function crmMotif(title,kind) {
   const name = title.toLocaleLowerCase("de");
+  if (/kein(?:e|en)?[\s-]+interesse|desinteresse/.test(name)) return "no-interest";
+  if (/qualifizier|qualifikationsfrage/.test(name)) return "qualification";
+  if (/lead[^.!?]*öffnen|öffnen[^.!?]*lead/.test(name)) return "open-lead";
+  if (/nicht[\s-]+erreicht|rückruf|zurückrufen/.test(name)) return "call";
   if (/route|anfahrt|fahrzeit|vertrieblerkarte|navigation/.test(name)) return "route";
   if (/e[ -]?mail|posteingang|postfach|outlook|gmail|nachricht/.test(name)) return "mail";
   if (/termin|kalender|bestätig/.test(name)) return "calendar";
