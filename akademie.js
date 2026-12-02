@@ -9,6 +9,14 @@ let libraryVersion = 0;
 let playerVersion = 0;
 let editingVideo = null;
 let playingVideo = null;
+let materialsVersion = 0;
+let pendingMaterial = null;
+const materialKinds = {
+  article:{label:"Artikel"},
+  image:{label:"Bild",accept:".jpg,.jpeg,.png,.webp,.gif",hint:"JPG, PNG, WebP oder GIF"},
+  pdf:{label:"PDF",accept:".pdf",hint:"PDF"},
+  slides:{label:"Präsentation",accept:".ppt,.pptx,.odp",hint:"PPT, PPTX oder ODP"}
+};
 
 async function post(endpoint, payload) {
   const response = await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
@@ -31,6 +39,12 @@ function libraryStatus(message) { byId("library-status").textContent = message; 
 function showAdmin(signedIn) {
   byId("admin-login").hidden = signedIn;
   byId("upload").hidden = !signedIn;
+  byId("material-admin").hidden = !signedIn;
+  byId("material-admin").open = false;
+  byId("material-form").reset();
+  byId("material-admin-status").textContent = "";
+  pendingMaterial = null;
+  syncMaterialFields();
   byId("account-admin").hidden = !signedIn;
   byId("account-admin").open = false;
   byId("create-account").reset();
@@ -140,6 +154,7 @@ byId("remove-video").onclick = async () => {
 };
 async function loadLibrary() {
   if (editingVideo) closeRename();
+  loadMaterials();
   const current = ++libraryVersion;
   const list = byId("library-list");
   list.replaceChildren();
@@ -307,4 +322,146 @@ window.addEventListener("storage",event => {
   byId("employee-logout").hidden = !employeeToken();
   if (!adminToken) { closeVideo(); loadLibrary(); }
 });
+function syncMaterialFields() {
+  const format = materialKinds[byId("material-kind").value];
+  const acceptsFile = Boolean(format.accept);
+  byId("material-file-row").hidden = !acceptsFile;
+  byId("material-file-hint").hidden = !acceptsFile;
+  byId("material-file-hint").textContent = acceptsFile ? format.hint+" · bis 25 MB" : "";
+  byId("material-file").accept = format.accept || "";
+  byId("material-file").required = acceptsFile;
+  byId("material-text").required = !acceptsFile;
+  byId("material-text-label").textContent = acceptsFile ? "Beschreibung (optional)" : "Artikeltext";
+}
+function materialNode(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+async function loadMaterials() {
+  const current = ++materialsVersion;
+  const section = byId("materials");
+  const list = byId("material-list");
+  const status = byId("materials-status");
+  section.hidden = !adminToken && !employeeToken();
+  list.replaceChildren();
+  if (section.hidden) return;
+  status.textContent = "Lernmaterial wird geladen …";
+  try {
+    const {materials} = await academy("materials");
+    if (current!==materialsVersion) return;
+    status.textContent = materials.length ? "" : "Hier erscheinen neue Artikel und Lernmaterialien.";
+    for (const entry of materials) {
+      const format = materialKinds[entry.kind];
+      if (!format) continue;
+      const card = materialNode("details",null,"material-card");
+      const summary = materialNode("summary");
+      summary.append(materialNode("small",format.label),document.createTextNode(entry.title));
+      card.append(summary);
+      if (entry.body) card.append(materialNode("p",entry.body,"material-text"));
+      const actions = materialNode("div",null,"actions");
+      const message = materialNode("p");
+      message.setAttribute("role","status");
+      if (entry.kind!=="article") {
+        const open = materialNode("button",entry.kind==="image" ? "Bild anzeigen" : entry.kind==="pdf" ? "PDF öffnen" : "Präsentation herunterladen","secondary");
+        open.type = "button";
+        open.onclick = async () => {
+          open.disabled = true;
+          message.textContent = "Datei wird geladen …";
+          try {
+            const {url} = await academy("material_open",{id:entry.id});
+            if (current!==materialsVersion) return;
+            if (entry.kind==="image") {
+              const image = materialNode("img");
+              image.alt = entry.title;
+              image.src = url;
+              card.insertBefore(image,actions);
+              open.hidden = true;
+            } else {
+              const link = materialNode("a",entry.kind==="pdf" ? "PDF im neuen Tab öffnen" : "Präsentation herunterladen");
+              link.href = url;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              open.replaceWith(link);
+              link.focus();
+            }
+            message.textContent = "";
+          } catch (error) { message.textContent = error.message; }
+          finally { open.disabled = false; }
+        };
+        actions.append(open);
+      }
+      if (adminToken) {
+        const remove = materialNode("button","Beitrag entfernen","remove-video");
+        remove.type = "button";
+        remove.onclick = async () => {
+          if (!window.confirm("„"+entry.title+"“ aus der Akademie entfernen?")) return;
+          remove.disabled = true;
+          try {
+            await academy("material_remove",{id:entry.id});
+            card.remove();
+            status.textContent = "Beitrag wurde entfernt.";
+          } catch (error) { message.textContent = error.message; }
+          finally { remove.disabled = false; }
+        };
+        actions.append(remove);
+      }
+      card.append(actions,message);
+      list.append(card);
+    }
+  } catch (error) {
+    if (current!==materialsVersion) return;
+    if (error.status===401) section.hidden = true;
+    else status.textContent = error.message || "Lernmaterial konnte nicht geladen werden.";
+  }
+}
+byId("material-kind").onchange = () => {
+  byId("material-file").value = "";
+  pendingMaterial = null;
+  syncMaterialFields();
+};
+byId("material-file").onchange = () => { pendingMaterial = null; };
+byId("material-form").onsubmit = async event => {
+  event.preventDefault();
+  if (!adminToken) return;
+  const form = event.currentTarget;
+  const fields = new FormData(form);
+  const kind = fields.get("kind"), title = fields.get("title").trim(), text = fields.get("text").trim();
+  const file = byId("material-file").files[0];
+  const status = byId("material-admin-status");
+  if (!title || (kind==="article" && !text) || (kind!=="article" && (!file?.size || file.size>26214400))) {
+    status.textContent = "Bitte prüfe den Titel, Artikeltext oder die ausgewählte Datei (max. 25 MB).";
+    return;
+  }
+  const controls = [...form.elements,byId("admin-logout")];
+  controls.forEach(control => { control.disabled = true; });
+  try {
+    const payload = {kind,title,text};
+    if (kind!=="article") {
+      payload.fileName = file.name;
+      if (!pendingMaterial || pendingMaterial.file!==file) {
+        status.textContent = "Datei wird hochgeladen …";
+        const upload = await academy("material_upload",{...payload,size:file.size});
+        const client = window.supabase.createClient(base,window.SUPABASE_PUBLISHABLE_KEY);
+        const {error} = await client.storage.from("akademie-material").uploadToSignedUrl(upload.path,upload.token,
+          file.slice(0,file.size,upload.mime),{contentType:upload.mime});
+        if (error) throw error;
+        pendingMaterial = {file,path:upload.path};
+      }
+      payload.path = pendingMaterial.path;
+    }
+    status.textContent = "Beitrag wird veröffentlicht …";
+    await academy("material_publish",payload);
+    pendingMaterial = null;
+    form.reset();
+    syncMaterialFields();
+    status.textContent = "Beitrag ist für das Team veröffentlicht.";
+    await loadMaterials();
+  } catch (error) {
+    status.textContent = error.message || "Der Beitrag konnte nicht veröffentlicht werden.";
+  } finally { controls.forEach(control => { control.disabled = false; }); }
+};
+syncMaterialFields();
+
 loadLibrary();

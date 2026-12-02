@@ -4,23 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminierungsakademie · My Solar Express</title>
-<link rel="stylesheet" href="akademie.css?v=6">
+<link rel="stylesheet" href="akademie.css?v=7">
 <script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="akademie.js?v=6" defer></script>
+<script src="akademie.js?v=7" defer></script>
 </head>
 <body>
 <header>
   <nav aria-label="Portal"><a href="index.html">Startseite</a><a href="kalender.html">Kalender</a><a href="pause.html">Pausentool</a></nav>
   <div class="actions">
-    <a href="#admin">Video hochladen</a>
+    <a href="#admin">Inhalte verwalten</a>
     <button id="employee-logout" type="button" class="secondary" hidden>Abmelden</button>
   </div>
 </header>
 <main>
   <section class="intro">
     <h1>Terminierungsakademie</h1>
-    <p>Schulungsvideos für unser Terminierungsteam</p>
+    <p>Videos, Artikel und Lernmaterial für unser Terminierungsteam</p>
   </section>
   <section class="panel library" aria-labelledby="library-title">
     <h2 id="library-title">Schulungsvideos</h2>
@@ -46,19 +46,40 @@
     </form>
     <div id="library-list" class="video-grid"></div>
   </section>
+  <section class="panel" id="materials" aria-labelledby="materials-title" hidden>
+    <h2 id="materials-title">Blog und Lernmaterial</h2>
+    <p id="materials-status" role="status"></p>
+    <div id="material-list" class="material-list"></div>
+  </section>
   <section class="panel" id="admin" aria-labelledby="admin-title">
-    <h2 id="admin-title">Video hochladen</h2>
+    <h2 id="admin-title">Inhalte verwalten</h2>
     <form id="admin-login">
       <label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label>
       <button>Als Admin anmelden</button>
     </form>
     <form id="upload" hidden>
+      <h3>Video hochladen</h3>
       <label>Videotitel<input name="title" maxlength="80" required placeholder="z. B. Erstgespräch und Terminvereinbarung"></label>
       <label>Videodatei<input name="file" type="file" accept="video/mp4,video/webm,.mp4,.webm" required></label>
       <p>MP4 oder WebM · bis 50 MB</p>
       <div class="actions"><button>Video veröffentlichen</button><button type="button" class="secondary" id="admin-logout">Admin abmelden</button></div>
     </form>
     <p id="admin-status" role="status"></p>
+    <details id="material-admin" hidden>
+      <summary>Artikel oder Datei hinzufügen</summary>
+      <form id="material-form">
+        <label>Inhaltstyp<select id="material-kind" name="kind">
+          <option value="article">Blogartikel</option><option value="image">Bild</option>
+          <option value="pdf">PDF</option><option value="slides">Präsentation</option>
+        </select></label>
+        <label>Titel<input name="title" maxlength="100" required></label>
+        <label><span id="material-text-label">Artikeltext</span><textarea id="material-text" name="text" rows="6" maxlength="12000" required></textarea></label>
+        <label id="material-file-row" hidden>Datei<input id="material-file" type="file" name="file"></label>
+        <p id="material-file-hint" hidden></p>
+        <button>Beitrag veröffentlichen</button>
+      </form>
+      <p id="material-admin-status" role="status"></p>
+    </details>
     <details id="account-admin" hidden>
       <summary>Zugänge verwalten</summary>
       <form id="create-account">

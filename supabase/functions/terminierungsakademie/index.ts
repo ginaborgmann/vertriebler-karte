@@ -11,6 +11,22 @@ const reply = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { headers: cors, status });
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const videos = db.storage.from("terminierungsakademie");
+const materialBucket = db.storage.from("akademie-material");
+const documents = () => db.from("academy_materials");
+const materialTypes = {
+  jpg: { kind:"image", mime:"image/jpeg" },
+  jpeg: { kind:"image", mime:"image/jpeg" },
+  png: { kind:"image", mime:"image/png" },
+  webp: { kind:"image", mime:"image/webp" },
+  gif: { kind:"image", mime:"image/gif" },
+  pdf: { kind:"pdf", mime:"application/pdf" },
+  ppt: { kind:"slides", mime:"application/vnd.ms-powerpoint" },
+  pptx: { kind:"slides", mime:"application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+  odp: { kind:"slides", mime:"application/vnd.oasis.opendocument.presentation" },
+};
+const uuidPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
+const validMaterialId = new RegExp("^"+uuidPattern+"$");
+const validMaterialPath = new RegExp("^"+uuidPattern+"\\.([a-z]+)$");
 const youtubeVideos = [
   { title: "PV-Anlagen – Grundlagen und Aufbau", youtubeId: "8RwZTTnHXAc" },
   { title: "Wie funktioniert eine Solarzelle?", youtubeId: "ZFlG4bz0Cfg" },
@@ -33,7 +49,7 @@ Deno.serve(async request => {
   let body;
   try {
     const raw = await request.text();
-    if (raw.length > 4096) return reply({ error: "Anfrage zu groß." }, 413);
+    if (raw.length > 96000) return reply({ error: "Anfrage zu groß." }, 413);
     body = JSON.parse(raw);
   } catch {
     return reply({ error: "Ungültige Anfrage." }, 400);
@@ -45,6 +61,73 @@ Deno.serve(async request => {
     const { data: role, error: roleError } = await db.rpc("academy_portal_role", { session_token: body.token });
     if (roleError) throw roleError;
     if (role !== "admin" && role !== "employee") return reply({ error: "Die Anmeldung ist abgelaufen." }, 401);
+    if (body.action === "materials") {
+      const entries = [];
+      const limit = 100;
+      for (let offset = 0;; offset += limit) {
+        const { data, error } = await documents().select("id,kind,title,body,file_name,created_at").is("removed_at",null)
+          .order("created_at",{ascending:false}).order("id").range(offset,offset+limit-1);
+        if (error) throw error;
+        entries.push(...data);
+        if (data.length < limit) break;
+      }
+      return reply({ materials:entries });
+    }
+    if (body.action === "material_open" || body.action === "material_remove") {
+      const removing = body.action === "material_remove";
+      if (removing && role !== "admin") return reply({ error:"Nur Admins können Beiträge entfernen." },403);
+      if (typeof body.id !== "string" || !validMaterialId.test(body.id)) return reply({ error:"Ungültiger Beitrag." },400);
+      if (removing) {
+        const { error } = await documents().update({removed_at:new Date().toISOString()}).eq("id",body.id).is("removed_at",null);
+        if (error) throw error;
+        return reply({ removed:true });
+      }
+      const { data:entry, error } = await documents().select("kind,file_path,file_name").eq("id",body.id).is("removed_at",null).maybeSingle();
+      if (error) throw error;
+      if (!entry?.file_path) return reply({ error:"Datei nicht gefunden." },404);
+      const options = entry.kind==="slides" ? {download:entry.file_name} : undefined;
+      const { data, error:signError } = await materialBucket.createSignedUrl(entry.file_path,3600,options);
+      if (signError) throw signError;
+      return reply({ url:data.signedUrl });
+    }
+    if (body.action === "material_upload" || body.action === "material_publish") {
+      if (role !== "admin") return reply({ error:"Nur Admins können Beiträge veröffentlichen." },403);
+      const title = typeof body.title==="string" ? body.title.trim() : "";
+      const text = typeof body.text==="string" ? body.text.trim() : "";
+      if (!title || title.length>100 || text.length>12000) {
+        return reply({ error:"Bitte prüfe den Titel und den Beitragstext." },400);
+      }
+      if (body.kind === "article" && body.action === "material_publish") {
+        if (!text) return reply({ error:"Bitte gib einen Artikeltext ein." },400);
+        const { error } = await documents().insert({kind:"article",title,body:text});
+        if (error) throw error;
+        return reply({ published:true });
+      }
+      const fileName = typeof body.fileName==="string" ? body.fileName.trim() : "";
+      const extension = fileName.split(".").pop()?.toLowerCase();
+      const format = extension && Object.hasOwn(materialTypes,extension) ? materialTypes[extension as keyof typeof materialTypes] : null;
+      if (!format || format.kind!==body.kind || fileName.length>180 || /[\\/\u0000-\u001f]/.test(fileName)) {
+        return reply({ error:"Die Datei passt nicht zum ausgewählten Beitragstyp." },400);
+      }
+      if (body.action === "material_upload") {
+        if (!Number.isInteger(body.size) || body.size<1 || body.size>26214400) {
+          return reply({ error:"Dateien dürfen höchstens 25 MB groß sein." },400);
+        }
+        const path = crypto.randomUUID()+"."+extension;
+        const { data, error } = await materialBucket.createSignedUploadUrl(path,{upsert:false});
+        if (error) throw error;
+        return reply({ path,token:data.token,mime:format.mime });
+      }
+      const path = typeof body.path==="string" ? body.path : "";
+      if (validMaterialPath.exec(path)?.[1]!==extension) return reply({ error:"Ungültiger Dateipfad." },400);
+      const { data:files, error:lookupError } = await materialBucket.list("",{search:path,limit:10});
+      if (lookupError) throw lookupError;
+      if (!files.some(item=>item.id && item.name===path)) return reply({ error:"Die Datei wurde noch nicht vollständig hochgeladen." },400);
+      const { error } = await documents().upsert({kind:format.kind,title,body:text,file_path:path,file_name:fileName},
+        {onConflict:"file_path",ignoreDuplicates:true});
+      if (error) throw error;
+      return reply({ published:true });
+    }
     if (body.action === "list") {
       const library = [];
       const limit = 100;
