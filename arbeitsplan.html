@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Arbeitsplan · My Solar Express</title>
+  <link rel="stylesheet" href="arbeitsplan.css?v=1">
+  <script src="config.js?v=50" defer></script>
+  <script src="arbeitsplan.js?v=1" defer></script>
+</head>
+<body>
+<header class="top">
+  <nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="pause.html">Pausentool</a></nav>
+  <div class="actions"><button id="manage" class="secondary" type="button">Admin</button><button id="logout" class="secondary" type="button" hidden>Abmelden</button></div>
+</header>
+<main>
+  <h1>Arbeitsplan</h1>
+  <section class="panel" id="login-panel" aria-labelledby="login-title" hidden>
+    <h2 id="login-title">Login</h2>
+    <form id="login" class="fields">
+      <label>Name<input name="name" maxlength="120" autocomplete="username" required></label>
+      <label>Passwort<input name="password" type="password" minlength="6" autocomplete="current-password" required></label>
+      <button>Anmelden</button>
+    </form>
+    <p id="login-status" role="status"></p>
+  </section>
+  <section class="panel" id="admin-panel" aria-labelledby="admin-title" hidden>
+    <h2 id="admin-title">Admin-Anmeldung</h2>
+    <form id="admin-login" class="fields">
+      <label>Admin-Passwort<input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Anmelden</button><button type="button" class="secondary" id="admin-cancel">Schließen</button>
+    </form>
+    <p id="admin-status" role="status"></p>
+  </section>
+  <section class="panel" id="plan" aria-labelledby="month-title" hidden>
+    <div class="toolbar">
+      <h2 id="month-title"></h2>
+      <div class="actions">
+        <button id="previous" type="button" class="secondary" aria-label="Vorheriger Monat">←</button>
+        <button id="next" type="button" class="secondary" aria-label="Nächster Monat">→</button>
+        <button id="refresh" type="button" class="secondary">Aktualisieren</button>
+        <button id="add-shift" type="button" hidden>Schicht eintragen</button>
+      </div>
+    </div>
+    <p id="plan-status" role="status"></p>
+    <div class="weekdays" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+    <div id="days" class="days"></div>
+  </section>
+</main>
+<dialog id="editor" aria-labelledby="editor-title">
+  <h2 id="editor-title">Schicht eintragen</h2>
+  <form id="shift-form" class="fields">
+    <label>Teammitglied<select id="employee" name="employee" required></select></label>
+    <label>Datum<input type="date" name="date" required></label>
+    <label>Schichtname<input name="label" list="labels" maxlength="60" required></label>
+    <datalist id="labels"><option value="Frühschicht"><option value="Mittelschicht"><option value="Spätschicht"><option value="Nachtschicht"></datalist>
+    <label>Beginn<input type="time" name="start" required></label>
+    <label>Ende<input type="time" name="end" required></label>
+    <div class="actions"><button>Schicht speichern</button><button type="button" class="secondary" id="edit-cancel">Abbrechen</button></div>
+  </form>
+  <p id="editor-status" role="status"></p>
+</dialog>
+</body>
+</html>
