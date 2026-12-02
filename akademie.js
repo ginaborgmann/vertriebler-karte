@@ -406,7 +406,7 @@ async function loadMaterials() {
     const result = await academy("materials",{category:activeCategory});
     const materials = orderedContent(result.materials.filter(entry=>(entry.category ?? "gespraech")===activeCategory),result.order,"material");
     if (current!==materialsVersion) return;
-    bookImages = activeCategory==="photovoltaik" ? materials.filter(entry=>entry.kind==="image") : [];
+    bookImages = activeCategory==="photovoltaik" ? bookPagesFor(materials.filter(entry=>entry.kind==="image")) : [];
     byId("pv-book-open").hidden = !bookImages.length;
     status.textContent = materials.length ? "" : "In diesem Ordner gibt es noch keine Artikel oder Dateien.";
     for (const entry of materials) {
@@ -658,6 +658,135 @@ async function moveContent({kind,entry},category) {
   } catch (error) { status.textContent = error.message || "Verschieben fehlgeschlagen."; }
   finally { movingContent = false; }
 }
+const montageId = "8bd1af86-d2f5-4cd6-8679-1b6eb7ea7dcc";
+const montagePages = [
+  [
+    "Vom Wechselrichter zum AC-Schutz",
+    "Typischer Stromweg: PV-Module → Wechselrichter → AC-Leitung → Schutzgeräte → Zählerschrank → Haus und Stromnetz.",
+    [
+      [
+        "Wechselrichter",
+        "Wandelt den Gleichstrom aus den PV-Modulen in Wechselstrom für Haus und Netz um."
+      ],
+      [
+        "AC-Leitung",
+        "Verbindet den Wechselrichter mit der Unterverteilung oder dem Zählerschrank."
+      ],
+      [
+        "Leitungsschutzschalter (LS)",
+        "Schaltet bei Überlast oder Kurzschluss ab und schützt dadurch die Leitung."
+      ],
+      [
+        "Fehlerstromschutz (RCD/FI)",
+        "Erkennt Fehlerströme und kann den betroffenen Stromkreis abschalten."
+      ],
+      [
+        "AC-Überspannungsschutz (SPD)",
+        "Begrenzt Überspannungen, etwa durch Blitzereignisse oder Schaltvorgänge."
+      ]
+    ]
+  ],
+  [
+    "Netzanschluss, Zähler und Steuerung",
+    "Hier geht es darum, wie die Anlage mit dem Netz verbunden ist und wie Strombezug und Einspeisung erfasst werden.",
+    [
+      [
+        "Netz- und Anlagenschutz (NA-Schutz)",
+        "Überwacht Spannung und Frequenz und trennt die Anlage bei Netzproblemen."
+      ],
+      [
+        "Zählerschrank",
+        "Bündelt Zähler, Schutzgeräte und Anschlusskomponenten."
+      ],
+      [
+        "Zweirichtungszähler",
+        "Erfasst getrennt, wie viel Strom aus dem Netz bezogen und wie viel eingespeist wird."
+      ],
+      [
+        "Smart Meter / intelligentes Messsystem (iMSys)",
+        "Digitales Messsystem mit Kommunikationseinheit für die Übermittlung von Messdaten."
+      ],
+      [
+        "Steuerbox / Steuertechnik",
+        "Ermöglicht je nach Anlage die vom Netzbetreiber vorgegebene Leistungssteuerung."
+      ]
+    ]
+  ],
+  [
+    "Hauptleitung, Erdung und Verteilung",
+    "Diese Bauteile schützen die Hauptleitung und verteilen den Strom im Gebäude.",
+    [
+      [
+        "SLS-Schalter",
+        "Selektiver Hauptleitungsschutzschalter im Zählerschrank. Er schützt die Hauptleitung und ermöglicht das Freischalten der Kundenanlage."
+      ],
+      [
+        "Hauptleitungsabzweigklemme",
+        "Verteilt die Hauptleitung auf die vorgesehenen Strompfade."
+      ],
+      [
+        "Potenzialausgleich / Schutzleiter (PE)",
+        "Verbindet leitfähige Teile mit dem Schutz- und Erdungssystem."
+      ],
+      [
+        "Erdungsanlage",
+        "Leitet Fehler- und Blitzströme ins Erdreich und bildet einen Bezugspunkt für Schutzmaßnahmen."
+      ],
+      [
+        "Unterverteilung",
+        "Verteilt Wechselstrom auf die Stromkreise und nimmt Schutzgeräte auf."
+      ]
+    ]
+  ],
+  [
+    "Freischaltung, Speicher und Zusatztechnik",
+    "Speicher, Ersatzstrom, Wallbox und Energiemanagement sind je nach Anlage zusätzliche Komponenten.",
+    [
+      [
+        "AC-Trennstelle / Freischaltung",
+        "Ermöglicht, den Wechselrichter auf der Wechselstromseite vom Netz zu trennen."
+      ],
+      [
+        "Energiemeter des Wechselrichters",
+        "Misst den Leistungsfluss am Netzanschluss und liefert Daten für Regelung und Energiemanagement."
+      ],
+      [
+        "Batteriespeicher",
+        "Speichert überschüssige PV-Energie für die spätere Nutzung."
+      ],
+      [
+        "Backup- oder Ersatzstrombox",
+        "Versorgt bei einem Stromausfall ausgewählte Verbraucher, sofern die Anlage dafür ausgelegt ist."
+      ],
+      [
+        "Wallbox / Energiemanagement",
+        "Kann PV-Überschuss gezielt für das Laden eines E-Autos und für andere steuerbare Verbraucher nutzen."
+      ]
+    ]
+  ]
+];
+function bookPagesFor(images) {
+  return images.flatMap(entry=>entry.id===montageId ?
+    montagePages.map(([heading,intro,components],part)=>({...entry,chapter:{heading,intro,components,part}})) : [entry]);
+}
+function renderMontageChapter(chapter) {
+  const reading = byId("pv-book-reading");
+  reading.replaceChildren();
+  reading.hidden = !chapter;
+  if (!chapter) return;
+  reading.append(materialNode("p","PV AC Montage · "+(chapter.part+1)+" von "+montagePages.length,"reading-kicker"),
+    materialNode("h3",chapter.heading),materialNode("p",chapter.intro));
+  const list = materialNode("ol",null,"montage-components");
+  list.start = chapter.part*5+1;
+  for (const [title,description] of chapter.components) {
+    const item = materialNode("li");
+    item.append(materialNode("strong",title),materialNode("p",description));
+    list.append(item);
+  }
+  reading.append(list);
+  if (chapter.part===montagePages.length-1) reading.append(materialNode("p",
+    "AC-Arbeiten gehören in die Hände einer qualifizierten Elektrofachkraft oder eines eingetragenen Installationsunternehmens.","montage-note"));
+}
 const pvBook = byId("pv-book");
 function setBookZoom(zoomed) {
   const button = byId("pv-book-zoom");
@@ -675,6 +804,7 @@ async function showBookPage(index) {
   setBookZoom(false);
   byId("pv-book-zoom").disabled = true;
   const page = bookImages[index];
+  renderMontageChapter(page.chapter);
   const image = byId("pv-book-image");
   const original = byId("pv-book-original");
   const status = byId("pv-book-status");
@@ -687,16 +817,17 @@ async function showBookPage(index) {
   byId("pv-book-prev").disabled = index===0;
   byId("pv-book-next").disabled = index===bookImages.length-1;
   byId("pv-book-count").textContent = (index+1)+" / "+bookImages.length;
-  status.textContent = "Bild wird geladen …";
+  status.textContent = page.chapter ? "" : "Bild wird geladen …";
   try {
     const {url} = await academy("material_open",{id:page.id});
     if (current!==bookVersion) return;
+    original.href = url;
+    original.hidden = false;
+    if (page.chapter) return;
     image.alt = page.title;
     image.onload = () => { if (current===bookVersion) { image.hidden=false; byId("pv-book-zoom").disabled=false; status.textContent=""; } };
     image.onerror = () => { if (current===bookVersion) status.textContent="Bild konnte nicht angezeigt werden."; };
     image.src = url;
-    original.href = url;
-    original.hidden = false;
   } catch (error) {
     if (current===bookVersion) status.textContent = error.message || "Bild konnte nicht geladen werden.";
   }
