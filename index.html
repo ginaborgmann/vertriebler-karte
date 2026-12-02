@@ -6,49 +6,42 @@
   <meta name="theme-color" content="#101615">
   <title>My Solar Express · Terminierungsabteilung</title>
   <style>
-    :root {
-      color-scheme:dark; font-family:system-ui,sans-serif; background:#101615; color:#fff9ee;
-      --gold:#edd09d; --line:#ead3ab32;
-    }
+    :root { color-scheme:dark; font-family:system-ui,sans-serif; background:#101615; color:#fff9ee }
     *, *::before, *::after { box-sizing:border-box }
     body { position:relative; isolation:isolate; min-height:100vh; margin:0 }
-    .scene { position:fixed; z-index:-1; inset:0; pointer-events:none; background:
-      linear-gradient(180deg,#09100db8 0%,#09100d34 31%,#09100d12 46%,#101615bd 72%,#101615f0 100%),
-      #172121 url("portal-winterwald.jpg") center 52% / cover no-repeat }
-    main {
-      min-height:100svh; width:min(68rem,100% - 2.5rem); margin-inline:auto; display:flex;
-      flex-direction:column; justify-content:flex-start; gap:clamp(2rem,6vh,3.8rem);
-      padding-block:clamp(2rem,10vh,6rem) clamp(1.25rem,5vh,3rem);
-    }
-    .masthead { text-align:center; text-shadow:0 .2rem 1.25rem #000,0 .15rem 2rem #000 }
-    h1 { margin:0; font:500 clamp(2.5rem,7.8vw,5.75rem)/.98 Georgia,serif; letter-spacing:-.05em }
-    h1 span {
-      display:block; margin-top:.85rem; color:#ffe0ac; font:650 clamp(.75rem,2vw,1.05rem)/1.35 system-ui,sans-serif;
-      letter-spacing:clamp(.06em,.85vw,.22em); text-transform:uppercase;
-    }
-    .menu { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.55rem }
+    .scene { position:fixed; z-index:-1; inset:0; background:
+      linear-gradient(180deg,#08100f57 0%,#10161524 40%,#101615e8 94%),
+      #172121 url("portal-winterwald.jpg") center / cover no-repeat }
+    main { min-height:100svh; width:min(100% - 2rem,64rem); margin-inline:auto; display:grid; align-content:center;
+      gap:clamp(2rem,8vh,4.25rem); padding:2.75rem 0 clamp(4rem,12vh,7rem) }
+    h1 { max-width:100%; margin:0; text-align:center; font:500 clamp(2rem,7.5vw,5.5rem)/1.02 Georgia,serif;
+      letter-spacing:-.045em; text-shadow:0 .15rem 1.3rem #000,0 .25rem 2.3rem #000 }
+    h1 span { display:block; margin-top:.75rem; color:#ffdfaa; font:650 clamp(.78rem,2.5vw,1.2rem)/1.35 system-ui,sans-serif;
+      letter-spacing:clamp(.08em,.9vw,.24em); text-transform:uppercase }
+    .menu { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(.65rem,1.5vw,1.1rem) }
     .menu-card {
-      position:relative; display:grid; align-content:center; min-width:0; min-height:5.2rem;
-      padding:.75rem .85rem; border:1px solid var(--line); border-radius:.72rem;
-      color:inherit; background:linear-gradient(145deg,#222d25e8,#142019e8);
-      text-decoration:none; box-shadow:0 .4rem 1.2rem #060b0955;
-      transition:background .18s,border-color .18s,transform .18s;
+      display:grid; grid-template-rows:auto minmax(2.4em,auto) 1fr; align-content:start;
+      min-height:clamp(9rem,15vw,11rem); min-width:0; gap:.58rem; padding:clamp(.85rem,1.35vw,1.2rem);
+      color:#fff9ee; text-decoration:none; border:1px solid #e8c99a50; border-radius:1rem;
+      background:linear-gradient(145deg,#29332cee,#161e1bec);
+      box-shadow:inset 0 1px #fff3,0 .75rem 1.8rem #03070566;
+      transition:transform .2s,border-color .2s,background .2s;
     }
-    .menu-copy { min-width:0; display:grid; gap:.3rem }
-    .menu-copy strong { padding-right:.8rem; font-size:clamp(.89rem,1.5vw,1.04rem); font-weight:690; letter-spacing:-.02em; overflow-wrap:anywhere }
-    .menu-copy span { color:#e1e3d8; font-size:.78rem; line-height:1.35 }
-    .menu-arrow { position:absolute; top:.55rem; right:.65rem; color:var(--gold); font-size:.88rem }
-    .menu-card:hover { background:#283831; border-color:#edd09d99; transform:translateY(-2px) }
-    .menu-card:focus-visible { outline:2px solid #ffdc9c; outline-offset:3px }
-    @media (max-width:48rem) {
-      main { gap:clamp(1.6rem,5vh,3rem); padding-top:clamp(2rem,8vh,4.5rem) }
-      .menu { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    .menu-card:hover { transform:translateY(-.22rem); border-color:#f3cb90; background:#303d33 }
+    .menu-card:focus-visible { outline:2px solid #ffd18a; outline-offset:4px }
+    .menu-icon {
+      display:grid; place-items:center; width:2.55rem; height:2.55rem; border-radius:.63rem;
+      background:#edc58e19; border:1px solid #edc58e44; color:#ffdda7; font-size:1.45rem; line-height:1;
     }
-    @media (max-width:32rem) {
-      main { width:calc(100% - 1.5rem) }
+    .menu-title { align-self:center; font-size:clamp(1rem,1.8vw,1.27rem); letter-spacing:-.03em; line-height:1.16; font-weight:710; overflow-wrap:anywhere }
+    .menu-description { font-size:.86rem; color:#e4e0d5; line-height:1.4; overflow-wrap:anywhere }
+    @media (max-width:54rem) { .menu { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+    @media (max-width:36rem) {
+      main { min-height:100svh; gap:1.8rem; padding-block:2.4rem 1.5rem }
+      .menu { grid-template-columns:repeat(2,minmax(0,1fr)) }
+      .menu-card { min-height:8.6rem; padding:.75rem }
+      .menu-icon { width:2.25rem; height:2.25rem; font-size:1.2rem }
       .scene { background-position:center,56% center }
-      .menu { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem }
-      .menu-card { min-height:4.7rem; padding:.65rem .75rem }
     }
     @media (prefers-reduced-motion:reduce) { .menu-card { transition:none } .menu-card:hover { transform:none } }
   </style>
@@ -56,27 +49,32 @@
 <body>
   <div class="scene" aria-hidden="true"></div>
   <main>
-    <header class="masthead"><h1>My Solar Express <span>Terminierungsabteilung</span></h1></header>
+    <h1>My Solar Express <span>Terminierungsabteilung</span></h1>
     <nav class="menu" aria-label="Hauptmenü">
       <a class="menu-card" href="vertrieblerkarte.html">
-        <span class="menu-copy"><strong>Vertrieblerkarte</strong><span>Standorte und Start-PLZ der Berater</span></span>
-        <span class="menu-arrow" aria-hidden="true">↗</span>
+        <span class="menu-icon" aria-hidden="true">⌖</span>
+        <span class="menu-title">Vertrieblerkarte</span>
+        <span class="menu-description">Standorte ansehen und Routen planen</span>
       </a>
       <a class="menu-card" href="route.html">
-        <span class="menu-copy"><strong>Routenplaner</strong><span>Fahrstrecken und Zwischenziele berechnen</span></span>
-        <span class="menu-arrow" aria-hidden="true">↗</span>
+        <span class="menu-icon" aria-hidden="true">↝</span>
+        <span class="menu-title">Routenplaner</span>
+        <span class="menu-description">Fahrstrecken und Zwischenziele berechnen</span>
       </a>
       <a class="menu-card" href="pause.html">
-        <span class="menu-copy"><strong>Pausentool</strong><span>Schichten und Pausen erfassen</span></span>
-        <span class="menu-arrow" aria-hidden="true">↗</span>
+        <span class="menu-icon" aria-hidden="true">Ⅱ</span>
+        <span class="menu-title">Pausentool</span>
+        <span class="menu-description">Schicht, Pausen und Unterbrechungen erfassen</span>
       </a>
       <a class="menu-card" href="kalender.html">
-        <span class="menu-copy"><strong>Kalender &amp; Fahrzeiten</strong><span>Termine prüfen und passende Zeitfenster finden</span></span>
-        <span class="menu-arrow" aria-hidden="true">↗</span>
+        <span class="menu-icon" aria-hidden="true">▦</span>
+        <span class="menu-title">Kalender &amp; Fahrzeiten</span>
+        <span class="menu-description">Google-Kalender und passende Terminlücken</span>
       </a>
       <a class="menu-card" href="akademie.html">
-        <span class="menu-copy"><strong>Terminierungs&shy;akademie</strong><span>Videos, Artikel und Lernmaterial</span></span>
-        <span class="menu-arrow" aria-hidden="true">↗</span>
+        <span class="menu-icon" aria-hidden="true">▷</span>
+        <span class="menu-title">Terminierungs&shy;akademie</span>
+        <span class="menu-description">Videos, Artikel und Lernmaterial</span>
       </a>
     </nav>
   </main>
