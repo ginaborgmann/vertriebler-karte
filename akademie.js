@@ -659,10 +659,21 @@ async function moveContent({kind,entry},category) {
   finally { movingContent = false; }
 }
 const pvBook = byId("pv-book");
+function setBookZoom(zoomed) {
+  const button = byId("pv-book-zoom");
+  const sheet = byId("pv-book-sheet");
+  sheet.classList.toggle("is-zoomed",zoomed);
+  button.setAttribute("aria-pressed",String(zoomed));
+  button.textContent = zoomed ? "Ganze Seite" : "Vergrößern";
+  if (!zoomed) { sheet.scrollLeft=0; sheet.scrollTop=0; }
+}
+byId("pv-book-zoom").onclick = event => setBookZoom(event.currentTarget.getAttribute("aria-pressed")!=="true");
 async function showBookPage(index) {
   if (index<0 || index>=bookImages.length) return;
   const current = ++bookVersion;
   bookIndex = index;
+  setBookZoom(false);
+  byId("pv-book-zoom").disabled = true;
   const page = bookImages[index];
   const image = byId("pv-book-image");
   const original = byId("pv-book-original");
@@ -681,7 +692,7 @@ async function showBookPage(index) {
     const {url} = await academy("material_open",{id:page.id});
     if (current!==bookVersion) return;
     image.alt = page.title;
-    image.onload = () => { if (current===bookVersion) { image.hidden=false; status.textContent=""; } };
+    image.onload = () => { if (current===bookVersion) { image.hidden=false; byId("pv-book-zoom").disabled=false; status.textContent=""; } };
     image.onerror = () => { if (current===bookVersion) status.textContent="Bild konnte nicht angezeigt werden."; };
     image.src = url;
     original.href = url;
