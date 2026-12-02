@@ -9,6 +9,8 @@ let libraryVersion = 0;
 let playerVersion = 0;
 let editingVideo = null;
 let playingVideo = null;
+let activeCategory = "gespraech";
+const categoryNames = {gespraech:"Im Gespräch",photovoltaik:"Photovoltaik-Wissen",crm:"CRM"};
 let materialsVersion = 0;
 let pendingMaterial = null;
 const materialKinds = {
@@ -42,6 +44,8 @@ function showAdmin(signedIn) {
   byId("material-admin").hidden = !signedIn;
   byId("material-admin").open = false;
   byId("material-form").reset();
+  byId("material-category").value = activeCategory;
+  byId("upload-category").value = activeCategory;
   byId("material-admin-status").textContent = "";
   pendingMaterial = null;
   syncMaterialFields();
@@ -108,15 +112,16 @@ byId("rename-video").onsubmit = async event => {
   const status = byId("rename-status");
   const field = byId("rename-title");
   const title = field.value.trim();
+  const category = byId("rename-category").value;
   if (!adminToken || !editingVideo) return;
   if (!title) { status.textContent = "Bitte gib einen Titel ein."; return; }
   const editing = editingVideo;
   const {video, rename} = editing;
-  const controls = Array.from(event.currentTarget.querySelectorAll("input,button"));
+  const controls = Array.from(event.currentTarget.querySelectorAll("input,select,button"));
   controls.forEach(control => { control.disabled = true; });
   status.textContent = "Titel wird gespeichert …";
   try {
-    const {title: saved} = await academy("rename",{title,...(video.youtubeId ? {youtubeId:video.youtubeId} : {path:video.path})});
+    const {title: saved} = await academy("rename",{title,category,...(video.youtubeId ? {youtubeId:video.youtubeId} : {path:video.path})});
     if (editingVideo!==editing) return;
     video.title = saved;
     editing.title.textContent = saved;
@@ -127,7 +132,8 @@ byId("rename-video").onsubmit = async event => {
       if (frame) frame.title = saved;
     }
     closeRename();
-    libraryStatus("Videotitel wurde gespeichert.");
+    if (category!==activeCategory) await loadLibrary();
+    libraryStatus("Video wurde gespeichert.");
   } catch (error) {
     if (editingVideo===editing) status.textContent = error.message || "Der Titel konnte nicht gespeichert werden.";
   } finally { controls.forEach(control => { control.disabled = false; }); }
@@ -138,7 +144,7 @@ byId("remove-video").onclick = async () => {
   const {video} = editing;
   if (!window.confirm("„"+video.title+"“ aus der Akademie entfernen?")) return;
   const status = byId("rename-status");
-  const controls = Array.from(byId("rename-video").querySelectorAll("input,button"));
+  const controls = Array.from(byId("rename-video").querySelectorAll("input,select,button"));
   controls.forEach(control => { control.disabled = true; });
   status.textContent = "Video wird entfernt …";
   try {
@@ -168,9 +174,10 @@ async function loadLibrary() {
   }
   libraryStatus("Die Videothek wird geladen …");
   try {
-    const {videos} = await academy("list");
+    const result = await academy("list");
+    const videos = result.videos.filter(video=>(video.category ?? "gespraech")===activeCategory);
     if (current!==libraryVersion) return;
-    libraryStatus(videos.length ? "" : "Es wurden noch keine Schulungsvideos hochgeladen.");
+    libraryStatus(videos.length ? "" : "In dieser Kategorie gibt es noch keine Videos.");
     for (const video of videos) {
       const button = document.createElement("button");
       button.type = "button";
@@ -197,6 +204,7 @@ async function loadLibrary() {
           editingVideo = {video, title, rename};
           byId("rename-status").textContent = "";
           byId("rename-title").value = video.title;
+          byId("rename-category").value = video.category ?? "gespraech";
           byId("rename-video").hidden = false;
           byId("rename-title").focus();
           byId("rename-title").select();
@@ -280,10 +288,11 @@ byId("upload").onsubmit = async event => {
   adminStatus("Video wird hochgeladen …");
   try {
     const storage = window.supabase.createClient(base,window.SUPABASE_PUBLISHABLE_KEY).storage;
-    const upload = await academy("upload",{title,mime,size:file.size});
+    const upload = await academy("upload",{title,mime,size:file.size,category:fields.get("category")});
     const {error} = await storage.from("terminierungsakademie").uploadToSignedUrl(upload.path,upload.token,file.slice(0,file.size,mime),{contentType:mime});
     if (error) throw error;
     form.reset();
+    byId("upload-category").value = activeCategory;
     adminStatus("Das Video ist veröffentlicht und für das Team verfügbar.");
     await loadLibrary();
   } catch (error) {
@@ -349,9 +358,10 @@ async function loadMaterials() {
   if (section.hidden) return;
   status.textContent = "Lernmaterial wird geladen …";
   try {
-    const {materials} = await academy("materials");
+    const result = await academy("materials");
+    const materials = result.materials.filter(entry=>(entry.category ?? "gespraech")===activeCategory);
     if (current!==materialsVersion) return;
-    status.textContent = materials.length ? "" : "Hier erscheinen neue Artikel und Lernmaterialien.";
+    status.textContent = materials.length ? "" : "In dieser Kategorie gibt es noch keine Artikel oder Dateien.";
     for (const entry of materials) {
       const format = materialKinds[entry.kind];
       if (!format) continue;
@@ -405,7 +415,28 @@ async function loadMaterials() {
           } catch (error) { message.textContent = error.message; }
           finally { remove.disabled = false; }
         };
-        actions.append(remove);
+        const categoryLabel = materialNode("label","Kategorie");
+        const categorySelect = materialNode("select");
+        for (const [value,name] of Object.entries(categoryNames)) {
+          const option = materialNode("option",name);
+          option.value = value;
+          categorySelect.append(option);
+        }
+        categorySelect.value = entry.category ?? "gespraech";
+        categoryLabel.append(categorySelect);
+        const save = materialNode("button","Kategorie speichern","secondary");
+        save.type = "button";
+        save.onclick = async () => {
+          save.disabled = true;
+          try {
+            await academy("material_category",{id:entry.id,category:categorySelect.value});
+            await loadMaterials();
+          } catch (error) { message.textContent = error.message; }
+          finally { save.disabled = false; }
+        };
+        const categoryControls = materialNode("div",null,"material-category");
+        categoryControls.append(categoryLabel,save);
+        actions.append(categoryControls,remove);
       }
       card.append(actions,message);
       list.append(card);
@@ -437,7 +468,7 @@ byId("material-form").onsubmit = async event => {
   const controls = [...form.elements,byId("admin-logout")];
   controls.forEach(control => { control.disabled = true; });
   try {
-    const payload = {kind,title,text};
+    const payload = {kind,title,text,category:fields.get("category")};
     if (kind!=="article") {
       payload.fileName = file.name;
       if (!pendingMaterial || pendingMaterial.file!==file) {
@@ -455,6 +486,7 @@ byId("material-form").onsubmit = async event => {
     await academy("material_publish",payload);
     pendingMaterial = null;
     form.reset();
+    byId("material-category").value = activeCategory;
     syncMaterialFields();
     status.textContent = "Beitrag ist für das Team veröffentlicht.";
     await loadMaterials();
@@ -464,4 +496,15 @@ byId("material-form").onsubmit = async event => {
 };
 syncMaterialFields();
 
+document.querySelectorAll("[data-category]").forEach(button => {
+  button.onclick = () => {
+    if (button.dataset.category===activeCategory) return;
+    activeCategory = button.dataset.category;
+    document.querySelectorAll("[data-category]").forEach(tab=>tab.setAttribute("aria-pressed",String(tab===button)));
+    byId("upload-category").value = activeCategory;
+    byId("material-category").value = activeCategory;
+    closeVideo();
+    loadLibrary();
+  };
+});
 loadLibrary();

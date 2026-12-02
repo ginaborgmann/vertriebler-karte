@@ -27,10 +27,11 @@ const materialTypes = {
 const uuidPattern = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 const validMaterialId = new RegExp("^"+uuidPattern+"$");
 const validMaterialPath = new RegExp("^"+uuidPattern+"\\.([a-z]+)$");
+const categories = new Set(["gespraech","photovoltaik","crm"]);
 const youtubeVideos = [
-  { title: "PV-Anlagen – Grundlagen und Aufbau", youtubeId: "8RwZTTnHXAc" },
-  { title: "Wie funktioniert eine Solarzelle?", youtubeId: "ZFlG4bz0Cfg" },
-  { title: "Erklärvideo 3", youtubeId: "kEujwGGoyjQ" },
+  { title: "PV-Anlagen – Grundlagen und Aufbau", youtubeId: "8RwZTTnHXAc", category:"photovoltaik" },
+  { title: "Wie funktioniert eine Solarzelle?", youtubeId: "ZFlG4bz0Cfg", category:"photovoltaik" },
+  { title: "Erklärvideo 3", youtubeId: "kEujwGGoyjQ", category:"gespraech" },
 ];
 const validPath = /^[0-9a-f-]{36}_[A-Za-z0-9_-]+\.(mp4|webm)$/;
 const extensions: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm" };
@@ -61,11 +62,20 @@ Deno.serve(async request => {
     const { data: role, error: roleError } = await db.rpc("academy_portal_role", { session_token: body.token });
     if (roleError) throw roleError;
     if (role !== "admin" && role !== "employee") return reply({ error: "Die Anmeldung ist abgelaufen." }, 401);
+    const category = body.category ?? "gespraech";
+    if (!categories.has(category)) return reply({error:"Ungültige Kategorie."},400);
+    if (body.action === "material_category") {
+      if (role!=="admin") return reply({error:"Nur Admins können Kategorien ändern."},403);
+      if (typeof body.id!=="string" || !validMaterialId.test(body.id)) return reply({error:"Ungültiger Beitrag."},400);
+      const {data,error} = await documents().update({category}).eq("id",body.id).is("removed_at",null).select("id").maybeSingle();
+      if (error) throw error;
+      return data ? reply({category}) : reply({error:"Beitrag nicht gefunden."},404);
+    }
     if (body.action === "materials") {
       const entries = [];
       const limit = 100;
       for (let offset = 0;; offset += limit) {
-        const { data, error } = await documents().select("id,kind,title,body,file_name,created_at").is("removed_at",null)
+        const { data, error } = await documents().select("id,kind,title,body,file_name,created_at,category").is("removed_at",null)
           .order("created_at",{ascending:false}).order("id").range(offset,offset+limit-1);
         if (error) throw error;
         entries.push(...data);
@@ -99,7 +109,7 @@ Deno.serve(async request => {
       }
       if (body.kind === "article" && body.action === "material_publish") {
         if (!text) return reply({ error:"Bitte gib einen Artikeltext ein." },400);
-        const { error } = await documents().insert({kind:"article",title,body:text});
+        const { error } = await documents().insert({kind:"article",title,body:text,category});
         if (error) throw error;
         return reply({ published:true });
       }
@@ -123,7 +133,7 @@ Deno.serve(async request => {
       const { data:files, error:lookupError } = await materialBucket.list("",{search:path,limit:10});
       if (lookupError) throw lookupError;
       if (!files.some(item=>item.id && item.name===path)) return reply({ error:"Die Datei wurde noch nicht vollständig hochgeladen." },400);
-      const { error } = await documents().upsert({kind:format.kind,title,body:text,file_path:path,file_name:fileName},
+      const { error } = await documents().upsert({kind:format.kind,title,body:text,category,file_path:path,file_name:fileName},
         {onConflict:"file_path",ignoreDuplicates:true});
       if (error) throw error;
       return reply({ published:true });
@@ -140,19 +150,21 @@ Deno.serve(async request => {
         if (data.length < limit) break;
       }
       const titles = new Map<string,string>();
+      const assignments = new Map<string,string>();
       const removed = new Set<string>();
       for (let offset = 0;; offset += 400) {
-        const { data, error } = await db.from("academy_video_titles").select("video_key,title,removed").order("video_key").range(offset,offset+399);
+        const { data, error } = await db.from("academy_video_titles").select("video_key,title,removed,category").order("video_key").range(offset,offset+399);
         if (error) throw error;
         for (const row of data) {
           if (row.removed) removed.add(row.video_key);
           else if (row.title) titles.set(row.video_key,row.title);
+          if (row.category) assignments.set(row.video_key,row.category);
         }
         if (data.length < 400) break;
       }
       return reply({ videos: [
-        ...youtubeVideos.filter(video => !removed.has("youtube:"+video.youtubeId)).map(video => ({ ...video, title: titles.get("youtube:"+video.youtubeId) ?? video.title })),
-        ...library.filter(video => !removed.has(video.path)).map(video => ({ ...video, title: titles.get(video.path) ?? video.title })),
+        ...youtubeVideos.filter(video => !removed.has("youtube:"+video.youtubeId)).map(video => ({ ...video, title: titles.get("youtube:"+video.youtubeId) ?? video.title, category:assignments.get("youtube:"+video.youtubeId) ?? video.category })),
+        ...library.filter(video => !removed.has(video.path)).map(video => ({ ...video, title: titles.get(video.path) ?? video.title, category:assignments.get(video.path) ?? "gespraech" })),
       ] });
     }
     if (body.action === "rename" || body.action === "remove") {
@@ -169,10 +181,10 @@ Deno.serve(async request => {
         if (data.some(item => item.id && item.name === body.path)) videoKey = body.path;
       }
       if (!videoKey) return reply({ error: "Dieses Video wurde nicht gefunden." }, 404);
-      const change = removing ? {video_key:videoKey,removed:true} : {video_key:videoKey,title};
+      const change = removing ? {video_key:videoKey,removed:true} : {video_key:videoKey,title,...(body.category!=null ? {category} : {})};
       const { error } = await db.from("academy_video_titles").upsert(change,{ onConflict:"video_key" });
       if (error) throw error;
-      return reply(removing ? { removed:true } : { title });
+      return reply(removing ? { removed:true } : { title,category });
     }
     if (body.action === "play") {
       if (typeof body.path !== "string" || body.path.length > 480 || !validPath.test(body.path)) {
@@ -195,6 +207,8 @@ Deno.serve(async request => {
       const path = crypto.randomUUID()+"_"+encodeTitle(title)+"."+extension;
       const { data, error } = await videos.createSignedUploadUrl(path, { upsert: false });
       if (error) throw error;
+      const {error:categoryError} = await db.from("academy_video_titles").insert({video_key:path,title,category});
+      if (categoryError) throw categoryError;
       return reply({ path, token: data.token });
     }
     return reply({ error: "Unbekannte Aktion." }, 400);

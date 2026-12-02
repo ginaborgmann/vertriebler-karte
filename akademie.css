@@ -74,3 +74,8 @@ button.remove-video{background:#572b30;color:#ffe9e9;border-color:#bc6570}
 select,textarea{width:100%;font:inherit;border:1px solid var(--border);border-radius:.65rem;padding:.7rem .85rem;background:#101714;color:var(--text)}
 textarea{resize:vertical}
 #materials-status:empty,#material-admin-status:empty{display:none}
+
+.categories{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 .85rem}
+.categories button[aria-pressed=true]{background:var(--gold);color:#271c0c}
+.material-category{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem}
+.material-category label{width:auto}
