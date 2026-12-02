@@ -1,15 +1,19 @@
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#111917;color:#f5f3ed;--gold:#ffda99;--line:#e4cc9d38}
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#283e32,transparent 55rem)}
+body{position:relative;isolation:isolate;margin:0;min-height:100vh;background:#111917}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  linear-gradient(180deg,#0b14116b,#0b141121 38%,#0b14116b),
+  url("arbeitsplan-uhrwerk.jpg") center / cover no-repeat}
+@media(max-width:40rem){body::before{background-position:center,64% center}}
 .top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem clamp(1rem,4vw,3rem);background:#121917da;border-bottom:1px solid var(--line)}
 nav,.actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 nav{gap:1.2rem}
 a{color:var(--gold);text-underline-offset:.2em}
 main{width:min(90rem,100% - 2rem);margin:auto;padding:2rem 0 4rem}
-h1{font:500 clamp(2.4rem,5vw,4.4rem)/1 Georgia,serif;letter-spacing:-.04em;margin:0 0 1.65rem}
+h1{font:500 clamp(2.4rem,5vw,4.4rem)/1 Georgia,serif;letter-spacing:-.04em;margin:0 0 1.65rem;text-shadow:0 .12em .5em #000}
 h2{font-size:clamp(1.25rem,3vw,1.65rem);margin:0}
-.panel,dialog{background:#1b2822;border:1px solid var(--line);border-radius:1rem;padding:clamp(.85rem,2vw,1.5rem);margin-bottom:1rem}
+.panel,dialog{background:#19251ff3;border:1px solid var(--line);border-radius:1rem;padding:clamp(.85rem,2vw,1.5rem);margin-bottom:1rem}
 dialog{color:inherit;margin:auto;width:min(34rem,100% - 2rem)}
 dialog::backdrop{background:#08120bd9}
 .fields{display:flex;flex-wrap:wrap;align-items:end;gap:.7rem;margin-top:1rem}
@@ -126,3 +130,5 @@ button:hover:not(:disabled){filter:brightness(1.16)}
 .person-color-form input{width:3.1rem;height:2.55rem;padding:.2rem;cursor:pointer}
 #person-color-status{font-size:.82rem;color:#d9e3d8;align-self:center}
 #person-color-status:empty{display:none}
+
+@media print{body::before{display:none}}
