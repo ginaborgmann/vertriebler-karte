@@ -26,40 +26,29 @@
       display:block; margin-top:.85rem; color:#ffe0ac; font:650 clamp(.75rem,2vw,1.05rem)/1.35 system-ui,sans-serif;
       letter-spacing:clamp(.06em,.85vw,.22em); text-transform:uppercase;
     }
-    .menu { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.65rem }
+    .menu { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.55rem }
     .menu-card {
-      grid-column:span 2; display:flex; align-items:center; justify-content:space-between; gap:.65rem;
-      padding:1rem 1.12rem; min-height:5.7rem; border:1px solid var(--line); border-radius:.85rem;
-      color:inherit; background:#16201bea; text-decoration:none; box-shadow:0 .4rem 1.55rem #060b0955;
+      position:relative; display:grid; align-content:center; min-width:0; min-height:5.2rem;
+      padding:.75rem .85rem; border:1px solid var(--line); border-radius:.72rem;
+      color:inherit; background:linear-gradient(145deg,#222d25e8,#142019e8);
+      text-decoration:none; box-shadow:0 .4rem 1.2rem #060b0955;
       transition:background .18s,border-color .18s,transform .18s;
     }
-    .menu-card-primary {
-      grid-column:span 3; min-height:6.4rem; padding:1.15rem 1.25rem; border-color:#eed4ac69;
-      background:linear-gradient(135deg,#303a30eb,#18231eeb);
-    }
     .menu-copy { min-width:0; display:grid; gap:.3rem }
-    .menu-copy strong { font-size:clamp(1.04rem,2vw,1.24rem); font-weight:690; letter-spacing:-.025em; overflow-wrap:anywhere }
-    .menu-card-primary strong { font-size:clamp(1.2rem,2.4vw,1.5rem) }
-    .menu-copy span { color:#e1e3d8; font-size:.88rem; line-height:1.35 }
-    .menu-arrow {
-      flex:none; width:2rem; height:2rem; display:grid; place-items:center;
-      color:var(--gold); border:1px solid var(--line); border-radius:50%; font-size:1.05rem;
-    }
+    .menu-copy strong { padding-right:.8rem; font-size:clamp(.89rem,1.5vw,1.04rem); font-weight:690; letter-spacing:-.02em; overflow-wrap:anywhere }
+    .menu-copy span { color:#e1e3d8; font-size:.78rem; line-height:1.35 }
+    .menu-arrow { position:absolute; top:.55rem; right:.65rem; color:var(--gold); font-size:.88rem }
     .menu-card:hover { background:#283831; border-color:#edd09d99; transform:translateY(-2px) }
     .menu-card:focus-visible { outline:2px solid #ffdc9c; outline-offset:3px }
     @media (max-width:48rem) {
       main { gap:clamp(1.6rem,5vh,3rem); padding-top:clamp(2rem,8vh,4.5rem) }
-      .menu { grid-template-columns:repeat(2,minmax(0,1fr)) }
-      .menu-card,.menu-card-primary { grid-column:auto }
-      .menu-card:last-child { grid-column:1/-1 }
+      .menu { grid-template-columns:repeat(3,minmax(0,1fr)) }
     }
-    @media (max-width:30rem) {
+    @media (max-width:32rem) {
       main { width:calc(100% - 1.5rem) }
       .scene { background-position:center,56% center }
-      .menu { grid-template-columns:1fr; gap:.45rem }
-      .menu-card,.menu-card-primary { min-height:3.85rem; padding:.7rem .85rem }
-      .menu-copy strong { font-size:1rem }
-      .menu-copy span { font-size:.79rem }
+      .menu { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem }
+      .menu-card { min-height:4.7rem; padding:.65rem .75rem }
     }
     @media (prefers-reduced-motion:reduce) { .menu-card { transition:none } .menu-card:hover { transform:none } }
   </style>
@@ -69,12 +58,8 @@
   <main>
     <header class="masthead"><h1>My Solar Express <span>Terminierungsabteilung</span></h1></header>
     <nav class="menu" aria-label="Hauptmenü">
-      <a class="menu-card menu-card-primary" href="vertrieblerkarte.html">
+      <a class="menu-card" href="vertrieblerkarte.html">
         <span class="menu-copy"><strong>Vertrieblerkarte</strong><span>Standorte und Start-PLZ der Berater</span></span>
-        <span class="menu-arrow" aria-hidden="true">↗</span>
-      </a>
-      <a class="menu-card menu-card-primary" href="kalender.html">
-        <span class="menu-copy"><strong>Kalender &amp; Fahrzeiten</strong><span>Termine prüfen und passende Zeitfenster finden</span></span>
         <span class="menu-arrow" aria-hidden="true">↗</span>
       </a>
       <a class="menu-card" href="route.html">
@@ -83,6 +68,10 @@
       </a>
       <a class="menu-card" href="pause.html">
         <span class="menu-copy"><strong>Pausentool</strong><span>Schichten und Pausen erfassen</span></span>
+        <span class="menu-arrow" aria-hidden="true">↗</span>
+      </a>
+      <a class="menu-card" href="kalender.html">
+        <span class="menu-copy"><strong>Kalender &amp; Fahrzeiten</strong><span>Termine prüfen und passende Zeitfenster finden</span></span>
         <span class="menu-arrow" aria-hidden="true">↗</span>
       </a>
       <a class="menu-card" href="akademie.html">
