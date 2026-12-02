@@ -93,3 +93,33 @@ textarea{resize:vertical}
 .content-controls,#rename-video{background:#324239;border-radius:.65rem;padding:.7rem}
 .content-controls{display:flex;align-items:end;gap:.45rem;flex-wrap:wrap}
 form.content-controls{display:grid;width:100%}
+
+[data-motif]{position:relative;isolation:isolate;overflow:hidden;padding-right:2.5rem}
+.material-card summary[data-motif]{padding-block:.55rem;min-height:2.65rem}
+[data-motif]::after{
+  position:absolute;z-index:-1;pointer-events:none;right:.42rem;top:50%;transform:translateY(-50%) rotate(-9deg);
+  content:var(--crm-mark);font:500 2.85rem/1 system-ui,sans-serif;color:var(--crm-tint,#eed092);opacity:.28;
+}
+[data-motif="route"]{--crm-tint:#a7e4c6}
+[data-motif="route"]::after{
+  content:"";width:3.85rem;height:2.6rem;transform:translateY(-50%) rotate(-14deg);opacity:.47;
+  background:radial-gradient(circle at 12% 72%,var(--crm-tint) 0 2.7px,transparent 3.4px),
+    radial-gradient(circle at 87% 22%,var(--crm-tint) 0 3px,transparent 3.7px),
+    repeating-linear-gradient(90deg,var(--crm-tint) 0 4px,transparent 4px 8px) left .45rem bottom .7rem / 1.65rem 2px no-repeat,
+    repeating-linear-gradient(0deg,var(--crm-tint) 0 4px,transparent 4px 8px) center bottom .7rem / 2px 1.11rem no-repeat,
+    repeating-linear-gradient(90deg,var(--crm-tint) 0 4px,transparent 4px 8px) right .45rem top .54rem / 1.55rem 2px no-repeat;
+}
+[data-motif="mail"]{--crm-mark:"✉";--crm-tint:#a3d8f6}
+[data-motif="calendar"]{--crm-tint:#f5cf94}
+[data-motif="calendar"]::after{
+  content:"";width:2.8rem;height:2.45rem;border:2px solid currentColor;border-radius:.32rem;
+  background:linear-gradient(currentColor,currentColor) center top .55rem/100% 2px no-repeat,
+    radial-gradient(circle,currentColor 1.4px,transparent 1.9px) left .26rem bottom .08rem/.52rem .45rem repeat;
+  background-clip:padding-box;opacity:.34;
+}
+[data-motif="call"]{--crm-mark:"☎︎";--crm-tint:#aadfc6}
+[data-motif="contact"]{--crm-mark:"◎";--crm-tint:#e8bcdf}
+[data-motif="video"]{--crm-mark:"▷"}
+[data-motif="article"],[data-motif="pdf"]{--crm-mark:"≡"}
+[data-motif="slides"]{--crm-mark:"▣"}
+[data-motif="image"]{--crm-mark:"◈"}

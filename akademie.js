@@ -56,6 +56,18 @@ function showAdmin(signedIn) {
   byId("create-account").reset();
   byId("account-status").textContent = "";
 }
+function crmMotif(title,kind) {
+  const name = title.toLocaleLowerCase("de");
+  if (/route|anfahrt|fahrzeit|vertrieblerkarte|navigation/.test(name)) return "route";
+  if (/e[ -]?mail|posteingang|postfach|outlook|gmail|nachricht/.test(name)) return "mail";
+  if (/termin|kalender|bestätig/.test(name)) return "calendar";
+  if (/anruf|telefon|anrufen/.test(name)) return "call";
+  if (/kontakt|kunde|lead/.test(name)) return "contact";
+  return kind;
+}
+function applyCrmMotif(element,title,kind) {
+  if (activeCategory==="crm") element.dataset.motif = crmMotif(title,kind);
+}
 function closeVideo() {
   playerVersion++;
   playingVideo = null;
@@ -127,6 +139,7 @@ byId("rename-video").onsubmit = async event => {
     if (editingVideo!==editing) return;
     video.title = saved;
     editing.title.textContent = saved;
+    if (activeCategory==="crm") applyCrmMotif(editing.title.parentElement,saved,"video");
     rename.setAttribute("aria-label","Video verwalten: "+saved);
     if (playingVideo===video) {
       byId("player-title").textContent = saved;
@@ -187,6 +200,7 @@ async function loadLibrary() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "video-card";
+      applyCrmMotif(button,video.title,"video");
       const icon = document.createElement("span");
       icon.setAttribute("aria-hidden","true");
       icon.textContent = "▶";
@@ -373,6 +387,7 @@ async function loadMaterials() {
       if (!format) continue;
       const card = materialNode("details",null,"material-card");
       const summary = materialNode("summary");
+      applyCrmMotif(summary,entry.title,entry.kind);
       summary.append(materialNode("small",format.label),document.createTextNode(entry.title));
       if (adminToken) enableContentDrag(summary,"material",entry);
       card.append(summary);
