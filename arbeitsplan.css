@@ -10,10 +10,10 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 nav,.actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 nav{gap:1.2rem}
 a{color:var(--gold);text-underline-offset:.2em}
-main{width:min(77rem,100% - 2rem);margin:auto;padding:clamp(2rem,7vh,4.5rem) 0 4rem}
+main{width:min(69rem,100% - 2rem);margin:auto;padding:clamp(2rem,7vh,4.5rem) 0 4rem}
 h1{font:500 clamp(2.4rem,5vw,4.4rem)/1 Georgia,serif;letter-spacing:-.04em;margin:0 0 1.65rem;text-shadow:0 .12em .5em #000}
 h2{font-size:clamp(1.25rem,3vw,1.65rem);margin:0}
-.panel,dialog{background:#102333a8;border:1px solid var(--line);border-radius:1rem;padding:clamp(.85rem,2vw,1.5rem);margin-bottom:1rem}
+.panel,dialog{background:#102333a8;border:1px solid var(--line);border-radius:1rem;padding:clamp(.75rem,1.45vw,1.1rem);margin-bottom:1rem}
 dialog{background:#132635eb;color:inherit;margin:auto;width:min(34rem,100% - 2rem)}
 dialog::backdrop{background:#07111ded}
 .fields{display:flex;flex-wrap:wrap;align-items:end;gap:.7rem;margin-top:1rem}
@@ -28,11 +28,11 @@ button:disabled{opacity:.55;cursor:wait}
 button:hover:not(:disabled){filter:brightness(1.16)}
 :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.85rem}
-.weekdays,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.35rem}
+.weekdays,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.28rem}
 .weekdays{margin-bottom:.4rem;color:#bacdd7;font-size:.85rem}
 .weekdays span{padding-left:.45rem}
-.day{min-width:0;min-height:4.15rem;background:#10212e69;border:1px solid #bfddeb26;border-radius:.55rem;padding:.32rem}
-.day-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.3rem;gap:.25rem;font-size:.85rem;color:#dce9ef}
+.day{min-width:0;min-height:3.4rem;background:#10212e69;border:1px solid #bfddeb26;border-radius:.55rem;padding:.32rem}
+.day-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.2rem;gap:.25rem;font-size:.85rem;color:#dce9ef}
 .day-head button{padding:.02rem .35rem}
 .day time[aria-current=date]{color:var(--gold);font-weight:750}
 .day-weekday{display:none}
