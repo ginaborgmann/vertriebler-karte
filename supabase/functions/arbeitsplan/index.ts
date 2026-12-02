@@ -15,6 +15,17 @@ const day = /^\d{4}-\d{2}-\d{2}$/;
 const reply = (data:unknown,status=200) => new Response(JSON.stringify(data),{status,headers:cors});
 const shifts = () => db.from("portal_work_shifts");
 const people = () => db.from("portal_planning_people");
+const personColors = () => db.from("portal_person_colors");
+async function fetchPersonColors() {
+  const result = new Map<string,string>();
+  const limit = 500;
+  for(let offset=0;;offset+=limit) {
+    const {data,error} = await personColors().select("person_source,person_id,color").order("person_source").order("person_id").range(offset,offset+limit-1);
+    if (error) throw error;
+    for (const row of data) result.set(row.person_source+":"+row.person_id,row.color);
+    if (data.length<limit) return result;
+  }
+}
 
 function readDay(value: unknown) {
   if (typeof value!=="string" || !day.test(value) || value.startsWith("0000")) return null;
@@ -41,6 +52,7 @@ Deno.serve(async request => {
       const from = body.month+"-01";
       const next = new Date(from+"T00:00:00Z");
       next.setUTCMonth(next.getUTCMonth()+1,0);
+      const colors = await fetchPersonColors();
       const entries = [];
       const pageSize = 250;
       for(let offset=0;;offset+=pageSize) {
@@ -52,16 +64,18 @@ Deno.serve(async request => {
           const account = Array.isArray(employee) ? employee[0] : employee;
           const person = Array.isArray(planner) ? planner[0] : planner;
           const name = person?.name || account?.display_name || account?.login || "Teammitglied";
-          if (role==="admin") entries.push({...entry,name});
+          const key = entry.planner_employee_id ? "planner:"+entry.planner_employee_id : "account:"+entry.employee_id;
+          const color = colors.get(key) ?? null;
+          if (role==="admin") entries.push({...entry,name,color});
           else entries.push({
-            name,work_day:entry.work_day,starts_at:entry.starts_at,ends_at:entry.ends_at,
+            name,color,work_day:entry.work_day,starts_at:entry.starts_at,ends_at:entry.ends_at,
             kind:entry.kind==="sick" ? "absence" : entry.kind,
             label:entry.kind==="sick" ? "Abwesend" : entry.label,
           });
         }
         if (data.length<pageSize) break;
       }
-      return reply({entries});
+      return reply(role==="admin" ? {entries,colors:Object.fromEntries(colors)} : {entries});
     }
     if (role!=="admin") return reply({error:"Nur Admins können den Arbeitsplan bearbeiten."},403);
     if (body.action==="team") {
@@ -81,7 +95,23 @@ Deno.serve(async request => {
         if (data.length<size) break;
       }
       accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));
-      return reply({accounts});
+      const colors = await fetchPersonColors();
+      return reply({accounts:accounts.map(person=>({...person,color:colors.get(person.source+":"+person.id) ?? null}))});
+    }
+    if (body.action==="set_person_color") {
+      const {id,source,color} = body;
+      if (typeof id!=="string" || !uuid.test(id) || !["account","planner"].includes(source) ||
+          typeof color!=="string" || !/^#[0-9a-f]{6}$/.test(color)) {
+        return reply({error:"Wähle ein Teammitglied und eine gültige Farbe."},400);
+      }
+      const personQuery = source==="planner" ? people().select("id").eq("id",id) :
+        db.from("pausemanager_employees").select("id").eq("id",id).is("deleted_at",null);
+      const {data:person,error:personError} = await personQuery.maybeSingle();
+      if (personError) throw personError;
+      if (!person) return reply({error:"Diese Person ist für den Arbeitsplan nicht verfügbar."},404);
+      const {error} = await personColors().upsert({person_id:id,person_source:source,color},{onConflict:"person_source,person_id"});
+      if (error) throw error;
+      return reply({color});
     }
     if (body.action==="move_shift") {
       const {id,revision,destination,targetId,targetRevision} = body;

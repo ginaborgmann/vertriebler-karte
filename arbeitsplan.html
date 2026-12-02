@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Arbeitsplan · My Solar Express</title>
-  <link rel="stylesheet" href="arbeitsplan.css?v=8">
+  <link rel="stylesheet" href="arbeitsplan.css?v=9">
   <script src="config.js?v=50" defer></script>
-  <script src="arbeitsplan.js?v=9" defer></script>
+  <script src="arbeitsplan.js?v=10" defer></script>
 </head>
 <body>
 <header class="top">
@@ -55,6 +55,11 @@
       <label id="person-calendar-field" hidden>Kalender für
         <select id="person-calendar"><option value="">Ganzes Team</option></select>
       </label>
+      <form id="person-color-form" class="person-color-form" hidden>
+        <label>Farbpunkt<input id="person-color" name="color" type="color" value="#72d7e8" required></label>
+        <button type="submit" class="secondary">Farbe speichern</button>
+        <span id="person-color-status" role="status"></span>
+      </form>
       <div class="schedule-legend" aria-label="Schichtfarben">
         <span class="legend-early">Frühschicht</span><span class="legend-late">Spätschicht</span><span class="legend-holiday">Feiertag · Niedersachsen</span>
       </div>

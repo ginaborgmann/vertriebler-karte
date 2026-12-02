@@ -18,6 +18,8 @@ let draggingShift = null;
 let dropHighlight = null;
 let dragSaving = false;
 const personOrder = ["faris","fatma","sascha"];
+const defaultPersonColors = {faris:"#72d7e8",fatma:"#f5a6c8",sascha:"#ffd183",olga:"#a4df9f"};
+const personPalette = ["#9fc9f7","#e8b8fb","#f7ac93","#82dfc4","#e0dc90","#dcbda7"];
 const shiftPresets = new Map([
   ["frühschicht",["08:30","17:00"]],["spätschicht",["11:30","20:00"]],
   ["kurzschicht vormittags",["09:00","13:00"]],["kurzschicht abends",["16:00","20:00"]],
@@ -97,6 +99,7 @@ function controls() {
   byId("drag-hint").hidden = !adminToken;
   byId("person-calendar-field").hidden = !adminToken;
   if (!adminToken) selectedPerson = "";
+  syncPersonColor();
   byId("add-series").hidden = !adminToken;
   byId("days").classList.toggle("with-week-actions",Boolean(adminToken));
   byId("weekdays").classList.toggle("with-week-actions",Boolean(adminToken));
@@ -104,7 +107,21 @@ function controls() {
   if (!adminToken) byId("people-admin").open = false;
 }
 function firstName(person) {
-  return person.name.trim().toLocaleLowerCase("de").match(/^[\p{L}\p{M}]+/u)?.[0] || "";
+  const first = person.name.trim().toLocaleLowerCase("de").match(/^[\p{L}\p{M}]+/u)?.[0] || "";
+  return first==="fares" ? "faris" : first;
+}
+function personColor(person) {
+  if (typeof person.color==="string" && /^#[0-9a-f]{6}$/.test(person.color)) return person.color;
+  const first = firstName(person);
+  if (Object.hasOwn(defaultPersonColors,first)) return defaultPersonColors[first];
+  const hash = [...person.name.toLocaleLowerCase("de")].reduce((value,char)=>(value*31+char.codePointAt(0))%personPalette.length,0);
+  return personPalette[hash];
+}
+function syncPersonColor() {
+  const person = adminToken && accounts.find(entry=>entry.source+":"+entry.id===selectedPerson);
+  byId("person-color-form").hidden = !person;
+  byId("person-color-status").textContent = "";
+  if (person) byId("person-color").value = personColor(person);
 }
 function comparePeople(a,b) {
   const rank = person=>{ const index=personOrder.indexOf(firstName(person)); return index===-1 ? personOrder.length : index; };
@@ -298,8 +315,7 @@ function drawCalendar(entries) {
         label.startsWith("mittel") ? "middle" : label.startsWith("nacht") ? "night" : "";
       item.dataset.kind = entry.kind || "shift";
       item.append(node("strong",entry.name,"shift-name"),node("small",entry.label));
-      const first = firstName(entry);
-      if (personOrder.includes(first)) item.dataset.person = first;
+      item.style.setProperty("--person-color",personColor(entry));
       if (entry.starts_at && entry.ends_at) {
         item.append(node("small",(adminToken ? "Geplant " : "")+rangeText(entry.starts_at,entry.ends_at)));
       }
@@ -400,8 +416,12 @@ async function loadPlan() {
   byId("days").replaceChildren();
   status.textContent = "Arbeitsplan wird geladen …";
   try {
-    const {entries} = await planRequest("list",{month});
+    const {entries,colors} = await planRequest("list",{month});
     if (current!==generation) return;
+    if (adminToken && colors) {
+      accounts = accounts.map(person=>({...person,color:colors[person.source+":"+person.id] ?? null}));
+      syncPersonColor();
+    }
     visibleEntries = entries;
     loadedMonth = month;
     syncExportControls();
@@ -595,9 +615,31 @@ byId("logout").onclick = async () => {
 };
 byId("person-calendar").onchange = event => {
   selectedPerson = event.currentTarget.value;
+  syncPersonColor();
   if (visibleEntries.length) {
     byId("plan-status").textContent = drawVisibleEntries() ? "" : emptyPlanMessage();
   }
+};
+byId("person-color-form").onsubmit = async event => {
+  event.preventDefault();
+  if (!adminToken || !selectedPerson) return;
+  const key = selectedPerson, token = adminToken;
+  const [source,id] = key.split(":");
+  const input = byId("person-color");
+  const button = event.currentTarget.querySelector("button");
+  const status = byId("person-color-status");
+  input.disabled = button.disabled = true;
+  status.textContent = "Wird gespeichert …";
+  try {
+    const {color} = await planRequest("set_person_color",{id,source,color:input.value.toLowerCase()});
+    if (adminToken!==token) return;
+    accounts = accounts.map(person=>person.source+":"+person.id===key ? {...person,color} : person);
+    visibleEntries = visibleEntries.map(entry=>personKey(entry)===key ? {...entry,color} : entry);
+    drawVisibleEntries();
+    if (selectedPerson===key) status.textContent = "Farbe gespeichert.";
+  } catch (error) {
+    if (adminToken===token && selectedPerson===key) status.textContent = error.message || "Farbe konnte nicht gespeichert werden.";
+  } finally { input.disabled = button.disabled = false; }
 };
 byId("previous").onclick = () => { month = shiftMonth(month,-1); loadPlan(); };
 byId("next").onclick = () => { month = shiftMonth(month,1); loadPlan(); };
