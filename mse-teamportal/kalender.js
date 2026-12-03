@@ -110,6 +110,10 @@ async function request(url, options = {}) {
   if (!response.ok) {
     const error = new Error("Dienst antwortet mit HTTP "+response.status+".");
     error.httpStatus = response.status;
+    if (url.startsWith("https://gmail.googleapis.com/")) {
+      const payload=await response.json().catch(()=>null);
+      error.gmail=payload?.error;
+    }
     throw error;
   }
   return response.json();
@@ -129,6 +133,7 @@ async function googleItems(path, query, accessToken) {
 function reset() {
   bookingWrite = null;
   gmailWrite = null;
+  gmailBlock = "";
   bookingDialog.close();
   revision++;
   oauthAttempt++;
@@ -1659,6 +1664,7 @@ let confirmationOpen = false;
 let confirmationRevision = 0;
 let confirmationEvents = [];
 let gmailWrite = null;
+let gmailBlock = "";
 let confirmationSending = false;
 let confirmationAppointment = null;
 let activePendingConfirmation = null;
@@ -1800,8 +1806,8 @@ function gmailToken() {
 function syncConfirmationButtons() {
   const enabled=Boolean(gmailToken());
   byId("confirmation-authorize").hidden = enabled;
-  byId("confirmation-access").textContent=enabled ? "Gmail ist für den Versand freigegeben." :
-    "Für den direkten Versand brauchst du eine separate Gmail-Freigabe. Klicke auf „Gmail-Versand erlauben“.";
+  byId("confirmation-access").textContent=gmailBlock || (enabled ? "Gmail-Freigabe erteilt." :
+    "Klicke auf „Gmail-Versand erlauben“, um den direkten Versand zu aktivieren.");
   byId("confirmation-send").disabled = confirmationSending;
   byId("confirmation-draft").disabled = confirmationSending;
 }
@@ -2072,6 +2078,7 @@ byId("confirmation-authorize").onclick=()=>{
           done("Bitte verwende dasselbe Google-Konto wie im Kalender.");return;
         }
         gmailWrite={readToken,accessToken:response.access_token,expires:Date.now()+Number(response.expires_in||3600)*1000};
+        gmailBlock="";
         done("Gmail-Versand ist freigegeben. Klicke auf „Bestätigung senden“, wenn alles stimmt.");
       } catch {done("Das Gmail-Konto konnte nicht bestätigt werden.");}
     }
@@ -2150,15 +2157,28 @@ function readConfirmation() {
   const body=link && !message.includes(link) ? message+"\n\nUnterlagen: "+link : message;
   return {recipients,subject,message:body,file};
 }
-function gmailSendProblem(status) {
-  switch(status) {
-    case 400: return "Gmail hat die Nachricht abgelehnt. Prüfe die Empfängeradresse und den PDF-Anhang oder öffne einen Gmail-Entwurf.";
-    case 401: return "Die Gmail-Freigabe ist abgelaufen. Erlaube den Gmail-Versand erneut und klicke dann auf „Bestätigung senden“.";
-    case 403: return "Gmail hat den Versand für dieses Konto verweigert. Prüfe die Gmail-Freigabe oder öffne einen Gmail-Entwurf.";
-    case 429: return "Das Gmail-Sendelimit ist gerade erreicht. Versuche es später erneut.";
-    default: return status ? "Gmail meldet einen Fehler (HTTP "+status+"). Prüfe „Gesendet“, bevor du es erneut versuchst." :
-      "Der Versand konnte nicht bestätigt werden. Prüfe deinen Gmail-Ordner „Gesendet“, bevor du es erneut versuchst.";
+function gmailSendProblem(error) {
+  const status=error.httpStatus;
+  const details=error.gmail;
+  const reasons=new Set([
+    ...(details?.errors || []).map(item=>item.reason),
+    ...(details?.details || []).map(item=>item.reason),
+    details?.status,
+  ].filter(Boolean));
+  const has=(...wanted)=>wanted.some(reason=>reasons.has(reason));
+  if (status===401) return "Die Gmail-Sitzung ist abgelaufen oder ungültig. Erlaube den Gmail-Versand erneut.";
+  if (has("SERVICE_DISABLED","accessNotConfigured")) return "Google meldet, dass die Gmail-API für das Portalprojekt nicht verfügbar ist (SERVICE_DISABLED). Eine erneute Freigabe behebt das nicht.";
+  if (has("domainPolicy","ORG_RESTRICTION_VIOLATION","ADMIN_POLICY_ENFORCED")) return "Die Google-Workspace-Richtlinie blockiert den Gmail-Zugriff dieses Portals. Eine erneute Freigabe behebt das nicht.";
+  if (has("ACCESS_TOKEN_SCOPE_INSUFFICIENT","insufficientPermissions")) return "Google lehnt das erteilte Token wegen fehlender Versandberechtigung ab (insufficientPermissions).";
+  if (has("mailServiceNotEnabled","failedPrecondition","FAILED_PRECONDITION")) return "Gmail meldet, dass dieses Postfach für den direkten Versand nicht verfügbar ist ("+(details?.status || "failedPrecondition")+").";
+  if (status===429 || has("dailyLimitExceeded","rateLimitExceeded","userRateLimitExceeded","RATE_LIMIT_EXCEEDED","QUOTA_EXCEEDED")) return "Google meldet ein Gmail-Limit. Versuche es später erneut.";
+  if (status===403 || status===400) {
+    const code=[...reasons].filter(reason=>typeof reason==="string" && /^[A-Za-z0-9_]{1,60}$/.test(reason)).join(", ");
+    const explanation=typeof details?.message==="string" ? details.message.trim().slice(0,350) : "";
+    return "Gmail hat den Versand abgelehnt (HTTP "+status+(code ? ", "+code : "")+")."+(explanation ? " Google meldet: "+explanation : "");
   }
+  return status ? "Gmail meldet einen Fehler (HTTP "+status+"). Prüfe „Gesendet“, bevor du es erneut versuchst." :
+    "Der Versand konnte nicht bestätigt werden. Prüfe deinen Gmail-Ordner „Gesendet“, bevor du es erneut versuchst.";
 }
 byId("confirmation-draft").onclick=()=>{
   const draft=readConfirmation();
@@ -2186,6 +2206,7 @@ confirmationForm.onsubmit=async event=>{
     return;
   }
   const pending=activePendingConfirmation;
+  gmailBlock="";
   confirmationSending=true;
   syncConfirmationButtons();
   let sent=0;
@@ -2212,13 +2233,15 @@ confirmationForm.onsubmit=async event=>{
     }
     confirmationStatus((sent===1 ? "Terminbestätigung gesendet." : sent+" einzelne Terminbestätigungen gesendet.")+queueProblem);
   } catch(error) {
-    if ([401,403].includes(error.httpStatus)) gmailWrite=null;
+    if (error.httpStatus===401) gmailWrite=null;
     if (sent>0 && pending) {
       const remaining={...pending.data,recipients:draft.recipients.slice(sent).join(", ")};
       try {await pendingRequest("save",pending.id,remaining);}
       catch {byId("pending-status").textContent="Die verbleibenden Empfänger konnten nicht gespeichert werden.";}
     }
-    confirmationStatus((sent>0 ? sent+" bereits gesendet. " : "")+gmailSendProblem(error.httpStatus));
+    const problem=gmailSendProblem(error);
+    if (error.httpStatus===403) gmailBlock=problem;
+    confirmationStatus((sent>0 ? sent+" bereits gesendet. " : "")+problem);
   } finally {confirmationSending=false;syncConfirmationButtons();}
 };
 
