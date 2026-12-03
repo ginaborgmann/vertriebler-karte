@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=23">
+<link rel="stylesheet" href="kalender.css?v=24">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=42" defer></script>
+<script src="kalender.js?v=43" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -26,7 +26,7 @@
   <p id="status" role="status">Verbinde dein Google-Konto, um freigegebene Kalender zu sehen.</p>
 </section>
 <section class="panel" id="confirmation-panel" hidden aria-labelledby="confirmation-title">
-<h2 id="confirmation-title">Terminbestätigung senden</h2>
+<div class="confirmation-heading"><h2 id="confirmation-title">Terminbestätigung senden</h2><a href="#message-heading">Zur E-Mail-Vorschau</a></div>
 <div class="confirmation-layout">
 <form id="confirmation-form">
 <section class="confirmation-card" aria-labelledby="recipient-heading">
@@ -41,24 +41,32 @@
 <p id="confirmation-events-status" role="status"></p>
 </details>
 <div class="confirmation-fields">
-<label>Anrede<select name="salutation"><option value="">Ohne Herr/Frau</option><option>Herr</option><option>Frau</option></select></label>
+<label>Anrede<select name="salutation" required><option value="">Herr oder Frau auswählen</option><option>Herr</option><option>Frau</option></select></label>
 <label>Name des Kunden<input name="customer" maxlength="120" required></label>
 <label>E-Mail-Adresse des Kunden<input name="recipients" type="email" multiple required></label>
 <label>Datum<input name="date" type="date" required></label>
 <label>Uhrzeit<input name="time" type="time" required></label>
 <label>Termin vereinbart von<input name="sender" list="confirmation-signers" maxlength="120" autocomplete="name" required></label>
 <label>Art des Termins<select name="appointmentType"><option>Vor Ort</option><option>Telefonisch</option><option>Per Video</option></select></label>
-<label>Ihr Berater (Vor- und Nachname)<input name="adviser" maxlength="120"></label>
-<label>Anrede des Beraters<select name="adviserSalutation"><option value="">Ohne Herr/Frau</option><option>Herr</option><option>Frau</option></select></label>
-<label>Telefonnummer des Beraters<input name="adviserPhone" type="tel" maxlength="60"></label>
+<label>Ihr Berater (Vor- und Nachname)<input name="adviser" list="confirmation-advisers" maxlength="120" required></label>
+<label>Anrede des Beraters<select name="adviserSalutation" required><option value="">Herr oder Frau auswählen</option><option>Herr</option><option>Frau</option></select></label>
+<label>Telefonnummer des Beraters<input name="adviserPhone" type="tel" maxlength="60" required></label>
 <label>Telefonnummer des Kunden (optional)<input name="customerPhone" type="tel" maxlength="60"></label>
 </div>
 <datalist id="confirmation-signers"></datalist>
+<datalist id="confirmation-advisers"></datalist>
 </section>
 <section class="confirmation-card" aria-labelledby="message-heading">
-<h3 id="message-heading">E-Mail-Vorschau</h3>
+<h3 id="message-heading">Standardvorlage · E-Mail-Vorschau</h3>
+<p id="confirmation-preview-status" class="muted"></p>
+<article class="confirmation-preview-mail" aria-label="Vollständige E-Mail-Vorschau">
+<dl><div><dt>An</dt><dd id="confirmation-preview-recipient"></dd></div><div><dt>Betreff</dt><dd id="confirmation-preview-subject"></dd></div></dl>
+<div id="confirmation-preview-body"></div>
+</article>
+<details id="confirmation-edit"><summary>Betreff oder Nachricht bearbeiten</summary>
 <label>Betreff<input name="subject" maxlength="160" required></label>
 <label>Nachricht<textarea name="message" rows="10" maxlength="10000" required></textarea></label>
+</details>
 <details class="confirmation-attachments">
 <summary>PDF oder Google-Drive-Link hinzufügen</summary>
 <label>Google-Drive-Link<input name="driveLink" type="url" maxlength="1000" placeholder="https://drive.google.com/…"></label>
@@ -68,7 +76,7 @@
 <p id="confirmation-status" role="status"></p>
 </section>
 </form>
-<details id="signature-panel" class="confirmation-card" open>
+<details id="signature-panel" class="confirmation-card">
 <summary><span>Meine Signatur</span><span id="signature-state"></span></summary>
 <form id="signature-form">
 <label>Deine Signatur<textarea name="signature" rows="5" maxlength="1500" placeholder="Sonnige Grüße" required disabled></textarea></label>

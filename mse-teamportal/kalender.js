@@ -1540,7 +1540,7 @@ function applySignatures(result) {
   ownConfirmationSignature=result.self;
   confirmationSignatures=result.signatures;
   signaturesLoaded=true;
-  const names=[...new Set(confirmationSignatures.map(item=>item.name))];
+  const names=[...new Set([result.self.name,...confirmationSignatures.map(item=>item.name)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"de"));
   byId("confirmation-signers").replaceChildren(...names.map(name=>new Option(name,name)));
   signatureInput.value=result.self.signature || "";
   const form=confirmationForm.elements;
@@ -1605,7 +1605,7 @@ function setConfirmationMode(open) {
   byId("calendar-mode").setAttribute("aria-pressed",String(!open));
   byId("confirm-mode").setAttribute("aria-pressed",String(open));
   byId("confirmation-panel").hidden=!open;
-  if (open) { syncConfirmationButtons(); if (!signaturesLoaded) loadConfirmationSignatures(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
+  if (open) { if (!confirmationForm.elements.message.value) refreshConfirmationTemplate(); syncConfirmationAdvisers(); syncConfirmationButtons(); if (!signaturesLoaded) loadConfirmationSignatures(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
 }
 byId("calendar-mode").onclick=()=>setConfirmationMode(false);
 byId("confirm-mode").onclick=()=>setConfirmationMode(true);
@@ -1652,29 +1652,29 @@ function confirmationTemplate({
   customer,date,time,sender,salutation="",adviser="",adviserSalutation="",adviserPhone="",
   appointmentType="Vor Ort",location="",meet="",signature="",driveLink="",
 }) {
-  if (!customer || !date || !time || !sender) return null;
   const [year,month,day]=date.split("-");
-  const formatted=day+"."+month+"."+year;
+  const formatted=date ? day+"."+month+"."+year : "[Datum]";
+  const displayTime=time || "[Uhrzeit]";
   const nameParts=adviser.split(/\s+/);
   const adviserReference=adviserSalutation && adviser
     ? adviserSalutation+" "+(nameParts.length===2 ? nameParts[1] : adviser)
     : adviser;
   const details=[
     "📅 Termin: "+formatted,
-    "⏰ Uhrzeit: "+time+" Uhr",
-    "👤 Ihr Berater: "+adviser,
-    "📞 Erreichbar unter: "+adviserPhone,
+    "⏰ Uhrzeit: "+(time ? time+" Uhr" : displayTime),
+    "👤 Ihr Berater: "+(adviser || "[Vor- und Nachname des Beraters]"),
+    "📞 Erreichbar unter: "+(adviserPhone || "[Telefonnummer des Beraters]"),
     "📍 Art des Termins: "+(appointmentType==="Vor Ort" ? "Vor-Ort" : appointmentType),
   ];
   if (location) details.push("Ort: "+location);
   if (meet) details.push("Google Meet: "+meet);
   const followUp=adviserReference
     ? adviserReference+" wird sich pünktlich zum vereinbarten Zeitpunkt bei Ihnen melden und Sie persönlich rund um das Thema Photovoltaik beraten ⚡😎"
-    : "Wir melden uns pünktlich zum vereinbarten Zeitpunkt bei Ihnen und beraten Sie persönlich rund um das Thema Photovoltaik ⚡😎";
+    : "[Herr/Frau] [Nachname des Beraters] wird sich pünktlich zum vereinbarten Zeitpunkt bei Ihnen melden und Sie persönlich rund um das Thema Photovoltaik beraten ⚡😎";
   return {
-    subject:"Terminbestätigung · "+formatted+" um "+time+" Uhr",
+    subject:"Terminbestätigung · "+formatted+" um "+displayTime+(time ? " Uhr" : ""),
     message:[
-      "Guten Tag "+[salutation,customer].filter(Boolean).join(" ")+",",
+      "Guten Tag "+[salutation || "[Herr/Frau]",customer || "[Name des Kunden]"].join(" ")+",",
       "vielen Dank für das angenehme Telefonat und Ihr Interesse an My Solar Express ☀️🌿",
       "Hiermit bestätigen wir Ihnen Ihren persönlichen Beratungstermin wie besprochen:",
       details.join("\n\n"),
@@ -1682,7 +1682,7 @@ function confirmationTemplate({
       "Bei Fragen vorab können Sie sich jederzeit gerne melden.",
       followUp,
       "--",
-      signature || "Sonnige Grüße\n\n"+sender,
+      signature || "Sonnige Grüße\n\n"+(sender || "[Name des Terminierers]"),
       "Terminkoordination i.A. | My Solar Express GmbH",
       "📧 E-Mail: termin-service@mysolarexpress.de\n\n🌐 Website: http://www.mysolarexpress.de/",
       "„Dein Dach. Dein Budget. Deine Anlage“",
@@ -1705,9 +1705,23 @@ function refreshConfirmationTemplate() {
     signature:values.useCustomSignature.checked ? signatureFor(values.sender.value) : "",
     driveLink:driveAttachmentLink(values.driveLink.value.trim()),
   });
-  values.subject.value=template?.subject || "";
-  lastConfirmationMessage=template?.message || "";
+  values.subject.value=template.subject;
+  lastConfirmationMessage=template.message;
   values.message.value=lastConfirmationMessage;
+  renderConfirmationPreview();
+}
+function renderConfirmationPreview() {
+  const values=confirmationForm.elements;
+  byId("confirmation-preview-recipient").textContent=values.recipients.value.trim() || "[E-Mail-Adresse des Kunden]";
+  byId("confirmation-preview-subject").textContent=values.subject.value;
+  byId("confirmation-preview-body").textContent=values.message.value;
+  byId("confirmation-preview-status").textContent=[...values].some(field=>field.required && !field.value.trim())
+    ? "Fehlende Angaben sind in eckigen Klammern markiert."
+    : "";
+}
+function syncConfirmationAdvisers() {
+  const names=[...new Set(calendars.map(adviserName))].sort((a,b)=>a.localeCompare(b,"de"));
+  byId("confirmation-advisers").replaceChildren(...names.map(name=>new Option(name,name)));
 }
 function fillConfirmationAdviser(calendar,meet) {
   const fields=confirmationForm.elements;
@@ -1801,6 +1815,13 @@ function fillConfirmation() {
     "Keine eindeutige Kunden-E-Mail gefunden. Bitte gib die passende Adresse ein.";
 }
 for (const name of ["customer","date","time","sender","driveLink","salutation","adviser","adviserPhone","appointmentType","adviserSalutation","useCustomSignature"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
+for (const name of ["recipients","subject","message"]) confirmationForm.elements[name].oninput=renderConfirmationPreview;
+confirmationForm.elements.adviser.onchange=()=>{
+  const fields=confirmationForm.elements;
+  const matches=calendars.filter(calendar=>adviserName(calendar)===fields.adviser.value.trim());
+  if (matches.length===1) fields.adviserPhone.value=profileFor(matches[0])?.phone || "";
+  refreshConfirmationTemplate();
+};
 byId("confirmation-existing").ontoggle=()=>{
   if (confirmationOpen && byId("confirmation-existing").open) showConfirmationCalendars();
 };
@@ -1869,8 +1890,14 @@ function confirmationRaw(to,subject,message,attachment) {
   return base64Text([...headers,...body].join("\r\n")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 }
 function readConfirmation() {
+  const invalid=confirmationForm.querySelector(":invalid");
+  const editor=invalid?.closest("#confirmation-edit");
+  if (editor) editor.open=true;
   if (!confirmationForm.reportValidity()) return null;
   const data=new FormData(confirmationForm);
+  if (["customer","adviser","adviserPhone","sender"].some(name=>!String(data.get(name)).trim())) {
+    confirmationStatus("Ergänze Kundenname, Berater, Telefonnummer und Terminierer.");return null;
+  }
   const recipients=[...new Set(String(data.get("recipients")).split(",").map(value=>value.trim().toLowerCase()).filter(Boolean))];
   const subject=String(data.get("subject")).trim(), message=String(data.get("message")).trim();
   if (!recipients.length || recipients.some(email=>! /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email)) || !subject || !message) {
@@ -1891,6 +1918,7 @@ byId("confirmation-draft").onclick=()=>{
   window.open("https://mail.google.com/mail/?"+query,"_blank","noopener,noreferrer");
   if (draft.file) confirmationStatus("Bitte hänge die PDF im geöffneten Gmail-Entwurf manuell an.");
 };
+byId("confirmation-edit").addEventListener("invalid",()=>{byId("confirmation-edit").open=true;},true);
 confirmationForm.onsubmit=async event=>{
   event.preventDefault();
   if (confirmationSending) return;
