@@ -181,7 +181,7 @@ form.content-controls{display:grid;width:100%}
 .book-sheet{position:relative;grid-row:1;min-width:0;min-height:0;overflow:hidden;background:#fff2d6}
 #pv-book-image{display:block;width:100%;height:100%;object-fit:contain}
 .book-sheet.lens-enabled{cursor:crosshair;touch-action:none}
-.book-lens{position:absolute;z-index:2;width:min(clamp(9rem,25vmin,18rem),88%);aspect-ratio:1;overflow:hidden;pointer-events:none;
+.book-lens{position:absolute;z-index:2;width:min(clamp(12rem,44vmin,26rem),88%,72dvh);aspect-ratio:1;overflow:hidden;pointer-events:none;
   border:.22rem solid #f3d09a;border-radius:50%;background:#fff2d6;box-shadow:0 .4rem 1.5rem #0008}
 #pv-book-lens-image{display:block;position:absolute;left:0;top:0;max-width:none;max-height:none;transform-origin:top left}
 .book-footer{border-top:0;font-variant-numeric:tabular-nums}
