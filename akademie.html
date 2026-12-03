@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminierungsakademie · My Solar Express</title>
-<link rel="stylesheet" href="akademie.css?v=16">
+<link rel="stylesheet" href="akademie.css?v=17">
 <script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="akademie.js?v=17" defer></script>
+<script src="akademie.js?v=18" defer></script>
 </head>
 <body>
 <header>
@@ -105,7 +105,7 @@
   <header class="book-toolbar">
     <h2 id="pv-book-title">PV Wissen · Bilderbuch</h2>
     <div class="actions">
-      <button id="pv-book-zoom" type="button" class="secondary" aria-pressed="false" disabled>Vergrößern</button>
+      <button id="pv-book-zoom" type="button" class="secondary" aria-pressed="false" disabled>Lupe</button>
       <button id="pv-book-close" type="button" class="secondary">Schließen</button>
     </div>
   </header>
@@ -116,7 +116,7 @@
       <p id="pv-book-status" role="status"></p>
       <a id="pv-book-original" target="_blank" rel="noopener noreferrer" hidden>Bild in Originalgröße öffnen</a>
     </div>
-    <div id="pv-book-sheet" class="book-sheet"><img id="pv-book-image" alt="" hidden><article id="pv-book-reading" class="book-reading" hidden></article></div>
+    <div id="pv-book-sheet" class="book-sheet"><img id="pv-book-image" alt="" hidden><div id="pv-book-lens" class="book-lens" aria-hidden="true" hidden><img id="pv-book-lens-image" alt=""></div></div>
   </div>
   <footer class="book-footer">
     <button id="pv-book-prev" type="button" class="secondary">← Zurück</button>

@@ -406,7 +406,7 @@ async function loadMaterials() {
     const result = await academy("materials",{category:activeCategory});
     const materials = orderedContent(result.materials.filter(entry=>(entry.category ?? "gespraech")===activeCategory),result.order,"material");
     if (current!==materialsVersion) return;
-    bookImages = activeCategory==="photovoltaik" ? bookPagesFor(materials.filter(entry=>entry.kind==="image")) : [];
+    bookImages = activeCategory==="photovoltaik" ? materials.filter(entry=>entry.kind==="image") : [];
     byId("pv-book-open").hidden = !bookImages.length;
     status.textContent = materials.length ? "" : "In diesem Ordner gibt es noch keine Artikel oder Dateien.";
     for (const entry of materials) {
@@ -658,153 +658,58 @@ async function moveContent({kind,entry},category) {
   } catch (error) { status.textContent = error.message || "Verschieben fehlgeschlagen."; }
   finally { movingContent = false; }
 }
-const montageId = "8bd1af86-d2f5-4cd6-8679-1b6eb7ea7dcc";
-const montagePages = [
-  [
-    "Vom Wechselrichter zum AC-Schutz",
-    "Typischer Stromweg: PV-Module → Wechselrichter → AC-Leitung → Schutzgeräte → Zählerschrank → Haus und Stromnetz.",
-    [
-      [
-        "Wechselrichter",
-        "Wandelt den Gleichstrom aus den PV-Modulen in Wechselstrom für Haus und Netz um."
-      ],
-      [
-        "AC-Leitung",
-        "Verbindet den Wechselrichter mit der Unterverteilung oder dem Zählerschrank."
-      ],
-      [
-        "Leitungsschutzschalter (LS)",
-        "Schaltet bei Überlast oder Kurzschluss ab und schützt dadurch die Leitung."
-      ],
-      [
-        "Fehlerstromschutz (RCD/FI)",
-        "Erkennt Fehlerströme und kann den betroffenen Stromkreis abschalten."
-      ],
-      [
-        "AC-Überspannungsschutz (SPD)",
-        "Begrenzt Überspannungen, etwa durch Blitzereignisse oder Schaltvorgänge."
-      ]
-    ]
-  ],
-  [
-    "Netzanschluss, Zähler und Steuerung",
-    "Hier geht es darum, wie die Anlage mit dem Netz verbunden ist und wie Strombezug und Einspeisung erfasst werden.",
-    [
-      [
-        "Netz- und Anlagenschutz (NA-Schutz)",
-        "Überwacht Spannung und Frequenz und trennt die Anlage bei Netzproblemen."
-      ],
-      [
-        "Zählerschrank",
-        "Bündelt Zähler, Schutzgeräte und Anschlusskomponenten."
-      ],
-      [
-        "Zweirichtungszähler",
-        "Erfasst getrennt, wie viel Strom aus dem Netz bezogen und wie viel eingespeist wird."
-      ],
-      [
-        "Smart Meter / intelligentes Messsystem (iMSys)",
-        "Digitales Messsystem mit Kommunikationseinheit für die Übermittlung von Messdaten."
-      ],
-      [
-        "Steuerbox / Steuertechnik",
-        "Ermöglicht je nach Anlage die vom Netzbetreiber vorgegebene Leistungssteuerung."
-      ]
-    ]
-  ],
-  [
-    "Hauptleitung, Erdung und Verteilung",
-    "Diese Bauteile schützen die Hauptleitung und verteilen den Strom im Gebäude.",
-    [
-      [
-        "SLS-Schalter",
-        "Selektiver Hauptleitungsschutzschalter im Zählerschrank. Er schützt die Hauptleitung und ermöglicht das Freischalten der Kundenanlage."
-      ],
-      [
-        "Hauptleitungsabzweigklemme",
-        "Verteilt die Hauptleitung auf die vorgesehenen Strompfade."
-      ],
-      [
-        "Potenzialausgleich / Schutzleiter (PE)",
-        "Verbindet leitfähige Teile mit dem Schutz- und Erdungssystem."
-      ],
-      [
-        "Erdungsanlage",
-        "Leitet Fehler- und Blitzströme ins Erdreich und bildet einen Bezugspunkt für Schutzmaßnahmen."
-      ],
-      [
-        "Unterverteilung",
-        "Verteilt Wechselstrom auf die Stromkreise und nimmt Schutzgeräte auf."
-      ]
-    ]
-  ],
-  [
-    "Freischaltung, Speicher und Zusatztechnik",
-    "Speicher, Ersatzstrom, Wallbox und Energiemanagement sind je nach Anlage zusätzliche Komponenten.",
-    [
-      [
-        "AC-Trennstelle / Freischaltung",
-        "Ermöglicht, den Wechselrichter auf der Wechselstromseite vom Netz zu trennen."
-      ],
-      [
-        "Energiemeter des Wechselrichters",
-        "Misst den Leistungsfluss am Netzanschluss und liefert Daten für Regelung und Energiemanagement."
-      ],
-      [
-        "Batteriespeicher",
-        "Speichert überschüssige PV-Energie für die spätere Nutzung."
-      ],
-      [
-        "Backup- oder Ersatzstrombox",
-        "Versorgt bei einem Stromausfall ausgewählte Verbraucher, sofern die Anlage dafür ausgelegt ist."
-      ],
-      [
-        "Wallbox / Energiemanagement",
-        "Kann PV-Überschuss gezielt für das Laden eines E-Autos und für andere steuerbare Verbraucher nutzen."
-      ]
-    ]
-  ]
-];
-function bookPagesFor(images) {
-  return images.flatMap(entry=>entry.id===montageId ?
-    montagePages.map(([heading,intro,components],part)=>({...entry,chapter:{heading,intro,components,part}})) : [entry]);
-}
-function renderMontageChapter(chapter) {
-  const reading = byId("pv-book-reading");
-  reading.replaceChildren();
-  reading.hidden = !chapter;
-  if (!chapter) return;
-  reading.append(materialNode("p","PV AC Montage · "+(chapter.part+1)+" von "+montagePages.length,"reading-kicker"),
-    materialNode("h3",chapter.heading),materialNode("p",chapter.intro));
-  const list = materialNode("ol",null,"montage-components");
-  list.start = chapter.part*5+1;
-  for (const [title,description] of chapter.components) {
-    const item = materialNode("li");
-    item.append(materialNode("strong",title),materialNode("p",description));
-    list.append(item);
-  }
-  reading.append(list);
-  if (chapter.part===montagePages.length-1) reading.append(materialNode("p",
-    "AC-Arbeiten gehören in die Hände einer qualifizierten Elektrofachkraft oder eines eingetragenen Installationsunternehmens.","montage-note"));
-}
 const pvBook = byId("pv-book");
-function setBookZoom(zoomed) {
+const lens = byId("pv-book-lens");
+const lensImage = byId("pv-book-lens-image");
+const bookSheet = byId("pv-book-sheet");
+function setBookLens(enabled) {
   const button = byId("pv-book-zoom");
-  const sheet = byId("pv-book-sheet");
-  sheet.classList.toggle("is-zoomed",zoomed);
-  button.setAttribute("aria-pressed",String(zoomed));
-  button.textContent = zoomed ? "Ganze Seite" : "Vergrößern";
-  if (!zoomed) { sheet.scrollLeft=0; sheet.scrollTop=0; }
+  bookSheet.classList.toggle("lens-enabled",enabled);
+  button.setAttribute("aria-pressed",String(enabled));
+  button.textContent = enabled ? "Lupe aus" : "Lupe";
+  lens.hidden = !enabled;
+  if (!enabled) { lensImage.removeAttribute("src"); return; }
+  const rect = byId("pv-book-image").getBoundingClientRect();
+  positionBookLens(rect.left+rect.width/2,rect.top+rect.height/2);
 }
-byId("pv-book-zoom").onclick = event => setBookZoom(event.currentTarget.getAttribute("aria-pressed")!=="true");
+function positionBookLens(clientX,clientY) {
+  const image = byId("pv-book-image");
+  if (image.hidden || !image.naturalWidth || !bookSheet.classList.contains("lens-enabled")) return;
+  const frame = image.getBoundingClientRect();
+  if (!frame.width || !frame.height) return;
+  const sheet = bookSheet.getBoundingClientRect();
+  const fit = Math.min(frame.width/image.naturalWidth,frame.height/image.naturalHeight);
+  const width = image.naturalWidth*fit, height = image.naturalHeight*fit;
+  const left = frame.left+(frame.width-width)/2, top = frame.top+(frame.height-height)/2;
+  const x = Math.max(0,Math.min(width,clientX-left));
+  const y = Math.max(0,Math.min(height,clientY-top));
+  lens.hidden = false;
+  const size = lens.offsetWidth;
+  lens.style.left = Math.max(0,Math.min(sheet.width-size,left-sheet.left+x-size/2))+"px";
+  lens.style.top = Math.max(0,Math.min(sheet.height-size,top-sheet.top+y-size/2))+"px";
+  const factor = 2.8;
+  const inner = lens.clientWidth/2;
+  lensImage.style.width = width*factor+"px";
+  lensImage.style.height = height*factor+"px";
+  lensImage.style.transform = "translate("+(inner-x*factor)+"px,"+(inner-y*factor)+"px)";
+  const source = image.currentSrc || image.src;
+  if (lensImage.src!==source) lensImage.src = source;
+}
+byId("pv-book-zoom").onclick = event => setBookLens(event.currentTarget.getAttribute("aria-pressed")!=="true");
+bookSheet.addEventListener("pointermove",event=>positionBookLens(event.clientX,event.clientY));
+bookSheet.addEventListener("pointerdown",event=>{
+  if (!bookSheet.classList.contains("lens-enabled")) return;
+  positionBookLens(event.clientX,event.clientY);
+  if (event.pointerType!=="mouse") bookSheet.setPointerCapture(event.pointerId);
+});
+bookSheet.addEventListener("pointerleave",event=>{ if (event.pointerType==="mouse") lens.hidden=true; });
 async function showBookPage(index) {
   if (index<0 || index>=bookImages.length) return;
   const current = ++bookVersion;
   bookIndex = index;
-  setBookZoom(false);
+  setBookLens(false);
   byId("pv-book-zoom").disabled = true;
   const page = bookImages[index];
-  renderMontageChapter(page.chapter);
   const image = byId("pv-book-image");
   const original = byId("pv-book-original");
   const status = byId("pv-book-status");
@@ -817,17 +722,16 @@ async function showBookPage(index) {
   byId("pv-book-prev").disabled = index===0;
   byId("pv-book-next").disabled = index===bookImages.length-1;
   byId("pv-book-count").textContent = (index+1)+" / "+bookImages.length;
-  status.textContent = page.chapter ? "" : "Bild wird geladen …";
+  status.textContent = "Bild wird geladen …";
   try {
     const {url} = await academy("material_open",{id:page.id});
     if (current!==bookVersion) return;
-    original.href = url;
-    original.hidden = false;
-    if (page.chapter) return;
     image.alt = page.title;
     image.onload = () => { if (current===bookVersion) { image.hidden=false; byId("pv-book-zoom").disabled=false; status.textContent=""; } };
     image.onerror = () => { if (current===bookVersion) status.textContent="Bild konnte nicht angezeigt werden."; };
     image.src = url;
+    original.href = url;
+    original.hidden = false;
   } catch (error) {
     if (current===bookVersion) status.textContent = error.message || "Bild konnte nicht geladen werden.";
   }
@@ -841,7 +745,7 @@ byId("pv-book-open").onclick = () => openBook();
 byId("pv-book-close").onclick = () => pvBook.close();
 byId("pv-book-prev").onclick = () => showBookPage(bookIndex-1);
 byId("pv-book-next").onclick = () => showBookPage(bookIndex+1);
-pvBook.addEventListener("close",()=>{ bookVersion++; byId("pv-book-image").removeAttribute("src"); });
+pvBook.addEventListener("close",()=>{ setBookLens(false); bookVersion++; byId("pv-book-image").removeAttribute("src"); });
 pvBook.addEventListener("keydown",event=>{
   if (event.key==="ArrowLeft") showBookPage(bookIndex-1);
   if (event.key==="ArrowRight") showBookPage(bookIndex+1);
