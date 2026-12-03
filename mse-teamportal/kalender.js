@@ -822,6 +822,7 @@ function gap(before, after, times, duration, lowerBound, upperBound, startLimits
   const tight = safeLast<safeStart;
   return {earliest:tight ? rawStart : safeStart,latestStart:tight ? rawLast : safeLast,
     waitFrom:tight ? rawArrival : safeArrival,waitUntil:tight ? rawDeparture : safeDeparture,
+    lastAllowedStart:startLimits?.last ?? Infinity,
     toward,onward,towardPadded,onwardPadded,towardAssumed,onwardAssumed,duration,tight,availableFrom,availableUntil,
     beforePostal:before.postal,afterPostal:after.postal,fromHome:Boolean(before.home),endOfDay:Boolean(after.endOfDay),
     rawSlack:Math.round((rawDeparture-rawArrival)/60000),paddedSlack:Math.round((safeLast-safeStart)/60000)};
@@ -1288,8 +1289,8 @@ function showBookingPreview() {
   const values=bookingForm.elements;
   const {day,proposal}=bookingDraft;
   const start=bookingStart(day,values.start.value);
-  const end=start+proposal.duration*60000;
-  const hour=Number.isFinite(start) ? clock.format(start)+"–"+clock.format(end)+" Uhr" : "Uhrzeit auswählen";
+  const end=bookingEnd(day,values.end.value,start);
+  const hour=Number.isFinite(start) && Number.isFinite(end) && end>start ? clock.format(start)+"–"+clock.format(end)+" Uhr" : "Beginn und Ende auswählen";
   byId("booking-preview-time").textContent=shortDate.format(calendarMidnight(day))+" · "+hour;
   byId("booking-preview-title").textContent=values.title.value || "Aufmaßtermin · Kundenname und PLZ ergänzen";
   const setLine=(id,value)=>{
@@ -1329,6 +1330,20 @@ function bookingStart(day,time) {
   const stamp=calendarMidnight(day,0,hours)+minutes*60000;
   return clock.format(stamp)===time ? stamp : NaN;
 }
+function bookingDeadline(slot) {
+  return slot.waitUntil+slot.duration*60000;
+}
+function latestBookingStart(slot) {
+  return Math.min(slot.lastAllowedStart,bookingDeadline(slot)-5*60000);
+}
+function bookingEnd(day,time,start) {
+  const end=bookingStart(day,time);
+  return time==="00:00" && Number.isFinite(start) && end<start ? calendarMidnight(day,1) : end;
+}
+function bookingFits(slot,start,end,now=Date.now()) {
+  return Number.isFinite(start) && Number.isFinite(end) && start>=now &&
+    start>=slot.earliest && start<=latestBookingStart(slot) && end-start>=5*60000 && end<=bookingDeadline(slot);
+}
 byId("book-proposal").onclick=()=>{
   if (!bookingOffer) return;
   bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
@@ -1341,8 +1356,13 @@ byId("book-proposal").onclick=()=>{
   colors.replaceChildren(new Option("Kalenderstandard",""),...Object.keys(eventColors).map(id=>new Option(names[Number(id)-1] || "Farbe "+id,id)));
   const input=byId("booking-time");
   input.min=clock.format(bookingDraft.proposal.earliest);
-  input.max=clock.format(bookingDraft.proposal.latestStart);
-  input.value=clock.format(bookingDraft.proposal.recommended);
+  input.max=clock.format(latestBookingStart(bookingDraft.proposal));
+  const suggestedStart=bookingDraft.proposal.recommended;
+  const suggestedEnd=suggestedStart+bookingDraft.proposal.duration*60000;
+  input.value=clock.format(suggestedStart);
+  byId("booking-end").value=clock.format(suggestedEnd);
+  byId("booking-proposed").textContent=(bookingDraft.proposal.best ? "Bester Vorschlag: " : "Gewählter Vorschlag: ")+
+    clock.format(suggestedStart)+"–"+clock.format(suggestedEnd)+" Uhr. Beginn und Ende sind bearbeitbar.";
   byId("booking-details").textContent=adviserName(bookingDraft.calendar)+" · "+shortDate.format(calendarMidnight(bookingDraft.day))+" · "+bookingDraft.proposal.duration+" Min.";
   bookingStatus(bookingToken() ? "" : "Zum Speichern muss Google den Schreibzugriff freigeben.");
   byId("booking-send").onchange();
@@ -1386,8 +1406,7 @@ byId("booking-permission").onclick=()=>{
 };
 byId("booking-cancel").onclick=()=>bookingDialog.close();
 bookingDialog.addEventListener("cancel",event=>{ if (bookingSaving) event.preventDefault(); });
-function eventPayload(draft,fields,start) {
-  const end=start+draft.proposal.duration*60000;
+function eventPayload(draft,fields,start,end) {
   const guests=fields.get("send") ? [...new Set(String(fields.get("emails")).split(",").map(email=>email.trim().toLowerCase()).filter(Boolean))] : [];
   return {
     id:draft.id,summary:measurementTitle(fields.get("customer"),fields.get("postal")),location:String(fields.get("location")).trim(),
@@ -1420,10 +1439,13 @@ bookingForm.onsubmit=async event=>{
   const prepareConfirmation=event.submitter?.id==="booking-save-confirm";
   const fields=new FormData(bookingForm);
   const start=bookingStart(draft.day,String(fields.get("start")));
-  if (!Number.isFinite(start) || start<draft.proposal.earliest || start>draft.proposal.latestStart || start<Date.now()) {
-    bookingStatus("Wähle einen zukünftigen Start innerhalb des vorgeschlagenen Zeitfensters.");return;
+  const end=bookingEnd(draft.day,String(fields.get("end")),start);
+  if (!bookingFits(draft.proposal,start,end)) {
+    bookingStatus("Beginn und Ende müssen in die Lücke passen. Möglich ab "+clock.format(draft.proposal.earliest)+
+      " Uhr, Start spätestens "+clock.format(latestBookingStart(draft.proposal))+
+      " Uhr, Ende spätestens "+clock.format(bookingDeadline(draft.proposal))+" Uhr. Mindestdauer: 5 Minuten.");return;
   }
-  const body=eventPayload(draft,fields,start);
+  const body=eventPayload(draft,fields,start,end);
   if (!body.summary || (fields.get("send") && !body.attendees?.length)) { bookingStatus("Bitte prüfe Kundennamen, fünfstellige PLZ und gegebenenfalls die E-Mail-Adressen.");return; }
   const headers={Authorization:"Bearer "+accessToken};
   const url=calendarBase+"calendars/"+encodeURIComponent(draft.calendar.id)+"/events";
