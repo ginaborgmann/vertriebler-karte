@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=49" defer></script>
+<script src="kalender.js?v=50" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -28,9 +28,10 @@
 <section class="panel" id="confirmation-panel" hidden aria-labelledby="confirmation-title">
 <div class="confirmation-heading"><h2 id="confirmation-title">Terminbestätigung senden</h2><a href="#message-heading">Zur E-Mail-Vorschau</a></div>
 <div class="confirmation-layout">
-<form id="confirmation-form">
+<form id="confirmation-form" novalidate>
 <section class="confirmation-card" aria-labelledby="recipient-heading">
 <h3 id="recipient-heading">Kunde und Termin</h3>
+<p id="confirmation-validation" class="muted" role="status" hidden></p>
 <details id="confirmation-existing">
 <summary>Aus Kalender übernehmen</summary>
 <div class="confirmation-fields">
@@ -73,8 +74,9 @@
 <label>Google-Drive-Link<input name="driveLink" type="url" maxlength="1000" placeholder="https://drive.google.com/…"></label>
 <label>PDF bis 10 MB<input name="attachment" type="file" accept=".pdf,application/pdf"></label>
 </details>
+<p id="confirmation-access" class="muted" aria-live="polite"></p>
 <div class="profile-actions"><button id="confirmation-authorize" type="button" class="secondary">Gmail-Versand erlauben</button><button id="confirmation-send" type="submit" disabled>Bestätigung senden</button><button id="confirmation-draft" type="button" class="secondary">Als Gmail-Entwurf öffnen</button></div>
-<p id="confirmation-status" role="status"></p>
+<p id="confirmation-status" role="status" tabindex="-1"></p>
 </section>
 </form>
 <details id="signature-panel" class="confirmation-card">

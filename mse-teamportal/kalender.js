@@ -1795,11 +1795,14 @@ function driveAttachmentLink(value) {
 }
 const confirmationStatus = message=>{ byId("confirmation-status").textContent=message; };
 function gmailToken() {
-  return gmailWrite?.readToken===token && gmailWrite.expires>Date.now()+5000 ? gmailWrite.accessToken : "";
+  return gmailWrite && gmailWrite.readToken===token && gmailWrite.expires>Date.now()+5000 ? gmailWrite.accessToken : "";
 }
 function syncConfirmationButtons() {
-  byId("confirmation-authorize").hidden = Boolean(gmailToken());
-  byId("confirmation-send").disabled = confirmationSending || !gmailToken();
+  const enabled=Boolean(gmailToken());
+  byId("confirmation-authorize").hidden = enabled;
+  byId("confirmation-access").textContent=enabled ? "Gmail ist für den Versand freigegeben." :
+    "Für den direkten Versand brauchst du eine separate Gmail-Freigabe. Klicke auf „Gmail-Versand erlauben“.";
+  byId("confirmation-send").disabled = confirmationSending;
   byId("confirmation-draft").disabled = confirmationSending;
 }
 function setConfirmationMode(open) {
@@ -1915,6 +1918,7 @@ function refreshConfirmationTemplate() {
 }
 function renderConfirmationPreview() {
   const values=confirmationForm.elements;
+  byId("confirmation-validation").hidden=true;
   byId("confirmation-preview-recipient").textContent=values.recipients.value.trim() || "[E-Mail-Adresse des Kunden]";
   byId("confirmation-preview-subject").textContent=values.subject.value;
   const preview=byId("confirmation-preview-body");
@@ -2050,7 +2054,8 @@ byId("confirmation-week").onchange=loadConfirmationEvents;
 byId("confirmation-event").onchange=fillConfirmation;
 byId("confirmation-authorize").onclick=()=>{
   const readToken=token,button=byId("confirmation-authorize");
-  if (!readToken || !window.google?.accounts?.oauth2) {confirmationStatus("Verbinde zuerst dein Google-Konto.");return;}
+  if (!readToken || tokenExpires<=Date.now()) {confirmationStatus("Verbinde oder erneuere zuerst oben den Google-Kalender.");byId("connect").focus();return;}
+  if (!window.google?.accounts?.oauth2) {confirmationStatus("Die Google-Anmeldung konnte nicht geladen werden. Lade den Kalender neu.");return;}
   button.disabled=true;
   const done=message=>{button.disabled=false;confirmationStatus(message);syncConfirmationButtons();};
   const client=google.accounts.oauth2.initTokenClient({
@@ -2109,26 +2114,51 @@ function confirmationRaw(to,subject,message,attachment) {
   }
   return base64Text([...headers,...body].join("\r\n")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 }
+const confirmationFieldNames={
+  salutation:"Anrede des Kunden",customer:"Kundenname",recipients:"E-Mail-Adresse des Kunden",date:"Datum",
+  time:"Uhrzeit",sender:"Termin vereinbart von",adviser:"Berater",adviserSalutation:"Anrede des Beraters",
+  adviserPhone:"Telefonnummer des Beraters",subject:"Betreff",message:"Nachricht",driveLink:"Google-Drive-Link",
+};
+function confirmationFieldProblem(field,message) {
+  const panel=field.closest("details");
+  if (panel) panel.open=true;
+  confirmationStatus(message);
+  const summary=byId("confirmation-validation");
+  summary.textContent=message;
+  summary.hidden=false;
+  field.focus();
+  return null;
+}
 function readConfirmation() {
-  const invalid=confirmationForm.querySelector(":invalid");
-  const editor=invalid?.closest("#confirmation-edit");
-  if (editor) editor.open=true;
-  if (!confirmationForm.reportValidity()) return null;
-  const data=new FormData(confirmationForm);
-  if (["customer","adviser","adviserPhone","sender"].some(name=>!String(data.get(name)).trim())) {
-    confirmationStatus("Ergänze Kundenname, Berater, Telefonnummer und Terminierer.");return null;
+  const fields=confirmationForm.elements;
+  const missing=[...fields].filter(field=>field.required && !field.value.trim());
+  if (missing.length) {
+    return confirmationFieldProblem(missing[0],"Es fehlen noch: "+missing.map(field=>confirmationFieldNames[field.name]).join(", ")+".");
   }
-  const recipients=[...new Set(String(data.get("recipients")).split(",").map(value=>value.trim().toLowerCase()).filter(Boolean))];
-  const subject=String(data.get("subject")).trim(), message=String(data.get("message")).trim();
-  if (!recipients.length || recipients.some(email=>! /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email)) || !subject || !message) {
-    confirmationStatus("Prüfe Empfänger, Betreff und Nachricht.");return null;
+  const invalid=[...fields].find(field=>field.validity && !field.validity.valid);
+  if (invalid) {
+    return confirmationFieldProblem(invalid,"Prüfe das Feld „"+(confirmationFieldNames[invalid.name] || invalid.name)+"“. "+invalid.validationMessage);
   }
-  const rawLink=String(data.get("driveLink")).trim();
-  const link=driveAttachmentLink(rawLink);
-  if (rawLink && !link) {confirmationStatus("Gib einen gültigen Google-Drive-Link ein.");return null;}
-  const file=confirmationForm.elements.attachment.files[0];
+  const recipients=[...new Set(fields.recipients.value.split(",").map(value=>value.trim().toLowerCase()).filter(Boolean))];
+  if (!recipients.length || recipients.some(email=>! /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email))) {
+    return confirmationFieldProblem(fields.recipients,"Trage eine gültige Kunden-E-Mail-Adresse ein.");
+  }
+  const subject=fields.subject.value.trim(),message=fields.message.value.trim();
+  const rawLink=fields.driveLink.value.trim(),link=driveAttachmentLink(rawLink);
+  if (rawLink && !link) return confirmationFieldProblem(fields.driveLink,"Gib einen gültigen Google-Drive-Link ein.");
+  const file=fields.attachment.files[0];
   const body=link && !message.includes(link) ? message+"\n\nUnterlagen: "+link : message;
   return {recipients,subject,message:body,file};
+}
+function gmailSendProblem(status) {
+  switch(status) {
+    case 400: return "Gmail hat die Nachricht abgelehnt. Prüfe die Empfängeradresse und den PDF-Anhang oder öffne einen Gmail-Entwurf.";
+    case 401: return "Die Gmail-Freigabe ist abgelaufen. Erlaube den Gmail-Versand erneut und klicke dann auf „Bestätigung senden“.";
+    case 403: return "Gmail hat den Versand für dieses Konto verweigert. Prüfe die Gmail-Freigabe oder öffne einen Gmail-Entwurf.";
+    case 429: return "Das Gmail-Sendelimit ist gerade erreicht. Versuche es später erneut.";
+    default: return status ? "Gmail meldet einen Fehler (HTTP "+status+"). Prüfe „Gesendet“, bevor du es erneut versuchst." :
+      "Der Versand konnte nicht bestätigt werden. Prüfe deinen Gmail-Ordner „Gesendet“, bevor du es erneut versuchst.";
+  }
 }
 byId("confirmation-draft").onclick=()=>{
   const draft=readConfirmation();
@@ -2143,7 +2173,18 @@ confirmationForm.onsubmit=async event=>{
   event.preventDefault();
   if (confirmationSending) return;
   const draft=readConfirmation(),accessToken=gmailToken();
-  if (!draft || !accessToken) {syncConfirmationButtons();return;}
+  if (!draft) return;
+  if (!accessToken) {
+    syncConfirmationButtons();
+    if (!token || tokenExpires<=Date.now()) {
+      confirmationStatus("Verbinde oder erneuere zuerst oben den Google-Kalender. Danach kannst du den Gmail-Versand erlauben.");
+      byId("connect").focus();
+    } else {
+      confirmationStatus("Die Gmail-Freigabe fehlt oder ist abgelaufen. Klicke auf „Gmail-Versand erlauben“ und versuche es erneut.");
+      byId("confirmation-authorize").focus();
+    }
+    return;
+  }
   const pending=activePendingConfirmation;
   confirmationSending=true;
   syncConfirmationButtons();
@@ -2171,15 +2212,13 @@ confirmationForm.onsubmit=async event=>{
     }
     confirmationStatus((sent===1 ? "Terminbestätigung gesendet." : sent+" einzelne Terminbestätigungen gesendet.")+queueProblem);
   } catch(error) {
-    if (error.httpStatus===401) gmailWrite=null;
+    if ([401,403].includes(error.httpStatus)) gmailWrite=null;
     if (sent>0 && pending) {
       const remaining={...pending.data,recipients:draft.recipients.slice(sent).join(", ")};
       try {await pendingRequest("save",pending.id,remaining);}
       catch {byId("pending-status").textContent="Die verbleibenden Empfänger konnten nicht gespeichert werden.";}
     }
-    const consequence=error.httpStatus ? "Gmail hat den Versand abgelehnt (HTTP "+error.httpStatus+"). Du kannst einen Entwurf öffnen." :
-      "Der Versand konnte nicht bestätigt werden. Prüfe deinen Gmail-Ordner „Gesendet“, bevor du es erneut versuchst.";
-    confirmationStatus((sent>0 ? sent+" bereits gesendet. " : "")+consequence);
+    confirmationStatus((sent>0 ? sent+" bereits gesendet. " : "")+gmailSendProblem(error.httpStatus));
   } finally {confirmationSending=false;syncConfirmationButtons();}
 };
 
