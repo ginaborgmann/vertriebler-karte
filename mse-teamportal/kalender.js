@@ -1299,7 +1299,8 @@ function syncBookingSchedulers(preferred="") {
   const prior=select.value || preferred;
   select.replaceChildren(new Option("Terminierer auswählen",""),...schedulerNames().map(name=>new Option(name,name)));
   const match=schedulerNames().find(name=>name.toLocaleLowerCase("de")===prior.toLocaleLowerCase("de"));
-  if (match) select.value=match;
+  if (!match && prior) select.add(new Option(prior,prior));
+  select.value=match || prior;
 }
 function syncConfirmationSigners() {
   byId("confirmation-signers").replaceChildren(...schedulerNames().map(name=>new Option(name,name)));
@@ -1339,6 +1340,69 @@ bookingConfirmationPrompt.onclose=()=>{
   const prepare=prepareSavedBooking;
   prepareSavedBooking=null;
   if (bookingConfirmationPrompt.returnValue==="prepare") prepare?.();
+};
+const bookingCacheKey="mse.booking.customerDraft";
+const bookingCacheFields=["customer","postal","location","customerEmail","customerPhone","sender","notes"];
+const bookingCacheStatus=byId("booking-draft-status");
+function setBookingDraftMenu(open) {
+  byId("booking-draft-options").hidden=!open;
+  byId("booking-draft-menu").setAttribute("aria-expanded",String(open));
+}
+async function bookingCacheOwner() {
+  const credential=localStorage.getItem("employee_portal_session");
+  if (!credential) return "";
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(credential));
+  if (localStorage.getItem("employee_portal_session")!==credential) return "";
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+}
+function readBookingCache(owner) {
+  const draft=JSON.parse(sessionStorage.getItem(bookingCacheKey) || "null");
+  return owner && draft?.owner===owner && draft.fields ? draft.fields : null;
+}
+byId("booking-draft-menu").onclick=()=>setBookingDraftMenu(byId("booking-draft-options").hidden);
+byId("booking-draft-save").onclick=async()=>{
+  const draft=bookingDraft;
+  const fields=Object.fromEntries(bookingCacheFields.map(name=>[name,bookingForm.elements[name].value]));
+  if (!fields.customer.trim() && !fields.location.trim() && !fields.customerEmail.trim() && !bookedCustomerPhone(fields.customerPhone) && !fields.notes.trim()) {
+    bookingCacheStatus.textContent="Gib zuerst Kundendaten oder Notizen ein.";return;
+  }
+  try {
+    const owner=await bookingCacheOwner();
+    if (draft!==bookingDraft || !bookingDialog.open) return;
+    if (!owner) {bookingCacheStatus.textContent="Melde dich erneut an, um den Entwurf zu speichern.";return;}
+    sessionStorage.setItem(bookingCacheKey,JSON.stringify({owner,fields}));
+    bookingCacheStatus.textContent="Kundendaten und Notizen sind in diesem Tab zwischengespeichert.";
+  } catch {bookingCacheStatus.textContent="Der Browser konnte den Entwurf nicht speichern.";}
+};
+byId("booking-draft-restore").onclick=async()=>{
+  const draft=bookingDraft;
+  try {
+    const fields=readBookingCache(await bookingCacheOwner());
+    if (draft!==bookingDraft || !bookingDialog.open) return;
+    if (!fields) {bookingCacheStatus.textContent="In diesem Tab ist kein Entwurf gespeichert.";return;}
+    for (const name of bookingCacheFields) {
+      if (typeof fields[name]!=="string") continue;
+      const input=bookingForm.elements[name];
+      if (name==="sender" && fields[name] && ![...input.options].some(option=>option.value===fields[name])) {
+        input.add(new Option(fields[name],fields[name]));
+      }
+      input.value=fields[name];
+    }
+    syncBookingTitle();
+    showBookingPreview();
+    setBookingDraftMenu(false);
+    bookingCacheStatus.textContent="Kundendaten und Notizen eingefügt.";
+    byId("booking-draft-menu").focus();
+  } catch {bookingCacheStatus.textContent="Der Entwurf konnte nicht geöffnet werden.";}
+};
+byId("booking-draft-remove").onclick=async()=>{
+  try {
+    if (!readBookingCache(await bookingCacheOwner())) {
+      bookingCacheStatus.textContent="In diesem Tab ist kein Entwurf gespeichert.";return;
+    }
+    sessionStorage.removeItem(bookingCacheKey);
+    bookingCacheStatus.textContent="Zwischengespeicherte Kundendaten und Notizen gelöscht.";
+  } catch {bookingCacheStatus.textContent="Der Entwurf konnte nicht gelöscht werden.";}
 };
 function showBookingPreview() {
   if (!bookingDraft) return;
@@ -1406,6 +1470,8 @@ byId("book-proposal").onclick=()=>{
   if (!bookingOffer) return;
   bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
   bookingForm.reset();
+  setBookingDraftMenu(false);
+  bookingCacheStatus.textContent="";
   syncBookingSchedulers(ownConfirmationSignature?.name || "");
   setBookingSchedulerEditor(false);
   loadConfirmationSignatures();

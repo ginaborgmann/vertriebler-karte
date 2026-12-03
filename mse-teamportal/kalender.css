@@ -187,3 +187,10 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 #booking-scheduler-editor button{margin-top:.45rem}
 #booking-scheduler-status:empty{display:none}
 #booking-confirmation-prompt{width:min(33rem,calc(100% - 1rem))}
+
+.booking-customer-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
+.booking-customer-heading h3{margin:0}
+.booking-draft-actions{display:flex;gap:.35rem}
+.booking-draft-actions button{min-width:2.5rem;padding:.3rem .5rem}
+#booking-draft-status{font-size:.86rem;margin:.4rem 0}
+#booking-draft-status:empty{display:none}
