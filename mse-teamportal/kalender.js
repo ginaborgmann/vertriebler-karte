@@ -1348,9 +1348,10 @@ bookingConfirmationPrompt.onclose=()=>{
   const prepare=prepareSavedBooking;
   prepareSavedBooking=null;
   if (bookingConfirmationPrompt.returnValue==="prepare") prepare?.();
+  else byId("pending-confirmations").open=true;
 };
 const bookingCacheKey="mse.booking.customerDraft";
-const bookingCacheFields=["customer","postal","location","customerEmail","customerPhone","sender","notes"];
+const bookingCacheFields=["customer","postal","location","city","customerEmail","customerPhone","sender","notes"];
 const bookingCacheStatus=byId("booking-draft-status");
 function setBookingDraftMenu(open) {
   byId("booking-draft-options").hidden=!open;
@@ -1426,8 +1427,9 @@ function showBookingPreview() {
     line.textContent=value;
     line.hidden=!value;
   };
-  setLine("booking-preview-location",values.location.value.trim());
-  setLine("booking-preview-notes",bookingNotes(new FormData(bookingForm)));
+  const fields=new FormData(bookingForm);
+  setLine("booking-preview-location",bookingAddress(fields));
+  setLine("booking-preview-notes",bookingNotes(fields));
   setLine("booking-preview-invite",values.inviteCustomer.checked ? "Google-Einladung: "+(values.customerEmail.value.trim() || "Kunden-E-Mail fehlt") : "");
   const color=eventColors[values.color.value]?.background;
   const card=byId("booking-preview-card");
@@ -1544,6 +1546,7 @@ byId("booking-permission").onclick=()=>{
   client.requestAccessToken(googleAccount ? {login_hint:googleAccount,prompt:""} : {prompt:"select_account"});
 };
 byId("booking-cancel").onclick=()=>bookingDialog.close();
+bookingDialog.addEventListener("cancel",event=>{if(bookingSaving)event.preventDefault();});
 bookingDialog.addEventListener("cancel",event=>{ if (bookingSaving) event.preventDefault(); });
 function bookedCustomerPhone(value) {
   const input=String(value || "").trim();
@@ -1551,10 +1554,14 @@ function bookedCustomerPhone(value) {
   if (!german) return input;
   return german[1] ? "+49 "+german[1] : "";
 }
+function bookingAddress(fields) {
+  const values=["location","postal","city"].map(key=>String(fields.get(key) || "").trim());
+  return [values[0],values.slice(1).filter(Boolean).join(" ")].filter(Boolean).join(", ");
+}
 function bookingNotes(fields) {
   const details=[["Kundenname","customer"],["Kunden-PLZ","postal"],["Kundenadresse","location"],["Kunden-E-Mail","customerEmail"],["Kundentelefon","customerPhone"],["Termin vereinbart von","sender"]];
   const lines=details.flatMap(([label,key])=>{
-    const value=key==="customerPhone" ? bookedCustomerPhone(fields.get(key)) : String(fields.get(key) || "").trim();
+    const value=key==="location" ? bookingAddress(fields) : key==="customerPhone" ? bookedCustomerPhone(fields.get(key)) : String(fields.get(key) || "").trim();
     return value ? [label+": "+value] : [];
   });
   const notes=String(fields.get("notes") || "").trim();
@@ -1562,7 +1569,7 @@ function bookingNotes(fields) {
 }
 function eventPayload(draft,fields,start,end) {
   return {
-    id:draft.id,summary:measurementTitle(fields.get("customer"),fields.get("postal")),location:String(fields.get("location")).trim(),
+    id:draft.id,summary:measurementTitle(fields.get("customer"),fields.get("postal")),location:bookingAddress(fields),
     description:escapeHtml(bookingNotes(fields)).replace(/\r?\n/g,"<br>"),
     start:{dateTime:new Date(start).toISOString(),timeZone:berlin},
     end:{dateTime:new Date(end).toISOString(),timeZone:berlin},
@@ -1621,11 +1628,19 @@ bookingForm.onsubmit=async event=>{
       }
     }
     byId("booking-success").textContent="Termin im Beraterkalender gespeichert.";
-    bookingDialog.close();
     weekCache.clear();
     pendingWeeks.clear();
     if (selectedCalendar?.id===draft.calendar.id) loadWeek();
-    prepareSavedBooking=()=>openConfirmationForBooking(saved,body,fields,draft.calendar);
+    bookingStatus("Termin gespeichert. Offene Bestätigung wird abgelegt …");
+    const pendingId=body.id;
+    const data=bookingConfirmationData(saved,body,fields,draft.calendar);
+    try {await pendingRequest("save",pendingId,data);}
+    catch {
+      byId("booking-success").textContent="Termin gespeichert. Die offene Bestätigung konnte nicht in der Liste gespeichert werden.";
+      byId("pending-status").textContent="Der neue Eintrag konnte nicht geladen werden.";
+    }
+    prepareSavedBooking=()=>openConfirmationData(data,pendingId);
+    bookingDialog.close();
     bookingConfirmationPrompt.returnValue="skip";
     bookingConfirmationPrompt.showModal();
   } catch(error) {
@@ -1646,6 +1661,47 @@ let confirmationEvents = [];
 let gmailWrite = null;
 let confirmationSending = false;
 let confirmationAppointment = null;
+let activePendingConfirmation = null;
+let pendingEntries=[];
+let pendingOperation=Promise.resolve();
+function renderPendingBoard() {
+  byId("pending-count").textContent=pendingEntries.length ? "("+pendingEntries.length+")" : "";
+  byId("pending-status").textContent=pendingEntries.length ? "" : "Keine offenen Bestätigungen.";
+  byId("pending-list").replaceChildren(...pendingEntries.map(({id,data})=>{
+    const row=document.createElement("li");
+    const name=document.createElement("strong");
+    name.textContent=data.customer || "Termin";
+    const date=document.createElement("span");
+    date.textContent=[String(data.date || "").split("-").reverse().join("."),data.time,data.adviser].filter(Boolean).join(" · ");
+    const open=Object.assign(document.createElement("button"),{type:"button",textContent:"Bestätigung vorbereiten"});
+    open.onclick=()=>openConfirmationData(data,id);
+    const remove=Object.assign(document.createElement("button"),{type:"button",textContent:"Aus Liste entfernen",className:"secondary"});
+    remove.onclick=async()=>{
+      remove.disabled=true;
+      try {await pendingRequest("remove",id);}
+      catch {byId("pending-status").textContent="Eintrag konnte nicht entfernt werden.";remove.disabled=false;}
+    };
+    row.append(name,date,open,remove);
+    return row;
+  }));
+}
+function pendingRequest(operation,id,entry) {
+  const request=pendingOperation.then(async()=>{
+    const result=await window.portalPeople("pending_confirmations",{operation,id,entry});
+    if (result.error || !Array.isArray(result.entries)) throw Error("Offene Bestätigungen sind gerade nicht verfügbar.");
+    pendingEntries=result.entries;
+    renderPendingBoard();
+  });
+  pendingOperation=request.catch(()=>{});
+  return request;
+}
+function loadPendingBoard() {
+  pendingRequest("list").catch(error=>{byId("pending-status").textContent=error.message;});
+}
+document.addEventListener("DOMContentLoaded",loadPendingBoard);
+byId("pending-confirmations").addEventListener("toggle",()=>{
+  if (byId("pending-confirmations").open) loadPendingBoard();
+});
 let ownConfirmationSignature = null;
 let confirmationSignatures = [];
 let signaturesLoaded = false;
@@ -1807,7 +1863,7 @@ function confirmationTemplate({
     ? adviserSalutation+" "+(nameParts.length===2 ? nameParts[1] : adviser)
     : adviser;
   const details=[
-    "📅 Termin: "+formatted,
+    "📅 Termin am: "+formatted,
     "⏰ Uhrzeit: "+(time ? time+" Uhr" : displayTime),
     "👤 Ihr Berater: "+(adviser || "[Vor- und Nachname des Beraters]"),
     "📞 Erreichbar unter: "+(adviserPhone || "[Telefonnummer des Beraters]"),
@@ -1847,7 +1903,7 @@ function refreshConfirmationTemplate() {
   const template=confirmationTemplate({
     customer:values.customer.value.trim(),date:values.date.value,time:values.time.value,sender:values.sender.value.trim(),
     salutation:values.salutation.value,adviser:values.adviser.value.trim(),adviserPhone:values.adviserPhone.value.trim(),
-    appointmentType:values.appointmentType.value,location:linked.location,meet:linked.meet,
+    appointmentType:values.appointmentType.value,location:values.appointmentLocation.value.trim(),meet:linked.meet,
     adviserSalutation:values.adviserSalutation.value,
     signature:values.useCustomSignature.checked ? signatureFor(values.sender.value) : "",
     driveLink:driveAttachmentLink(values.driveLink.value.trim()),
@@ -1861,7 +1917,18 @@ function renderConfirmationPreview() {
   const values=confirmationForm.elements;
   byId("confirmation-preview-recipient").textContent=values.recipients.value.trim() || "[E-Mail-Adresse des Kunden]";
   byId("confirmation-preview-subject").textContent=values.subject.value;
-  byId("confirmation-preview-body").textContent=values.message.value;
+  const preview=byId("confirmation-preview-body");
+  const parts=values.message.value.split(solarBrochureUrl);
+  const content=[document.createTextNode(parts[0])];
+  for (const part of parts.slice(1)) {
+    const link=document.createElement("a");
+    link.href=solarBrochureUrl;
+    link.target="_blank";
+    link.rel="noopener noreferrer";
+    link.textContent="Solar-Broschüre auf Dropbox öffnen";
+    content.push(link,document.createTextNode(part));
+  }
+  preview.replaceChildren(...content);
   byId("confirmation-preview-status").textContent=[...values].some(field=>field.required && !field.value.trim())
     ? "Fehlende Angaben sind in eckigen Klammern markiert."
     : "";
@@ -1913,7 +1980,7 @@ function eventContact(item) {
     customerPhone:String(props.mseCustomerPhone || (rawPhone.replace(/\D/g,"").length>=7 ? rawPhone : "")).trim().slice(0,60),
     recipients};
 }
-function bookingConfirmationData(saved,body,fields) {
+function bookingConfirmationData(saved,body,fields,calendar) {
   const start=new Date(saved.start?.dateTime || body.start.dateTime);
   const contact=eventContact({...body,...saved});
   return {
@@ -1923,13 +1990,17 @@ function bookingConfirmationData(saved,body,fields) {
     recipients:String(fields.get("customerEmail") || contact.recipients).trim(),
     date:dateFormatter.format(start),time:clock.format(start),
     location:saved.location ?? body.location,meet:saved.hangoutLink || "",
+    adviser:adviserName(calendar),adviserPhone:profileFor(calendar)?.phone || "",
   };
 }
-function openConfirmationForBooking(saved,body,fields,calendar) {
-  const data=bookingConfirmationData(saved,body,fields);
+function openConfirmationData(data,pendingId) {
+  activePendingConfirmation=pendingId ? {id:pendingId,data} : null;
   const values=confirmationForm.elements;
   confirmationAppointment=data;
-  fillConfirmationAdviser(calendar,data.meet);
+  fillConfirmationAdviser(null,data.meet);
+  values.adviser.value=data.adviser || "";
+  values.adviserPhone.value=data.adviserPhone || "";
+  values.appointmentLocation.value=data.location || "";
   for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name] || (name==="sender" ? ownConfirmationSignature?.name || "" : values[name].defaultValue);
   byId("confirmation-event").value="";
   byId("confirmation-existing").open=false;
@@ -1942,6 +2013,7 @@ function openConfirmationForBooking(saved,body,fields,calendar) {
   else byId("confirmation-title").scrollIntoView({block:"start"});
 }
 function fillConfirmation() {
+  activePendingConfirmation=null;
   const index=byId("confirmation-event").value;
   const item=index==="" ? null : confirmationEvents[Number(index)];
   if (!item) { confirmationAppointment=null; refreshConfirmationTemplate(); return; }
@@ -1951,6 +2023,7 @@ function fillConfirmation() {
   };
   const values=confirmationForm.elements;
   fillConfirmationAdviser(calendars.find(calendar=>calendar.id===byId("confirmation-calendar").value),confirmationAppointment.meet);
+  values.appointmentLocation.value=confirmationAppointment.location;
   values.date.value=confirmationAppointment.date;
   values.time.value=confirmationAppointment.time;
   const contact=eventContact(item);
@@ -1961,7 +2034,7 @@ function fillConfirmation() {
     "Termin- und Kundendaten übernommen. Bitte prüfe die Empfängeradresse." :
     "Keine eindeutige Kunden-E-Mail gefunden. Bitte gib die passende Adresse ein.";
 }
-for (const name of ["customer","date","time","sender","driveLink","salutation","adviser","adviserPhone","appointmentType","adviserSalutation","useCustomSignature"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
+for (const name of ["customer","date","time","sender","driveLink","salutation","adviser","adviserPhone","appointmentType","adviserSalutation","useCustomSignature","appointmentLocation"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
 for (const name of ["recipients","subject","message"]) confirmationForm.elements[name].oninput=renderConfirmationPreview;
 confirmationForm.elements.adviser.onchange=()=>{
   const fields=confirmationForm.elements;
@@ -2071,6 +2144,7 @@ confirmationForm.onsubmit=async event=>{
   if (confirmationSending) return;
   const draft=readConfirmation(),accessToken=gmailToken();
   if (!draft || !accessToken) {syncConfirmationButtons();return;}
+  const pending=activePendingConfirmation;
   confirmationSending=true;
   syncConfirmationButtons();
   let sent=0;
@@ -2090,9 +2164,19 @@ confirmationForm.onsubmit=async event=>{
       sent++;
       confirmationForm.elements.recipients.value=draft.recipients.slice(sent).join(", ");
     }
-    confirmationStatus(sent===1 ? "Terminbestätigung gesendet." : sent+" einzelne Terminbestätigungen gesendet.");
+    let queueProblem="";
+    if (pending) {
+      try {await pendingRequest("remove",pending.id);activePendingConfirmation=null;}
+      catch {queueProblem=" Der Eintrag konnte nicht aus der Liste entfernt werden.";}
+    }
+    confirmationStatus((sent===1 ? "Terminbestätigung gesendet." : sent+" einzelne Terminbestätigungen gesendet.")+queueProblem);
   } catch(error) {
     if (error.httpStatus===401) gmailWrite=null;
+    if (sent>0 && pending) {
+      const remaining={...pending.data,recipients:draft.recipients.slice(sent).join(", ")};
+      try {await pendingRequest("save",pending.id,remaining);}
+      catch {byId("pending-status").textContent="Die verbleibenden Empfänger konnten nicht gespeichert werden.";}
+    }
     const consequence=error.httpStatus ? "Gmail hat den Versand abgelehnt (HTTP "+error.httpStatus+"). Du kannst einen Entwurf öffnen." :
       "Der Versand konnte nicht bestätigt werden. Prüfe deinen Gmail-Ordner „Gesendet“, bevor du es erneut versuchst.";
     confirmationStatus((sent>0 ? sent+" bereits gesendet. " : "")+consequence);

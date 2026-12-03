@@ -24,6 +24,20 @@ Deno.serve(async request=>{
       if(error)throw error;
       return data ? reply(data) : reply({error:"Bitte melde dich erneut an."},401);
     }
+    if (body.action==="pending_confirmations") {
+      const {operation,id,entry}=body;
+      if (!["list","save","remove"].includes(operation) ||
+          (operation!=="list" && (typeof id!=="string" || !/^[a-f0-9]{32}$/.test(id))) ||
+          (operation==="save" && (!entry || typeof entry!=="object" || Array.isArray(entry) ||
+            new TextEncoder().encode(JSON.stringify(entry)).length>9000))) {
+        return reply({error:"Ungültiger Bestätigungseintrag."},400);
+      }
+      const {data,error}=await db.rpc("portal_pending_confirmations_for_account",{
+        portal_token:body.token,operation,entry_id:id ?? null,entry_data:entry ?? null,
+      });
+      if(error)throw error;
+      return data ? reply({entries:data}) : reply({error:"Bitte melde dich erneut an."},401);
+    }
     const table=db.from("vertriebler");
     if(body.action==="people"){
       const rows=[];

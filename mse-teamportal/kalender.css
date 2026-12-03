@@ -194,3 +194,12 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 .booking-draft-actions button{min-width:2.5rem;padding:.3rem .5rem}
 #booking-draft-status{font-size:.86rem;margin:.4rem 0}
 #booking-draft-status:empty{display:none}
+
+#pending-confirmations{margin:.5rem 0 .85rem;padding:.65rem;background:#14211c;border:1px solid #405448;border-radius:.65rem}
+#pending-confirmations summary{color:#f1d29d;cursor:pointer}
+#pending-status{font-size:.84rem;margin:.5rem 0}
+#pending-status:empty,#pending-list:empty{display:none}
+#pending-list{list-style:none;padding:0;margin:.5rem 0 0;max-height:24rem;overflow:auto}
+#pending-list li{display:grid;gap:.3rem;border-top:1px solid #405448;padding:.55rem 0;overflow-wrap:anywhere}
+#pending-list li span,#pending-list li button{font-size:.83rem}
+#confirmation-preview-body a{color:#154f84;text-decoration:underline}
