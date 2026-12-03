@@ -134,3 +134,34 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 #signature-preview-text{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em}
 @media(max-width:50rem){.confirmation-layout{grid-template-columns:1fr}#signature-panel{grid-row:1}}
 @media(max-width:34rem){.confirmation-fields{grid-template-columns:1fr}}
+
+/* Appointment booking dialog */
+#booking-dialog{width:min(57rem,calc(100% - 1rem));padding:0;overflow:hidden}
+#booking-form{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:calc(100dvh - 2.15rem)}
+.booking-header,.booking-footer{padding:.8rem clamp(.8rem,2.7vw,1.35rem);background:#182721}
+.booking-header{margin:0;display:flex;justify-content:space-between;align-items:center;gap:.65rem 1rem;flex-wrap:wrap;border-bottom:1px solid #405448}
+.booking-header h2,.booking-header p{margin:0}
+.booking-header p{color:#c3d0c8}
+.booking-recipient{display:grid;max-width:100%;padding:.4rem .8rem;border-left:3px solid #e8c58b}
+.booking-recipient span{font-size:.84rem;color:#c3d0c8;overflow-wrap:anywhere}
+.booking-content{overflow:auto;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start;gap:1rem;padding:clamp(.8rem,2.7vw,1.35rem)}
+.booking-fields{display:grid;gap:.65rem;min-width:0}
+.booking-section,.booking-options{padding:.75rem .85rem;background:#14211c;border:1px solid #405448;border-radius:.7rem}
+.booking-section h3{margin:0 0 .45rem;font-size:1.04rem}
+#booking-proposed{margin:0 0 .55rem;font-size:.87rem}
+.booking-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem .75rem}
+.booking-wide{grid-column:1/-1}
+.booking-fields label{font-size:.9rem}
+.booking-fields input,.booking-fields select,.booking-fields textarea{min-width:0;max-width:100%}
+.booking-options summary{cursor:pointer;color:#f1d29d}
+.booking-options[open] summary{margin-bottom:.55rem}
+.booking-options label{display:block;margin:.25rem 0}
+.booking-options textarea{width:100%;font:inherit}
+#booking-preview{position:sticky;top:0;min-width:0;margin:0}
+#booking-preview-card{overflow-wrap:anywhere}
+.booking-footer{border-top:1px solid #405448}
+.booking-footer #booking-status{margin:0 0 .5rem;font-size:.86rem}
+.booking-footer #booking-status:empty{display:none}
+.booking-footer .profile-actions{margin:0}
+@media(max-width:46rem){.booking-content{grid-template-columns:1fr}#booking-preview{position:static}}
+@media(max-width:32rem){.booking-footer button{font-size:.83rem;padding:.45rem .6rem}}

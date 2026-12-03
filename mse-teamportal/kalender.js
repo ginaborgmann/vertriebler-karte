@@ -1308,11 +1308,6 @@ function showBookingPreview() {
 }
 bookingForm.addEventListener("input",showBookingPreview);
 bookingForm.addEventListener("change",showBookingPreview);
-byId("booking-preview-jump").onclick=()=>{
-  const preview=byId("booking-preview");
-  preview.scrollIntoView({block:"start"});
-  preview.focus({preventScroll:true});
-};
 function bookingAdviserEmail(calendar) {
   const email=calendar.primary && googleAccount ? googleAccount : calendar.id;
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !/@(?:[^@]+\.)?calendar\.google\.com$/i.test(email) ? email : "";
@@ -1366,18 +1361,18 @@ byId("book-proposal").onclick=()=>{
   input.value=clock.format(suggestedStart);
   byId("booking-end").value=clock.format(suggestedEnd);
   byId("booking-proposed").textContent=(bookingDraft.proposal.best ? "Bester Vorschlag: " : "Gewählter Vorschlag: ")+
-    clock.format(suggestedStart)+"–"+clock.format(suggestedEnd)+" Uhr. Beginn und Ende sind bearbeitbar.";
+    clock.format(suggestedStart)+"–"+clock.format(suggestedEnd)+" Uhr";
   const {calendar}=bookingDraft;
   const adviserEmail=bookingAdviserEmail(calendar);
   byId("booking-adviser-name").textContent=adviserName(calendar);
   byId("booking-adviser-email").textContent=adviserEmail || "Keine Berater-E-Mail im Kalender hinterlegt";
-  byId("booking-details").textContent=shortDate.format(calendarMidnight(bookingDraft.day))+" · "+bookingDraft.proposal.duration+" Min.";
+  byId("booking-details").textContent=shortDate.format(calendarMidnight(bookingDraft.day));
   bookingStatus(bookingToken() ? "" : "Zum Speichern muss Google den Schreibzugriff freigeben.");
   byId("booking-send").onchange();
   syncBooking();
   showBookingPreview();
   bookingDialog.showModal();
-  bookingDialog.scrollTop=0;
+  byId("booking-content").scrollTop=0;
 };
 byId("booking-send").onchange=()=>{
   const send=byId("booking-send").checked;
