@@ -1677,7 +1677,7 @@ function confirmationTemplate({
       "Guten Tag "+[salutation,customer].filter(Boolean).join(" ")+",",
       "vielen Dank für das angenehme Telefonat und Ihr Interesse an My Solar Express ☀️🌿",
       "Hiermit bestätigen wir Ihnen Ihren persönlichen Beratungstermin wie besprochen:",
-      details.join("\n"),
+      details.join("\n\n"),
       "📘 Vorab für Sie\n\nIm Anhang finden Sie unsere Solar-Broschüre.\n\nDiese gibt Ihnen einen kompakten Überblick über unsere Lösungen und Möglichkeiten – ganz entspannt zur Vorbereitung 🌞🌴\n\n"+solarBrochureUrl+(driveLink ? "\n\n"+driveLink : ""),
       "Bei Fragen vorab können Sie sich jederzeit gerne melden.",
       followUp,
