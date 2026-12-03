@@ -14,6 +14,16 @@ Deno.serve(async request=>{
     if(authError)throw authError;
     if(role!=="employee")return reply({error:"Bitte melde dich mit deinem persönlichen Portal-Konto an."},401);
     if(body.action==="check")return reply({authorized:true});
+    if (body.action==="confirmation_signatures" || body.action==="save_confirmation_signature") {
+      const signature=typeof body.signature==="string" ? body.signature.trim() : "";
+      const saving=body.action==="save_confirmation_signature";
+      if (saving && (!signature || signature.length>1500)) return reply({error:"Gib eine Signatur mit bis zu 1500 Zeichen ein."},400);
+      const {data,error}=await db.rpc("portal_confirmation_signatures",{
+        portal_token:body.token,new_signature:saving ? signature : null,
+      });
+      if(error)throw error;
+      return data ? reply(data) : reply({error:"Bitte melde dich erneut an."},401);
+    }
     const table=db.from("vertriebler");
     if(body.action==="people"){
       const rows=[];

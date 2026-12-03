@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=34" defer></script>
+<script src="kalender.js?v=35" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}#confirmation-form{display:grid;gap:.7rem;margin-top:1rem}#booking-form details{margin:.65rem 0}#booking-form details label{display:block;margin:.25rem 0}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -27,6 +27,14 @@
 </section>
 <section class="panel" id="confirmation-panel" hidden aria-labelledby="confirmation-title">
 <h2 id="confirmation-title">Terminbestätigung senden</h2>
+<details id="signature-panel">
+<summary>Meine Signatur</summary>
+<form id="signature-form">
+<label>Signatur für Terminbestätigungen<textarea name="signature" rows="5" maxlength="1500" required style="width:100%;font:inherit"></textarea></label>
+<button type="submit" class="secondary">Signatur speichern</button>
+</form>
+<p id="signature-status" role="status"></p>
+</details>
 <details id="confirmation-existing">
 <summary>Daten aus einem Kalendertermin übernehmen</summary>
 <div class="fields"><label>Kalender<select id="confirmation-calendar"></select></label><label>Woche ab<input id="confirmation-week" type="date"></label><label>Termin<select id="confirmation-event"></select></label></div>
@@ -38,12 +46,15 @@
 <label>Name des Kunden<input name="customer" maxlength="120" required></label>
 <label>Datum des Termins<input name="date" type="date" required></label>
 <label>Uhrzeit<input name="time" type="time" required></label>
-<label>Termin vereinbart von<input name="sender" maxlength="120" autocomplete="name" required></label>
+<label>Termin vereinbart von<input name="sender" list="confirmation-signers" maxlength="120" autocomplete="name" required></label>
+<datalist id="confirmation-signers"></datalist>
 <label>Telefonnummer des Kunden<input name="customerPhone" type="tel" maxlength="60"></label>
 </div>
 <label>E-Mail-Adressen<input name="recipients" type="email" multiple required></label>
 <label>Betreff<input name="subject" maxlength="160" required></label>
-<label>Nachricht<textarea name="message" rows="9" maxlength="8000" required style="width:100%;font:inherit"></textarea></label>
+<label>Google-Drive-Link (optional)<input name="driveLink" type="url" maxlength="1000" placeholder="https://drive.google.com/…"></label>
+<label>PDF anhängen (optional, bis 10 MB)<input name="attachment" type="file" accept=".pdf,application/pdf"></label>
+<label>Nachricht<textarea name="message" rows="9" maxlength="10000" required style="width:100%;font:inherit"></textarea></label>
 <div class="profile-actions"><button id="confirmation-authorize" type="button" class="secondary">Gmail-Versand erlauben</button><button id="confirmation-send" type="submit" disabled>Bestätigung senden</button><button id="confirmation-draft" type="button" class="secondary">Als Gmail-Entwurf öffnen</button></div>
 </form>
 <p id="confirmation-status" role="status"></p>

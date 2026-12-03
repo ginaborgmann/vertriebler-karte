@@ -1496,6 +1496,60 @@ let confirmationEvents = [];
 let gmailWrite = null;
 let confirmationSending = false;
 let confirmationAppointment = null;
+let ownConfirmationSignature = null;
+let confirmationSignatures = [];
+let signaturesLoaded = false;
+let lastConfirmationMessage = "";
+function signatureFor(name) {
+  const key=name.trim().toLocaleLowerCase("de");
+  if (ownConfirmationSignature?.name.toLocaleLowerCase("de")===key && ownConfirmationSignature.signature) return ownConfirmationSignature.signature;
+  const matches=confirmationSignatures.filter(item=>item.name.toLocaleLowerCase("de")===key);
+  return matches.length===1 ? matches[0].signature : "";
+}
+async function requestSignatures(action,fields={}) {
+  const result=await window.portalPeople(action,fields);
+  if (result.error) throw new Error(result.error.message || "Signatur konnte nicht geladen werden.");
+  return result;
+}
+function applySignatures(result) {
+  ownConfirmationSignature=result.self;
+  confirmationSignatures=result.signatures;
+  signaturesLoaded=true;
+  const names=[...new Set(confirmationSignatures.map(item=>item.name))];
+  byId("confirmation-signers").replaceChildren(...names.map(name=>new Option(name,name)));
+  byId("signature-form").elements.signature.value=result.self.signature || "";
+  const form=confirmationForm.elements;
+  if (!form.sender.value && result.self.signature) form.sender.value=result.self.name;
+  if (!form.message.value || form.message.value===lastConfirmationMessage) refreshConfirmationTemplate();
+}
+async function loadConfirmationSignatures() {
+  try { applySignatures(await requestSignatures("confirmation_signatures")); }
+  catch(error) {byId("signature-status").textContent=error.message;}
+}
+byId("signature-panel").ontoggle=()=>{
+  if (byId("signature-panel").open && !signaturesLoaded) loadConfirmationSignatures();
+};
+byId("signature-form").onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget,button=form.querySelector("button");
+  const status=byId("signature-status");
+  const signature=form.elements.signature.value.trim();
+  if (!signature) {status.textContent="Gib deine Signatur ein.";return;}
+  button.disabled=true;
+  try {
+    applySignatures(await requestSignatures("save_confirmation_signature",{signature}));
+    status.textContent="Deine Signatur wurde gespeichert.";
+  } catch(error) {status.textContent=error.message;}
+  finally {button.disabled=false;}
+};
+function driveAttachmentLink(value) {
+  if (!value) return "";
+  try {
+    const url=new URL(value);
+    return url.protocol==="https:" && !url.username && !url.password &&
+      ["drive.google.com","docs.google.com"].includes(url.hostname) ? url.href : "";
+  } catch {return "";}
+}
 const confirmationStatus = message=>{ byId("confirmation-status").textContent=message; };
 function gmailToken() {
   return gmailWrite?.readToken===token && gmailWrite.expires>Date.now()+5000 ? gmailWrite.accessToken : "";
@@ -1511,7 +1565,7 @@ function setConfirmationMode(open) {
   byId("calendar-mode").setAttribute("aria-pressed",String(!open));
   byId("confirm-mode").setAttribute("aria-pressed",String(open));
   byId("confirmation-panel").hidden=!open;
-  if (open) { syncConfirmationButtons(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
+  if (open) { syncConfirmationButtons(); if (!signaturesLoaded) loadConfirmationSignatures(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
 }
 byId("calendar-mode").onclick=()=>setConfirmationMode(false);
 byId("confirm-mode").onclick=()=>setConfirmationMode(true);
@@ -1553,17 +1607,18 @@ async function loadConfirmationEvents() {
     eventsStatus.textContent = "Diese Termine konnten gerade nicht geladen werden.";
   }
 }
-function confirmationTemplate({customer,date,time,sender,location="",meet=""}) {
+function confirmationTemplate({customer,date,time,sender,location="",meet="",signature="",driveLink=""}) {
   if (!customer || !date || !time || !sender) return null;
   const [year,month,day]=date.split("-");
   const formatted=day+"."+month+"."+year;
   const details=["Datum: "+formatted,"Uhrzeit: "+time+" Uhr"];
   if (location) details.push("Ort: "+location);
   if (meet) details.push("Google Meet: "+meet);
+  if (driveLink) details.push("Unterlagen: "+driveLink);
   return {
     subject:"Terminbestätigung · "+formatted+" um "+time+" Uhr",
     message:"Guten Tag "+customer+",\n\nvielen Dank für das Gespräch. Hiermit bestätige ich Ihren Termin.\n\n"+
-      details.join("\n")+"\n\nFalls Sie den Termin verschieben möchten, antworten Sie bitte auf diese E-Mail.\n\nViele Grüße\n"+sender+"\nMy Solar Express · Terminierung",
+      details.join("\n")+"\n\nFalls Sie den Termin verschieben möchten, antworten Sie bitte auf diese E-Mail.\n\n"+(signature || "Viele Grüße\n"+sender+"\nMy Solar Express · Terminierung"),
   };
 }
 function refreshConfirmationTemplate() {
@@ -1572,10 +1627,12 @@ function refreshConfirmationTemplate() {
   const linked=confirmationAppointment?.date===currentDate && confirmationAppointment.time===currentTime ? confirmationAppointment : {};
   const template=confirmationTemplate({
     customer:values.customer.value.trim(),date:currentDate,time:currentTime,sender:values.sender.value.trim(),
-    location:linked.location,meet:linked.meet,
+    location:linked.location,meet:linked.meet,signature:signatureFor(values.sender.value),
+    driveLink:driveAttachmentLink(values.driveLink.value.trim()),
   });
   values.subject.value=template?.subject || "";
-  values.message.value=template?.message || "";
+  lastConfirmationMessage=template?.message || "";
+  values.message.value=lastConfirmationMessage;
 }
 function bookingContactProperties(fields) {
   const values = {};
@@ -1658,7 +1715,7 @@ function fillConfirmation() {
     "Termin- und Kundendaten übernommen. Bitte prüfe die Empfängeradresse." :
     "Keine eindeutige Kunden-E-Mail gefunden. Bitte gib die passende Adresse ein.";
 }
-for (const name of ["customer","date","time","sender"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
+for (const name of ["customer","date","time","sender","driveLink"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
 byId("confirmation-existing").ontoggle=()=>{
   if (confirmationOpen && byId("confirmation-existing").open) showConfirmationCalendars();
 };
@@ -1690,10 +1747,22 @@ byId("confirmation-authorize").onclick=()=>{
   });
   client.requestAccessToken(googleAccount ? {login_hint:googleAccount,prompt:""} : {prompt:"select_account"});
 };
-function base64Text(text) {
-  return btoa(Array.from(new TextEncoder().encode(text),byte=>String.fromCharCode(byte)).join(""));
+function base64Bytes(bytes) {
+  let binary="";
+  for (let offset=0;offset<bytes.length;offset+=24576) {
+    binary+=String.fromCharCode(...bytes.subarray(offset,offset+24576));
+  }
+  return btoa(binary);
 }
-function confirmationRaw(to,subject,message) {
+const base64Text=text=>base64Bytes(new TextEncoder().encode(text));
+const foldBase64=encoded=>encoded.match(/.{1,76}/g).join("\r\n");
+const confirmationPdfLimit=10000000;
+async function confirmationPdf(file) {
+  if (!/\.pdf$/i.test(file.name) || file.size>confirmationPdfLimit) throw new Error("Wähle eine PDF-Datei mit höchstens 10 MB.");
+  if (await file.slice(0,5).text()!=="%PDF-") throw new Error("Die Datei ist keine gültige PDF.");
+  return {name:file.name,base64:foldBase64(base64Bytes(new Uint8Array(await file.arrayBuffer())))};
+}
+function confirmationRaw(to,subject,message,attachment) {
   const subjectParts=[];
   let part="";
   for (const char of subject.replace(/[\r\n]/g," ")) {
@@ -1702,9 +1771,17 @@ function confirmationRaw(to,subject,message) {
   }
   if (part) subjectParts.push(part);
   const subjectLine=subjectParts.map(piece=>"=?UTF-8?B?"+base64Text(piece)+"?=").join("\r\n ");
-  const content=base64Text(message.replace(/\r?\n/g,"\r\n")).match(/.{1,76}/g).join("\r\n");
-  return base64Text("To: "+to+"\r\nSubject: "+subjectLine+"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"+content)
-    .replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+  const headers=["To: "+to,"Subject: "+subjectLine,"MIME-Version: 1.0"];
+  const body=["Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",
+    foldBase64(base64Text(message.replace(/\r?\n/g,"\r\n")))];
+  if (attachment) {
+    const boundary="portal-"+crypto.randomUUID();
+    const filename=attachment.name.replace(/[^A-Za-z0-9._ -]/g,"_").slice(-120);
+    headers.push('Content-Type: multipart/mixed; boundary="'+boundary+'"',"","--"+boundary);
+    body.push("--"+boundary,"Content-Type: application/pdf","Content-Transfer-Encoding: base64",
+      'Content-Disposition: attachment; filename="'+filename+'"',"",attachment.base64,"--"+boundary+"--","");
+  }
+  return base64Text([...headers,...body].join("\r\n")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 }
 function readConfirmation() {
   if (!confirmationForm.reportValidity()) return null;
@@ -1714,7 +1791,12 @@ function readConfirmation() {
   if (!recipients.length || recipients.some(email=>! /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email)) || !subject || !message) {
     confirmationStatus("Prüfe Empfänger, Betreff und Nachricht.");return null;
   }
-  return {recipients,subject,message};
+  const rawLink=String(data.get("driveLink")).trim();
+  const link=driveAttachmentLink(rawLink);
+  if (rawLink && !link) {confirmationStatus("Gib einen gültigen Google-Drive-Link ein.");return null;}
+  const file=confirmationForm.elements.attachment.files[0];
+  const body=link && !message.includes(link) ? message+"\n\nUnterlagen: "+link : message;
+  return {recipients,subject,message:body,file};
 }
 byId("confirmation-draft").onclick=()=>{
   const draft=readConfirmation();
@@ -1722,6 +1804,7 @@ byId("confirmation-draft").onclick=()=>{
   const query=new URLSearchParams({view:"cm",fs:"1",bcc:draft.recipients.join(","),su:draft.subject,body:draft.message});
   if (googleAccount) query.set("authuser",googleAccount);
   window.open("https://mail.google.com/mail/?"+query,"_blank","noopener,noreferrer");
+  if (draft.file) confirmationStatus("Bitte hänge die PDF im geöffneten Gmail-Entwurf manuell an.");
 };
 confirmationForm.onsubmit=async event=>{
   event.preventDefault();
@@ -1732,11 +1815,17 @@ confirmationForm.onsubmit=async event=>{
   syncConfirmationButtons();
   let sent=0;
   try {
+    let attachment;
+    if (draft.file) {
+      confirmationStatus("PDF wird vorbereitet …");
+      try {attachment=await confirmationPdf(draft.file);}
+      catch(error) {confirmationStatus(error.message || "Die PDF konnte nicht gelesen werden.");return;}
+    }
     for (const to of draft.recipients) {
       confirmationStatus("Bestätigung "+(sent+1)+" von "+draft.recipients.length+" wird gesendet …");
       await request("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
         method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
-        body:JSON.stringify({raw:confirmationRaw(to,draft.subject,draft.message)}),
+        body:JSON.stringify({raw:confirmationRaw(to,draft.subject,draft.message,attachment)}),
       });
       sent++;
       confirmationForm.elements.recipients.value=draft.recipients.slice(sent).join(", ");
