@@ -1280,6 +1280,7 @@ function syncBooking() {
   const valid = Boolean(bookingToken());
   byId("booking-permission").hidden = valid;
   byId("booking-save").disabled = bookingSaving || !valid;
+  byId("booking-save-confirm").disabled = bookingSaving || !valid;
   byId("booking-cancel").disabled = bookingSaving;
 }
 function bookingStart(day,time) {
@@ -1371,6 +1372,7 @@ bookingForm.onsubmit=async event=>{
   const accessToken=bookingToken();
   if (!accessToken) { syncBooking();bookingStatus("Bitte erteile den Schreibzugriff erneut.");return; }
   const draft=bookingDraft;
+  const prepareConfirmation=event.submitter?.id==="booking-save-confirm";
   const fields=new FormData(bookingForm);
   const start=bookingStart(draft.day,String(fields.get("start")));
   if (!Number.isFinite(start) || start<draft.proposal.earliest || start>draft.proposal.latestStart || start<Date.now()) {
@@ -1408,6 +1410,7 @@ bookingForm.onsubmit=async event=>{
     weekCache.clear();
     pendingWeeks.clear();
     if (selectedCalendar?.id===draft.calendar.id) loadWeek();
+    if (prepareConfirmation) openConfirmationForBooking(saved,body,fields);
   } catch(error) {
     if (error.httpStatus===401) {
       bookingWrite=null;
@@ -1506,6 +1509,32 @@ function refreshConfirmationTemplate() {
   });
   values.subject.value=template?.subject || "";
   values.message.value=template?.message || "";
+}
+function bookingConfirmationData(saved,body,fields) {
+  const start=new Date(saved.start?.dateTime || body.start.dateTime);
+  const invited=(saved.attendees ?? body.attendees ?? []).filter(person=>person.email && !person.self && !person.organizer && !person.resource);
+  return {
+    customer:String(fields.get("customer") || "").trim(),
+    sender:String(fields.get("sender") || "").trim(),
+    recipients:String(fields.get("customerEmail") || "").trim() || [...new Set(invited.map(person=>person.email))].join(", "),
+    date:dateFormatter.format(start),time:clock.format(start),
+    location:saved.location ?? body.location,meet:saved.hangoutLink || "",
+  };
+}
+function openConfirmationForBooking(saved,body,fields) {
+  const data=bookingConfirmationData(saved,body,fields);
+  const values=confirmationForm.elements;
+  confirmationAppointment=data;
+  for (const name of ["customer","sender","recipients","date","time"]) values[name].value=data[name];
+  byId("confirmation-event").value="";
+  byId("confirmation-existing").open=false;
+  setConfirmationMode(true);
+  refreshConfirmationTemplate();
+  const missing=["customer","sender","recipients"].find(name=>!values[name].value);
+  confirmationStatus(missing ? "Termin gespeichert. Ergänze die fehlenden Angaben für die Bestätigung." :
+    "Termin gespeichert. Prüfe die vorbereitete Bestätigung vor dem Versand.");
+  if (missing) values[missing].focus();
+  else byId("confirmation-title").scrollIntoView({block:"start"});
 }
 function fillConfirmation() {
   const index=byId("confirmation-event").value;
