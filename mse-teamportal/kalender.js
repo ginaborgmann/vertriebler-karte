@@ -1283,6 +1283,35 @@ function syncBookingTitle() {
 }
 bookingForm.elements.customer.addEventListener("input",syncBookingTitle);
 bookingForm.elements.postal.addEventListener("input",syncBookingTitle);
+function showBookingPreview() {
+  if (!bookingDraft) return;
+  const values=bookingForm.elements;
+  const {day,proposal}=bookingDraft;
+  const start=bookingStart(day,values.start.value);
+  const end=start+proposal.duration*60000;
+  const hour=Number.isFinite(start) ? clock.format(start)+"–"+clock.format(end)+" Uhr" : "Uhrzeit auswählen";
+  byId("booking-preview-time").textContent=shortDate.format(calendarMidnight(day))+" · "+hour;
+  byId("booking-preview-title").textContent=values.title.value || "Aufmaßtermin · Kundenname und PLZ ergänzen";
+  const setLine=(id,value)=>{
+    const line=byId(id);
+    line.textContent=value;
+    line.hidden=!value;
+  };
+  setLine("booking-preview-location",values.location.value.trim());
+  setLine("booking-preview-notes",values.notes.value.trim());
+  const guests=values.send.checked ? values.emails.value.trim() : "";
+  setLine("booking-preview-guests",guests ? "Einladung an "+guests : "");
+  const color=eventColors[values.color.value]?.background;
+  const card=byId("booking-preview-card");
+  card.style.setProperty("--preview-color",/^#[0-9a-f]{6}$/i.test(color ?? "") ? color : "#4ed8ae");
+}
+bookingForm.addEventListener("input",showBookingPreview);
+bookingForm.addEventListener("change",showBookingPreview);
+byId("booking-preview-jump").onclick=()=>{
+  const preview=byId("booking-preview");
+  preview.scrollIntoView({block:"start"});
+  preview.focus({preventScroll:true});
+};
 function bookingStatus(message) { byId("booking-status").textContent=message; }
 function bookingToken() {
   return bookingWrite?.readToken===token && bookingWrite.expires>Date.now()+5000 ? bookingWrite.accessToken : "";
@@ -1318,7 +1347,9 @@ byId("book-proposal").onclick=()=>{
   bookingStatus(bookingToken() ? "" : "Zum Speichern muss Google den Schreibzugriff freigeben.");
   byId("booking-send").onchange();
   syncBooking();
+  showBookingPreview();
   bookingDialog.showModal();
+  bookingDialog.scrollTop=0;
 };
 byId("booking-send").onchange=()=>{
   const send=byId("booking-send").checked;

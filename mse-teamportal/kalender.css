@@ -95,3 +95,12 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 .plan-adviser dt{font-size:.77rem;color:#c9d7cc}.plan-adviser dd{font-size:.91rem;margin:0;color:#ffe5b6;font-weight:650;overflow-wrap:anywhere}
 .plan-adviser .plan-notes{padding-top:.55rem;border-top:1px solid #536e59;margin-top:.7rem;overflow-wrap:anywhere}
 @media(max-width:66rem){.route-search{grid-template-columns:1fr}}
+
+#booking-dialog{max-height:calc(100dvh - 2rem);overflow:auto}
+.booking-preview{margin:1rem 0 .7rem;scroll-margin:.75rem}
+.booking-preview h3{margin:0 0 .45rem;font-size:1rem}
+.booking-preview-card{padding:.75rem .9rem;background:#1a302b;border:1px solid #6ab2a055;
+  border-left:4px solid var(--preview-color,#4ed8ae);border-radius:.65rem;overflow-wrap:anywhere}
+.booking-preview-card p{margin:.22rem 0;white-space:pre-wrap;color:#d0e3db}
+#booking-preview-time{font-size:.84rem}
+#booking-preview-title{display:block;color:#f5fff9;margin:.15rem 0 .3rem}
