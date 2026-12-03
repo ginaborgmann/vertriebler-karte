@@ -1272,6 +1272,17 @@ let bookingOffer = null;
 let bookingDraft = null;
 let bookingWrite = null;
 let bookingSaving = false;
+function measurementTitle(customer,postal) {
+  const name=String(customer ?? "").trim().replace(/\s+/g," ");
+  const zip=String(postal ?? "").trim();
+  return name && /^\d{5}$/.test(zip) ? zip+" – Aufmaßtermin – "+name : "";
+}
+function syncBookingTitle() {
+  const {customer,postal,title}=bookingForm.elements;
+  title.value=measurementTitle(customer.value,postal.value);
+}
+bookingForm.elements.customer.addEventListener("input",syncBookingTitle);
+bookingForm.elements.postal.addEventListener("input",syncBookingTitle);
 function bookingStatus(message) { byId("booking-status").textContent=message; }
 function bookingToken() {
   return bookingWrite?.readToken===token && bookingWrite.expires>Date.now()+5000 ? bookingWrite.accessToken : "";
@@ -1294,6 +1305,8 @@ byId("book-proposal").onclick=()=>{
   bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
   bookingForm.reset();
   bookingForm.elements.location.value=bookingDraft.postal;
+  bookingForm.elements.postal.value=bookingDraft.postal;
+  syncBookingTitle();
   const colors=byId("booking-color");
   const names=["Lavendel","Salbei","Traube","Flamingo","Banane","Mandarine","Pfau","Graphit","Blaubeere","Basilikum","Tomate"];
   colors.replaceChildren(new Option("Kalenderstandard",""),...Object.keys(eventColors).map(id=>new Option(names[Number(id)-1] || "Farbe "+id,id)));
@@ -1346,7 +1359,7 @@ function eventPayload(draft,fields,start) {
   const end=start+draft.proposal.duration*60000;
   const guests=fields.get("send") ? [...new Set(String(fields.get("emails")).split(",").map(email=>email.trim().toLowerCase()).filter(Boolean))] : [];
   return {
-    id:draft.id,summary:String(fields.get("title")).trim(),location:String(fields.get("location")).trim(),
+    id:draft.id,summary:measurementTitle(fields.get("customer"),fields.get("postal")),location:String(fields.get("location")).trim(),
     description:String(fields.get("notes")).trim(),
     start:{dateTime:new Date(start).toISOString(),timeZone:berlin},
     end:{dateTime:new Date(end).toISOString(),timeZone:berlin},
@@ -1380,7 +1393,7 @@ bookingForm.onsubmit=async event=>{
     bookingStatus("Wähle einen zukünftigen Start innerhalb des vorgeschlagenen Zeitfensters.");return;
   }
   const body=eventPayload(draft,fields,start);
-  if (!body.summary || (fields.get("send") && !body.attendees?.length)) { bookingStatus("Bitte prüfe Titel und E-Mail-Adressen.");return; }
+  if (!body.summary || (fields.get("send") && !body.attendees?.length)) { bookingStatus("Bitte prüfe Kundennamen, fünfstellige PLZ und gegebenenfalls die E-Mail-Adressen.");return; }
   const headers={Authorization:"Bearer "+accessToken};
   const url=calendarBase+"calendars/"+encodeURIComponent(draft.calendar.id)+"/events";
   bookingSaving=true;
