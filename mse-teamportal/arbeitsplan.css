@@ -1,0 +1,134 @@
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#091721;color:#f1f5f7;--gold:#f2cd96;--line:#a8c7d642}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{position:relative;isolation:isolate;margin:0;min-height:100vh;background:#091721}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  linear-gradient(180deg,#050e1816,#07111b32 45%,#07111b8c),
+  url("arbeitsplan-bahnhofsuhr.jpg") center 35% / cover no-repeat}
+@media(max-width:40rem){body::before{background-position:center,79% top}}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem clamp(1rem,4vw,3rem);background:#0b1926a8;border-bottom:1px solid var(--line)}
+nav,.actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+nav{gap:1.2rem}
+a{color:var(--gold);text-underline-offset:.2em}
+main{width:min(69rem,100% - 2rem);margin:auto;padding:clamp(2rem,7vh,4.5rem) 0 4rem}
+h1{font:500 clamp(2.4rem,5vw,4.4rem)/1 Georgia,serif;letter-spacing:-.04em;margin:0 0 1.65rem;text-shadow:0 .12em .5em #000}
+h2{font-size:clamp(1.25rem,3vw,1.65rem);margin:0}
+.panel,dialog{background:#102333a8;border:1px solid var(--line);border-radius:1rem;padding:clamp(.75rem,1.45vw,1.1rem);margin-bottom:1rem}
+dialog{background:#132635eb;color:inherit;margin:auto;width:min(34rem,100% - 2rem)}
+dialog::backdrop{background:#07111ded}
+.fields{display:flex;flex-wrap:wrap;align-items:end;gap:.7rem;margin-top:1rem}
+dialog .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+dialog .actions{grid-column:1/-1}
+label{display:grid;gap:.35rem;font-size:.88rem;font-weight:650}
+input,select,button{font:inherit;min-width:0;border:1px solid var(--line);border-radius:.55rem;padding:.54rem .72rem}
+input,select{background:#0c1c2a;color:#fff}
+button{color:#21190d;background:var(--gold);font-weight:680;cursor:pointer}
+button.secondary,.shift{color:#f1f5f7;background:#233d4dcc}
+button:disabled{opacity:.55;cursor:wait}
+button:hover:not(:disabled){filter:brightness(1.16)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.85rem}
+.weekdays,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.28rem}
+.weekdays{margin-bottom:.4rem;color:#bacdd7;font-size:.85rem}
+.weekdays span{padding-left:.45rem}
+.day{min-width:0;min-height:3.4rem;background:#10212e69;border:1px solid #bfddeb26;border-radius:.55rem;padding:.32rem}
+.day-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.2rem;gap:.25rem;font-size:.85rem;color:#dce9ef}
+.day-head button{padding:.02rem .35rem}
+.day time[aria-current=date]{color:var(--gold);font-weight:750}
+.day-weekday{display:none}
+.shifts{display:grid;gap:.23rem}
+.shift{text-align:left;display:grid;gap:.08rem;padding:.24rem .32rem;border:1px solid #afcbd644;border-left:3px solid #d7ae77;border-radius:.38rem;overflow-wrap:anywhere;font-size:.83rem}
+.shift[data-shift="early"]{background:#214849cc;border-left-color:#91d5cf}
+.shift[data-shift="middle"]{border-left-color:#88bfc5}
+.shift[data-shift="late"]{background:#353955cc;border-left-color:#c3b9eb}
+.shift[data-shift="night"]{border-left-color:#78a9c7}
+.shift small{color:#d2dfe7;font-size:.75rem}
+.shift strong{font-weight:680}
+#login-status:empty,#admin-status:empty,#editor-status:empty{display:none}
+#plan-status{color:#c5d8e2}
+@media(max-width:49rem){
+  .weekdays,.offset{display:none}
+  .days{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .day-weekday{display:inline}
+  .day{min-height:3.1rem}
+}
+@media(max-width:32rem){.days,dialog .fields{grid-template-columns:1fr}}
+
+#people-admin{margin-top:1rem}
+#people-admin summary{cursor:pointer;color:var(--gold);font-weight:680}
+#person-status:empty{display:none}
+.shift[data-kind="sick"],.shift[data-kind="absence"]{border-left-color:#d6a5a0}
+.shift[data-kind="vacation"]{border-left-color:#89c6bd}
+
+#series-days{grid-column:1/-1;margin:0;padding:.65rem .8rem;border:1px solid var(--line);border-radius:.6rem}
+.weekday-choices{display:flex;flex-wrap:wrap;gap:.45rem .8rem}
+.weekday-choices label{display:flex;align-items:center;gap:.2rem}
+.weekday-choices input{accent-color:var(--gold)}
+#series-preview{margin:.5rem 0 0;color:#c5d8e2;font-size:.86rem}
+
+.calendar-options{display:flex;flex-wrap:wrap;align-items:end;gap:.7rem 1.15rem;margin-top:1rem}
+.schedule-legend{display:flex;flex-wrap:wrap;gap:.5rem;font-size:.8rem}
+.schedule-legend span{border-radius:.5rem;padding:.42rem .6rem;border-left:3px solid}
+.legend-early{background:#214849;border-color:#91d5cf!important}
+.legend-late{background:#353955;border-color:#c3b9eb!important}
+#actual-times{grid-column:1/-1;min-width:0;margin:0;padding:.65rem .8rem;border:1px solid var(--line);border-radius:.6rem}
+.actual-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.danger{background:#622e31;color:#fff4f2;border-color:#dc969a66}
+.shift .actual{color:#ffdfaa}
+@media(max-width:32rem){.actual-inputs{grid-template-columns:1fr}}
+
+.plan-footer{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
+#export-status:empty{display:none}
+.time-balances{display:flex;flex-wrap:wrap;gap:.45rem .7rem;margin:0 0 .85rem}
+.time-balances h3{margin:0;width:100%;font-size:.92rem}
+.time-balances span{padding:.32rem .55rem;border-radius:.42rem;background:#1c3444;font-size:.82rem}
+.delta-positive{color:#b4edaf}
+.delta-negative{color:#ffc3b5}
+.print-only{display:none}
+@media print{
+  @page{size:A4 portrait;margin:13mm}
+  :root{color-scheme:light}
+  body{min-height:0;background:#fff;color:#161616}
+  .top,main,dialog{display:none!important}
+  .print-only{display:block;font:10pt/1.35 system-ui,sans-serif}
+  .print-only h1{margin:0 0 3mm;font:700 19pt/1.2 system-ui,sans-serif}
+  .print-only p{margin:0 0 4mm}
+  .print-only table{width:100%;border-collapse:collapse}
+  .print-only thead{display:table-header-group}
+  .print-only tr{break-inside:avoid}
+  .print-only th,.print-only td{padding:2mm;text-align:left;border-bottom:1px solid #999;overflow-wrap:anywhere}
+  .print-only th{border-bottom:1px solid #333}
+}
+
+.day.holiday{background:#352c23a6;border-color:#c49c64aa}
+.day.holiday time,.holiday-name{color:#f2cd96}
+.holiday-name{margin:.16rem 0 .45rem;font-size:.73rem;font-weight:650;overflow-wrap:anywhere}
+.legend-holiday{background:#352c23;border-color:#c49c64}
+
+#drag-hint{margin:.5rem 0;color:#c7dae5;font-size:.83rem}
+.shift[draggable=true]{cursor:grab}
+.shift[draggable=true]:active{cursor:grabbing}
+.shift.is-dragging{opacity:.55}
+.day.drop-target,.shift.drop-target{outline:2px solid #e8ca91;outline-offset:-2px}
+.shift-name{display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.shift .shift-name::before{content:"";display:inline-block;margin-right:.32rem;width:.46rem;height:.46rem;border-radius:50%;background:var(--person-color,#c7cdbc);outline:1px solid #e6e8df77}
+
+@media(min-width:49.01rem){
+  .days.with-week-actions,.weekdays.with-week-actions{grid-template-columns:2.1rem repeat(7,minmax(0,1fr))}
+  .weekdays.with-week-actions::before{content:""}
+}
+.week-control{position:relative;align-self:start;min-width:0}
+.week-gear{width:2rem;height:2rem;padding:0;display:grid;place-items:center;font-size:1.04rem}
+.week-menu{position:absolute;z-index:3;top:calc(100% + .22rem);left:0;display:grid;gap:.22rem;width:max-content;
+  max-width:min(16rem,calc(100vw - 3.5rem));padding:.35rem;background:#183040;border:1px solid var(--line);border-radius:.5rem;
+  box-shadow:0 .7rem 1.8rem #0008}
+.week-menu button{padding:.35rem .55rem;text-align:left;background:transparent;color:inherit;border-color:transparent;font-size:.84rem}
+.week-menu button:not(:disabled):hover,.week-menu button:focus-visible{background:#2a495d}
+@media(max-width:49rem){.week-control{grid-column:1/-1}}
+
+.person-color-form{display:flex;align-items:end;gap:.45rem;flex-wrap:wrap}
+.person-color-form input{width:3.1rem;height:2.55rem;padding:.2rem;cursor:pointer}
+#person-color-status{font-size:.82rem;color:#c7dae5;align-self:center}
+#person-color-status:empty{display:none}
+
+@media print{body::before{display:none}}

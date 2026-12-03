@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kalender &amp; Fahrzeiten · My Solar Express</title>
+<link rel="stylesheet" href="kalender.css?v=20">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
+<script src="config.js?v=50" defer></script>
+<script src="https://accounts.google.com/gsi/client" defer></script>
+<script src="kalender-config.js?v=2" defer></script>
+<script src="kalender.js?v=26" defer></script>
+<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
+</head>
+<body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
+<header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
+<main>
+<section class="panel">
+  <button id="connect" type="button">Google-Kalender verbinden</button>
+  <button id="disconnect" type="button" class="secondary" hidden>Verbindung trennen</button>
+  <button id="shared-reauth" class="secondary" type="button" hidden>Google-Firmenkonto für Teamprofile bestätigen</button>
+  <p id="shared-status" class="muted" role="status"></p>
+  <p id="status" role="status">Verbinde dein Google-Konto, um freigegebene Kalender zu sehen.</p>
+</section>
+<div id="workspace" class="calendar-layout" hidden>
+  <aside class="panel advisers" aria-labelledby="advisers-title">
+    <h2 id="advisers-title">Berater und Kalender</h2>
+    <label class="adviser-search">Berater suchen<input id="filter" type="search" autocomplete="off"></label>
+    <div id="calendars" aria-label="Beraterkalender"></div>
+  </aside>
+  <div class="calendar-main">
+    <section class="panel route-search" aria-labelledby="plan-title">
+      <div class="plan-inputs">
+      <h2 id="plan-title">Neuen Termin planen</h2>
+      <form id="planner" novalidate>
+        <div class="fields">
+          <label>Neue PLZ<input id="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="z. B. 44227" required></label>
+          <label>Termindauer (Minuten)<input id="duration" type="number" min="5" max="480" step="1" value="60" required></label>
+        </div>
+        <p class="muted">Fahrzeiten sind Schätzungen auf PLZ-Ebene. Für die Berechnung werden PLZ und Koordinaten an Karten- und Routendienste übermittelt.</p>
+        <button id="calculate">Woche prüfen</button><p id="plan-status" role="status" class="muted"></p><p class="muted">Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></p>
+      </form>
+      </div>
+      <aside class="plan-adviser" id="plan-adviser" aria-label="Vorgaben des ausgewählten Beraters"></aside>
+    </section>
+    <section class="panel week-panel" aria-labelledby="calendar-title">
+      <div class="week-toolbar">
+        <h2 id="calendar-title">Kalender</h2>
+        <div class="week-controls">
+          <button type="button" class="secondary" id="week-view" aria-pressed="true">Woche</button>
+          <button type="button" class="secondary" id="day-view" aria-pressed="false">Tag</button>
+          <button type="button" class="secondary" id="prev" aria-label="Vorherige Woche">‹</button>
+          <button type="button" class="secondary" id="today">Heute</button>
+          <button type="button" class="secondary" id="next" aria-label="Nächste Woche">›</button>
+        </div>
+      </div>
+      <p id="week-status" class="muted" role="status"></p>
+      <button id="week-retry" type="button" class="secondary" hidden>Woche erneut laden</button>
+      <p class="muted calendar-legend"><span>■</span> Passt mit gerundeter Fahrzeit <span class="legend-tight">■</span> Knapp: passt nach Schätzung <span class="legend-best">★</span> Bester Vorschlag <span style="color:#e6aaa9">■</span> Außerhalb der Terminstartzeiten</p>
+      <div id="week"></div>
+
+    </section>
+    <section class="panel journey-panel" id="journey" aria-labelledby="journey-heading" hidden>
+      <h2 id="journey-heading">Tagesroute</h2>
+      <div class="journey-controls">
+        <label>Start-PLZ<input id="journey-home" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="PLZ eingeben"></label>
+        <label id="journey-option-label" hidden>Vorgeschlagener Termin<select id="journey-option"></select></label>
+        <button id="journey-refresh" type="button" class="secondary">Route neu berechnen</button>
+      </div>
+      <p class="muted" id="journey-source"></p>
+      <div id="journey-fit-summary"></div>
+      <p id="journey-status" role="status"></p>
+      <div id="journey-map" role="region" aria-label="Karte der Tagesroute"></div>
+      <ol id="journey-stops" class="journey-stops"></ol>
+      <div id="journey-review"></div>
+    </section>
+  </div>
+</div>
+</main>
+<dialog id="adviser-dialog" aria-labelledby="profile-title">
+  <form id="adviser-profile">
+    <h2 id="profile-title">Beraterprofil</h2>
+    <div class="fields">
+      <label>Name<input id="profile-name" type="text" maxlength="100" required></label>
+      <label>Telefon<input id="profile-phone" type="tel" maxlength="30"></label>
+      <label>Start-PLZ<input id="profile-postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Aus der Vertrieblerkarte"></label>
+      <label>Standard-Termindauer (Min.)<input id="profile-duration" type="number" min="5" max="480" required></label>
+      <label>Erster Terminstart<input id="profile-start" type="time" required></label>
+      <label>Letzter Terminstart<input id="profile-end" type="time" required></label>
+      <label>Terminzeit laut Vorgabe bis<input id="profile-window-end" type="time"></label>
+      <label>Samstag: erster Terminstart<input id="profile-sat-start" type="time"></label>
+      <label>Samstag: letzter Terminstart<input id="profile-sat-end" type="time"></label>
+      <label>Max. Kundentermine pro Tag<input id="profile-max-day" type="number" min="1" max="50"></label>
+      <label>Hinweise<input id="profile-note" type="text" maxlength="220"></label>
+    </div>
+    <fieldset><legend>Arbeitstage</legend><div class="profile-days">
+      <label><input type="checkbox" name="workday" value="1">Mo</label>
+      <label><input type="checkbox" name="workday" value="2">Di</label>
+      <label><input type="checkbox" name="workday" value="3">Mi</label>
+      <label><input type="checkbox" name="workday" value="4">Do</label>
+      <label><input type="checkbox" name="workday" value="5">Fr</label>
+      <label><input type="checkbox" name="workday" value="6">Sa</label>
+      <label><input type="checkbox" name="workday" value="0">So</label>
+    </div></fieldset>
+    <p class="muted">Änderungen gelten für alle im Team. Leere Limitfelder bedeuten: kein Limit. Für Vorschläge gelten erster und letzter Terminstart.</p>
+    <p id="profile-error" role="alert"></p>
+    <div class="profile-actions">
+      <button type="submit" id="profile-save">Für das Team speichern</button>
+      <button id="profile-cancel" type="button" class="secondary">Abbrechen</button>
+    </div>
+  </form>
+</dialog>
+</body></html>

@@ -1,0 +1,41 @@
+import {createClient} from "npm:@supabase/supabase-js@2.49.4";
+const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const headers={"Access-Control-Allow-Origin":"https://ginaborgmann.github.io","Access-Control-Allow-Headers":"content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
+const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{headers,status});
+Deno.serve(async request=>{
+  if(request.method==="OPTIONS")return new Response(null,{headers,status:204});
+  if(request.method!=="POST")return reply({error:"POST erforderlich."},405);
+  let body;
+  try {const raw=await request.text();if(raw.length>150000)return reply({error:"Anfrage zu groß."},413);body=JSON.parse(raw);}
+  catch{return reply({error:"Ungültige Anfrage."},400);}
+  if(typeof body?.token!=="string"||! /^[a-f0-9]{64}$/.test(body.token))return reply({error:"Bitte melde dich an."},401);
+  try{
+    const {data:role,error:authError}=await db.rpc("academy_portal_role",{session_token:body.token});
+    if(authError)throw authError;
+    if(role!=="employee")return reply({error:"Bitte melde dich mit deinem persönlichen Portal-Konto an."},401);
+    if(body.action==="check")return reply({authorized:true});
+    const table=db.from("vertriebler");
+    if(body.action==="people"){
+      const rows=[];
+      for(let offset=0;;offset+=500){
+        const {data,error}=await db.from("vertriebler").select("id,name,plz,lat,lon").order("name").order("id").range(offset,offset+499);
+        if(error)throw error;
+        rows.push(...data);
+        if(data.length<500)return reply({data:rows});
+      }
+    }
+    if(body.action==="insert"){
+      if(!Array.isArray(body.rows)||!body.rows.length||body.rows.length>1000||body.rows.some((p: any)=>!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>240||typeof p.plz!=="string"||!/^\d{5}$/.test(p.plz)||!Number.isFinite(p.lat)||Math.abs(p.lat)>90||!Number.isFinite(p.lon)||Math.abs(p.lon)>180))return reply({error:"Ungültige Vertrieblerdaten."},400);
+      const {error}=await table.insert(body.rows.map(({name,plz,lat,lon}: any)=>({name,plz,lat,lon})));
+      if(error)throw error;
+      return reply({saved:true});
+    }
+    if(body.action==="delete"){
+      if(!Number.isSafeInteger(body.id)||body.id<1)return reply({error:"Ungültiger Eintrag."},400);
+      const {error}=await table.delete().eq("id",body.id);
+      if(error)throw error;
+      return reply({deleted:true});
+    }
+    return reply({error:"Unbekannte Aktion."},400);
+  }catch(error){console.error("Portal request failed",error instanceof Error?error.message:"backend error");return reply({error:"Das Portal ist gerade nicht erreichbar."},503);}
+});
