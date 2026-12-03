@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=21">
+<link rel="stylesheet" href="kalender.css?v=22">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=36" defer></script>
+<script src="kalender.js?v=37" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
-<style>main[data-confirmation-mode] #workspace{display:none!important}#confirmation-form{display:grid;gap:.7rem;margin-top:1rem}.booking-adviser{display:grid;gap:.22rem;padding:.7rem .85rem;margin:.5rem 0;border:1px solid currentColor;border-radius:.65rem;overflow-wrap:anywhere}.booking-adviser>span{font-size:.875rem}#booking-form details{margin:.65rem 0}#booking-form details label{display:block;margin:.25rem 0}</style></head>
+<style>main[data-confirmation-mode] #workspace{display:none!important}.booking-adviser{display:grid;gap:.22rem;padding:.7rem .85rem;margin:.5rem 0;border:1px solid currentColor;border-radius:.65rem;overflow-wrap:anywhere}.booking-adviser>span{font-size:.875rem}#booking-form details{margin:.65rem 0}#booking-form details label{display:block;margin:.25rem 0}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
 <main>
@@ -27,37 +27,58 @@
 </section>
 <section class="panel" id="confirmation-panel" hidden aria-labelledby="confirmation-title">
 <h2 id="confirmation-title">Terminbestätigung senden</h2>
-<details id="signature-panel">
-<summary>Meine Signatur</summary>
-<form id="signature-form">
-<label>Signatur für Terminbestätigungen<textarea name="signature" rows="5" maxlength="1500" required style="width:100%;font:inherit"></textarea></label>
-<button type="submit" class="secondary">Signatur speichern</button>
-</form>
-<p id="signature-status" role="status"></p>
-</details>
+<div class="confirmation-layout">
+<form id="confirmation-form">
+<section class="confirmation-card" aria-labelledby="recipient-heading">
+<h3 id="recipient-heading">Kunde und Termin</h3>
 <details id="confirmation-existing">
-<summary>Daten aus einem Kalendertermin übernehmen</summary>
-<div class="fields"><label>Kalender<select id="confirmation-calendar"></select></label><label>Woche ab<input id="confirmation-week" type="date"></label><label>Termin<select id="confirmation-event"></select></label></div>
+<summary>Aus Kalender übernehmen</summary>
+<div class="confirmation-fields">
+<label>Kalender<select id="confirmation-calendar"></select></label>
+<label>Woche ab<input id="confirmation-week" type="date"></label>
+<label>Termin<select id="confirmation-event"></select></label>
+</div>
 <p id="confirmation-events-status" role="status"></p>
 </details>
-<form id="confirmation-form">
-<h3>E-Mail-Terminbestätigung</h3>
-<div class="fields">
+<div class="confirmation-fields">
 <label>Name des Kunden<input name="customer" maxlength="120" required></label>
-<label>Datum des Termins<input name="date" type="date" required></label>
+<label>E-Mail-Adresse des Kunden<input name="recipients" type="email" multiple required></label>
+<label>Datum<input name="date" type="date" required></label>
 <label>Uhrzeit<input name="time" type="time" required></label>
 <label>Termin vereinbart von<input name="sender" list="confirmation-signers" maxlength="120" autocomplete="name" required></label>
-<datalist id="confirmation-signers"></datalist>
-<label>Telefonnummer des Kunden<input name="customerPhone" type="tel" maxlength="60"></label>
+<label>Telefonnummer (optional)<input name="customerPhone" type="tel" maxlength="60"></label>
 </div>
-<label>E-Mail-Adressen<input name="recipients" type="email" multiple required></label>
+<datalist id="confirmation-signers"></datalist>
+</section>
+<section class="confirmation-card" aria-labelledby="message-heading">
+<h3 id="message-heading">E-Mail-Vorschau</h3>
 <label>Betreff<input name="subject" maxlength="160" required></label>
-<label>Google-Drive-Link (optional)<input name="driveLink" type="url" maxlength="1000" placeholder="https://drive.google.com/…"></label>
-<label>PDF anhängen (optional, bis 10 MB)<input name="attachment" type="file" accept=".pdf,application/pdf"></label>
-<label>Nachricht<textarea name="message" rows="9" maxlength="10000" required style="width:100%;font:inherit"></textarea></label>
+<label>Nachricht<textarea name="message" rows="10" maxlength="10000" required></textarea></label>
+<details class="confirmation-attachments">
+<summary>PDF oder Google-Drive-Link hinzufügen</summary>
+<label>Google-Drive-Link<input name="driveLink" type="url" maxlength="1000" placeholder="https://drive.google.com/…"></label>
+<label>PDF bis 10 MB<input name="attachment" type="file" accept=".pdf,application/pdf"></label>
+</details>
 <div class="profile-actions"><button id="confirmation-authorize" type="button" class="secondary">Gmail-Versand erlauben</button><button id="confirmation-send" type="submit" disabled>Bestätigung senden</button><button id="confirmation-draft" type="button" class="secondary">Als Gmail-Entwurf öffnen</button></div>
-</form>
 <p id="confirmation-status" role="status"></p>
+</section>
+</form>
+<details id="signature-panel" class="confirmation-card" open>
+<summary><span>Meine Signatur</span><span id="signature-state"></span></summary>
+<form id="signature-form">
+<label>Deine Signatur<textarea name="signature" rows="5" maxlength="1500" placeholder="Viele Grüße" required disabled></textarea></label>
+<div class="profile-actions">
+<button id="signature-save" type="submit" disabled>Signatur speichern</button>
+<button id="signature-example" type="button" class="secondary" disabled>Vorlage einsetzen</button>
+</div>
+<p id="signature-status" role="status"></p>
+<figure class="signature-preview">
+<figcaption>So erscheint sie in der E-Mail</figcaption>
+<div id="signature-preview-text"></div>
+</figure>
+</form>
+</details>
+</div>
 </section>
 <div id="workspace" class="calendar-layout" hidden>
   <aside class="panel advisers" aria-labelledby="advisers-title">

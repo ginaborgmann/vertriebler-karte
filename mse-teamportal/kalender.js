@@ -1519,36 +1519,73 @@ async function requestSignatures(action,fields={}) {
   if (result.error) throw new Error(result.error.message || "Signatur konnte nicht geladen werden.");
   return result;
 }
+const signatureForm=byId("signature-form");
+const signatureInput=signatureForm.elements.signature;
+const signatureSave=byId("signature-save");
+const signatureExample=byId("signature-example");
+const signatureStatus=byId("signature-status");
+let signatureLoading=false;
+let signatureSaving=false;
+function defaultConfirmationSignature(name) {
+  return ["Viele Grüße",name,"My Solar Express · Terminierung"].filter(Boolean).join("\n");
+}
+function syncSignatureEditor() {
+  const draft=signatureInput.value.trim();
+  const saved=ownConfirmationSignature?.signature || "";
+  const locked=signatureLoading || signatureSaving || !signaturesLoaded;
+  signatureInput.disabled=locked;
+  signatureExample.disabled=locked || Boolean(draft);
+  signatureSave.disabled=locked || !draft || draft===saved;
+  byId("signature-state").textContent=signatureLoading ? "Wird geladen" :
+    signatureSaving ? "Wird gespeichert" : draft!==saved ? "Ungespeichert" :
+    !signaturesLoaded ? "" : saved ? "Gespeichert" : "Noch keine Signatur";
+  byId("signature-preview-text").textContent=draft || defaultConfirmationSignature(ownConfirmationSignature?.name);
+}
 function applySignatures(result) {
   ownConfirmationSignature=result.self;
   confirmationSignatures=result.signatures;
   signaturesLoaded=true;
   const names=[...new Set(confirmationSignatures.map(item=>item.name))];
   byId("confirmation-signers").replaceChildren(...names.map(name=>new Option(name,name)));
-  byId("signature-form").elements.signature.value=result.self.signature || "";
+  signatureInput.value=result.self.signature || "";
   const form=confirmationForm.elements;
   if (!form.sender.value && result.self.signature) form.sender.value=result.self.name;
   if (!form.message.value || form.message.value===lastConfirmationMessage) refreshConfirmationTemplate();
+  syncSignatureEditor();
 }
 async function loadConfirmationSignatures() {
-  try { applySignatures(await requestSignatures("confirmation_signatures")); }
-  catch(error) {byId("signature-status").textContent=error.message;}
+  if (signatureLoading || signaturesLoaded) return;
+  signatureLoading=true;
+  signatureStatus.textContent="";
+  syncSignatureEditor();
+  try {applySignatures(await requestSignatures("confirmation_signatures"));}
+  catch(error) {signatureStatus.textContent=error.message+" Öffne den Bereich erneut, um es noch einmal zu versuchen.";}
+  finally {signatureLoading=false;syncSignatureEditor();}
 }
 byId("signature-panel").ontoggle=()=>{
-  if (byId("signature-panel").open && !signaturesLoaded) loadConfirmationSignatures();
+  if (byId("signature-panel").open && confirmationOpen) loadConfirmationSignatures();
 };
-byId("signature-form").onsubmit=async event=>{
+signatureInput.oninput=()=>{
+  signatureStatus.textContent="";
+  syncSignatureEditor();
+};
+signatureExample.onclick=()=>{
+  signatureInput.value=defaultConfirmationSignature(ownConfirmationSignature?.name);
+  signatureInput.focus();
+  syncSignatureEditor();
+};
+signatureForm.onsubmit=async event=>{
   event.preventDefault();
-  const form=event.currentTarget,button=form.querySelector("button");
-  const status=byId("signature-status");
-  const signature=form.elements.signature.value.trim();
-  if (!signature) {status.textContent="Gib deine Signatur ein.";return;}
-  button.disabled=true;
+  if (signatureSave.disabled) return;
+  const signature=signatureInput.value.trim();
+  signatureSaving=true;
+  signatureStatus.textContent="";
+  syncSignatureEditor();
   try {
     applySignatures(await requestSignatures("save_confirmation_signature",{signature}));
-    status.textContent="Deine Signatur wurde gespeichert.";
-  } catch(error) {status.textContent=error.message;}
-  finally {button.disabled=false;}
+    signatureStatus.textContent="Deine Signatur wurde gespeichert.";
+  } catch(error) {signatureStatus.textContent=error.message;}
+  finally {signatureSaving=false;syncSignatureEditor();}
 };
 function driveAttachmentLink(value) {
   if (!value) return "";
@@ -1626,7 +1663,7 @@ function confirmationTemplate({customer,date,time,sender,location="",meet="",sig
   return {
     subject:"Terminbestätigung · "+formatted+" um "+time+" Uhr",
     message:"Guten Tag "+customer+",\n\nvielen Dank für das Gespräch. Hiermit bestätige ich Ihren Termin.\n\n"+
-      details.join("\n")+"\n\nFalls Sie den Termin verschieben möchten, antworten Sie bitte auf diese E-Mail.\n\n"+(signature || "Viele Grüße\n"+sender+"\nMy Solar Express · Terminierung"),
+      details.join("\n")+"\n\nFalls Sie den Termin verschieben möchten, antworten Sie bitte auf diese E-Mail.\n\n"+(signature || defaultConfirmationSignature(sender)),
   };
 }
 function refreshConfirmationTemplate() {

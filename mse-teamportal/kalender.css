@@ -104,3 +104,33 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 .booking-preview-card p{margin:.22rem 0;white-space:pre-wrap;color:#d0e3db}
 #booking-preview-time{font-size:.84rem}
 #booking-preview-title{display:block;color:#f5fff9;margin:.15rem 0 .3rem}
+
+/* Appointment confirmation */
+#confirmation-panel{max-width:76rem;margin-inline:auto}
+#confirmation-panel>h2{font-size:clamp(1.35rem,3vw,1.9rem);margin-bottom:1rem}
+.confirmation-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);align-items:start;gap:1rem}
+#confirmation-form,.confirmation-fields{display:grid;gap:.85rem}
+.confirmation-fields{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:.75rem}
+.confirmation-card{min-width:0;background:#14211c;border:1px solid #405448;border-radius:.9rem;padding:clamp(.85rem,2vw,1.2rem)}
+.confirmation-card h3{margin:0 0 .65rem;font-size:1.08rem}
+.confirmation-card label{display:block;color:#e0e9e1;font-size:.92rem}
+.confirmation-card label+label{margin-top:.65rem}
+.confirmation-fields label+label{margin-top:0}
+.confirmation-card :is(input,textarea,select){width:100%;margin-top:.3rem}
+.confirmation-card textarea{display:block;background:#1b2822;color:#fff9ee;border:1px solid #728478;border-radius:.55rem;padding:.65rem .75rem;resize:vertical;font:inherit}
+.confirmation-card textarea:focus-visible{outline:2px solid #ffe0a6;outline-offset:3px}
+.confirmation-card summary{cursor:pointer;color:#f1d29d}
+#confirmation-existing,#signature-panel{margin:0}
+.confirmation-attachments{margin:.8rem 0}
+.confirmation-attachments[open] summary{margin-bottom:.55rem}
+#confirmation-status:empty,#signature-status:empty,#confirmation-events-status:empty{display:none}
+#signature-panel{background:linear-gradient(145deg,#263a30,#17251e 75%)}
+#signature-panel summary{font-weight:700;font-size:1.08rem}
+#signature-state{font-size:.77rem;font-weight:600;color:#c5dfca;margin-left:.75rem}
+#signature-form{display:grid;gap:.75rem;margin-top:.85rem}
+#signature-form :is(p,figure){margin:0}
+.signature-preview{background:#121e18;border:1px solid #496154;border-radius:.65rem;padding:.75rem}
+.signature-preview figcaption{font-size:.78rem;color:#c3d0c8;margin-bottom:.3rem}
+#signature-preview-text{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em}
+@media(max-width:50rem){.confirmation-layout{grid-template-columns:1fr}#signature-panel{grid-row:1}}
+@media(max-width:34rem){.confirmation-fields{grid-template-columns:1fr}}
