@@ -1393,9 +1393,14 @@ function bookingEnd(day,time,start) {
   const end=bookingStart(day,time);
   return time==="00:00" && Number.isFinite(start) && end<start ? calendarMidnight(day,1) : end;
 }
-function bookingFits(slot,start,end,now=Date.now()) {
-  return Number.isFinite(start) && Number.isFinite(end) && start>=now &&
-    start>=slot.earliest && start<=latestBookingStart(slot) && end-start>=5*60000 && end<=bookingDeadline(slot);
+function bookingTimeProblem(day,slot,start,end,now=Date.now()) {
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return "Bitte prüfe Beginn und Ende am "+shortDate.format(calendarMidnight(day))+".";
+  if (end-start<5*60000) return "Der Termin muss mindestens fünf Minuten dauern. Prüfe, ob das Ende nach dem Beginn liegt.";
+  if (start<Math.floor(now/60000)*60000) return "Der gewählte Beginn am "+shortDate.format(calendarMidnight(day))+" um "+clock.format(start)+" Uhr liegt bereits in der Vergangenheit.";
+  if (start<slot.earliest) return "Der früheste Beginn mit eingeplanter Anfahrt ist "+clock.format(slot.earliest)+" Uhr.";
+  if (start>latestBookingStart(slot)) return "Der späteste Beginn für diese Lücke ist "+clock.format(latestBookingStart(slot))+" Uhr.";
+  if (end>bookingDeadline(slot)) return "Der Termin muss spätestens um "+clock.format(bookingDeadline(slot))+" Uhr enden.";
+  return "";
 }
 byId("book-proposal").onclick=()=>{
   if (!bookingOffer) return;
@@ -1459,10 +1464,16 @@ byId("booking-permission").onclick=()=>{
 };
 byId("booking-cancel").onclick=()=>bookingDialog.close();
 bookingDialog.addEventListener("cancel",event=>{ if (bookingSaving) event.preventDefault(); });
+function bookedCustomerPhone(value) {
+  const input=String(value || "").trim();
+  const german=input.match(/^(?:\+49|0049)\s*(?:\(0\)|0)?\s*(.*)$/);
+  if (!german) return input;
+  return german[1] ? "+49 "+german[1] : "";
+}
 function bookingNotes(fields) {
   const details=[["Kundenname","customer"],["Kunden-PLZ","postal"],["Kundenadresse","location"],["Kunden-E-Mail","customerEmail"],["Kundentelefon","customerPhone"],["Termin vereinbart von","sender"]];
   const lines=details.flatMap(([label,key])=>{
-    const value=String(fields.get(key) || "").trim();
+    const value=key==="customerPhone" ? bookedCustomerPhone(fields.get(key)) : String(fields.get(key) || "").trim();
     return value ? [label+": "+value] : [];
   });
   const notes=String(fields.get("notes") || "").trim();
@@ -1497,11 +1508,8 @@ bookingForm.onsubmit=async event=>{
   const fields=new FormData(bookingForm);
   const start=bookingStart(draft.day,String(fields.get("start")));
   const end=bookingEnd(draft.day,String(fields.get("end")),start);
-  if (!bookingFits(draft.proposal,start,end)) {
-    bookingStatus("Beginn und Ende müssen in die Lücke passen. Möglich ab "+clock.format(draft.proposal.earliest)+
-      " Uhr, Start spätestens "+clock.format(latestBookingStart(draft.proposal))+
-      " Uhr, Ende spätestens "+clock.format(bookingDeadline(draft.proposal))+" Uhr. Mindestdauer: 5 Minuten.");return;
-  }
+  const timeProblem=bookingTimeProblem(draft.day,draft.proposal,start,end);
+  if (timeProblem) {bookingStatus(timeProblem);return;}
   if (fields.get("inviteCustomer") && !/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(String(fields.get("customerEmail")).trim())) {
     bookingStatus("Gib für die Google-Einladung genau eine gültige Kunden-E-Mail ein.");return;
   }
@@ -1830,7 +1838,7 @@ function bookingConfirmationData(saved,body,fields) {
   return {
     customer:String(fields.get("customer") || contact.customer).trim(),
     sender:String(fields.get("sender") || contact.sender).trim(),
-    customerPhone:String(fields.get("customerPhone") || contact.customerPhone).trim(),
+    customerPhone:bookedCustomerPhone(fields.get("customerPhone")) || contact.customerPhone,
     recipients:String(fields.get("customerEmail") || contact.recipients).trim(),
     date:dateFormatter.format(start),time:clock.format(start),
     location:saved.location ?? body.location,meet:saved.hangoutLink || "",
@@ -1841,7 +1849,7 @@ function openConfirmationForBooking(saved,body,fields,calendar) {
   const values=confirmationForm.elements;
   confirmationAppointment=data;
   fillConfirmationAdviser(calendar,data.meet);
-  for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name] || (name==="sender" ? ownConfirmationSignature?.name || "" : "");
+  for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name] || (name==="sender" ? ownConfirmationSignature?.name || "" : values[name].defaultValue);
   byId("confirmation-event").value="";
   byId("confirmation-existing").open=false;
   setConfirmationMode(true);
@@ -1865,7 +1873,7 @@ function fillConfirmation() {
   values.date.value=confirmationAppointment.date;
   values.time.value=confirmationAppointment.time;
   const contact=eventContact(item);
-  for (const field of ["customer","recipients","customerPhone"]) values[field].value=contact[field];
+  for (const field of ["customer","recipients","customerPhone"]) values[field].value=contact[field] || values[field].defaultValue;
   if (contact.sender) values.sender.value=contact.sender;
   refreshConfirmationTemplate();
   byId("confirmation-events-status").textContent=contact.recipients ?
