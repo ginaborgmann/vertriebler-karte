@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=38" defer></script>
+<script src="kalender.js?v=39" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}.booking-adviser{display:grid;gap:.22rem;padding:.7rem .85rem;margin:.5rem 0;border:1px solid currentColor;border-radius:.65rem;overflow-wrap:anywhere}.booking-adviser>span{font-size:.875rem}#booking-form details{margin:.65rem 0}#booking-form details label{display:block;margin:.25rem 0}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -48,7 +48,8 @@
 <label>Uhrzeit<input name="time" type="time" required></label>
 <label>Termin vereinbart von<input name="sender" list="confirmation-signers" maxlength="120" autocomplete="name" required></label>
 <label>Art des Termins<select name="appointmentType"><option>Vor Ort</option><option>Telefonisch</option><option>Per Video</option></select></label>
-<label>Ihr Berater<input name="adviser" maxlength="120"></label>
+<label>Ihr Berater (Vor- und Nachname)<input name="adviser" maxlength="120"></label>
+<label>Anrede des Beraters<select name="adviserSalutation"><option value="">Ohne Herr/Frau</option><option>Herr</option><option>Frau</option></select></label>
 <label>Telefonnummer des Beraters<input name="adviserPhone" type="tel" maxlength="60"></label>
 <label>Telefonnummer des Kunden (optional)<input name="customerPhone" type="tel" maxlength="60"></label>
 </div>
@@ -60,6 +61,7 @@
 <label>Nachricht<textarea name="message" rows="10" maxlength="10000" required></textarea></label>
 <details class="confirmation-attachments">
 <summary>PDF oder Google-Drive-Link hinzufügen</summary>
+<label><input name="includeBrochure" type="checkbox"> Solar-Broschüre verlinken</label>
 <label>Google-Drive-Link<input name="driveLink" type="url" maxlength="1000" placeholder="https://drive.google.com/…"></label>
 <label>PDF bis 10 MB<input name="attachment" type="file" accept=".pdf,application/pdf"></label>
 </details>
@@ -76,6 +78,7 @@
 <button id="signature-example" type="button" class="secondary" disabled>Vorlage einsetzen</button>
 </div>
 <p id="signature-status" role="status"></p>
+<label><input name="useCustomSignature" form="confirmation-form" type="checkbox"> Gespeicherte Signatur für diese E-Mail verwenden</label>
 <figure class="signature-preview">
 <figcaption>So erscheint sie in der E-Mail</figcaption>
 <div id="signature-preview-text"></div>
