@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=37" defer></script>
+<script src="kalender.js?v=38" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}.booking-adviser{display:grid;gap:.22rem;padding:.7rem .85rem;margin:.5rem 0;border:1px solid currentColor;border-radius:.65rem;overflow-wrap:anywhere}.booking-adviser>span{font-size:.875rem}#booking-form details{margin:.65rem 0}#booking-form details label{display:block;margin:.25rem 0}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -41,12 +41,16 @@
 <p id="confirmation-events-status" role="status"></p>
 </details>
 <div class="confirmation-fields">
+<label>Anrede<select name="salutation"><option value="">Ohne Herr/Frau</option><option>Herr</option><option>Frau</option></select></label>
 <label>Name des Kunden<input name="customer" maxlength="120" required></label>
 <label>E-Mail-Adresse des Kunden<input name="recipients" type="email" multiple required></label>
 <label>Datum<input name="date" type="date" required></label>
 <label>Uhrzeit<input name="time" type="time" required></label>
 <label>Termin vereinbart von<input name="sender" list="confirmation-signers" maxlength="120" autocomplete="name" required></label>
-<label>Telefonnummer (optional)<input name="customerPhone" type="tel" maxlength="60"></label>
+<label>Art des Termins<select name="appointmentType"><option>Vor Ort</option><option>Telefonisch</option><option>Per Video</option></select></label>
+<label>Ihr Berater<input name="adviser" maxlength="120"></label>
+<label>Telefonnummer des Beraters<input name="adviserPhone" type="tel" maxlength="60"></label>
+<label>Telefonnummer des Kunden (optional)<input name="customerPhone" type="tel" maxlength="60"></label>
 </div>
 <datalist id="confirmation-signers"></datalist>
 </section>
@@ -66,7 +70,7 @@
 <details id="signature-panel" class="confirmation-card" open>
 <summary><span>Meine Signatur</span><span id="signature-state"></span></summary>
 <form id="signature-form">
-<label>Deine Signatur<textarea name="signature" rows="5" maxlength="1500" placeholder="Viele Grüße" required disabled></textarea></label>
+<label>Deine Signatur<textarea name="signature" rows="5" maxlength="1500" placeholder="Sonnige Grüße" required disabled></textarea></label>
 <div class="profile-actions">
 <button id="signature-save" type="submit" disabled>Signatur speichern</button>
 <button id="signature-example" type="button" class="secondary" disabled>Vorlage einsetzen</button>

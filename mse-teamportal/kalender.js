@@ -1485,7 +1485,7 @@ bookingForm.onsubmit=async event=>{
     weekCache.clear();
     pendingWeeks.clear();
     if (selectedCalendar?.id===draft.calendar.id) loadWeek();
-    if (prepareConfirmation) openConfirmationForBooking(saved,body,fields);
+    if (prepareConfirmation) openConfirmationForBooking(saved,body,fields,draft.calendar);
   } catch(error) {
     if (error.httpStatus===401) {
       bookingWrite=null;
@@ -1527,7 +1527,7 @@ const signatureStatus=byId("signature-status");
 let signatureLoading=false;
 let signatureSaving=false;
 function defaultConfirmationSignature(name) {
-  return ["Viele Grüße",name,"My Solar Express · Terminierung"].filter(Boolean).join("\n");
+  return ["Sonnige Grüße",name].filter(Boolean).join("\n");
 }
 function syncSignatureEditor() {
   const draft=signatureInput.value.trim();
@@ -1652,32 +1652,78 @@ async function loadConfirmationEvents() {
     eventsStatus.textContent = "Diese Termine konnten gerade nicht geladen werden.";
   }
 }
-function confirmationTemplate({customer,date,time,sender,location="",meet="",signature="",driveLink=""}) {
+const solarBrochureUrl="https://www.dropbox.com/scl/fi/8en9jitru8mhl26wrpfm7/Brosch-re-11-2026.pdf?rlkey=u84qnc2pglfg1bidpw3zcj1v9&st=hsdwa2pe&dl=0";
+const confirmationFooter=[
+  "Terminkoordination i. A. | My Solar Express GmbH",
+  "📧 termin-service@mysolarexpress.de",
+  "🌐 https://www.mysolarexpress.de/",
+  "„Dein Dach. Dein Budget. Deine Anlage“",
+  "",
+  "📹 Unsere Projekte",
+  "In 28 Tagen bis zur eigenen PV-Anlage",
+  "In 14 Tagen bis zur eigenen PV-Anlage",
+  "Unser YouTube-Kanal",
+  "https://www.youtube.com/@mysolarexpress",
+  "",
+  "🔗 Folgen Sie uns auf Social Media",
+  "Facebook: https://www.facebook.com/people/My-Solar-Express/61564841930514/",
+  "Instagram: https://www.instagram.com/mysolarexpress/",
+  "",
+  "My Solar Express GmbH",
+  "Handelsregister: Amtsgericht Hamm, HRB 222080",
+  "Im Nahner Feld 1, 49082 Osnabrück",
+  "Geschäftsführer: Sandi Lihovic",
+].join("\n");
+function confirmationTemplate({
+  customer,date,time,sender,salutation="",adviser="",adviserPhone="",appointmentType="Vor Ort",
+  location="",meet="",signature="",driveLink="",
+}) {
   if (!customer || !date || !time || !sender) return null;
   const [year,month,day]=date.split("-");
   const formatted=day+"."+month+"."+year;
-  const details=["Datum: "+formatted,"Uhrzeit: "+time+" Uhr"];
+  const details=["📅 Termin: "+formatted,"⏰ Uhrzeit: "+time+" Uhr"];
+  if (adviser) details.push("👤 Ihr Berater: "+adviser);
+  if (adviserPhone) details.push("📞 Erreichbar unter: "+adviserPhone);
+  details.push("📍 Art des Termins: "+appointmentType);
   if (location) details.push("Ort: "+location);
   if (meet) details.push("Google Meet: "+meet);
-  if (driveLink) details.push("Unterlagen: "+driveLink);
+  if (driveLink) details.push("Weitere Unterlagen: "+driveLink);
+  const contact=adviser ? adviser+" wird Sie" : "Wir werden Sie";
+  const appointmentClose=appointmentType==="Vor Ort" ? "pünktlich zum vereinbarten Zeitpunkt vor Ort" : "pünktlich zum vereinbarten Zeitpunkt";
   return {
     subject:"Terminbestätigung · "+formatted+" um "+time+" Uhr",
-    message:"Guten Tag "+customer+",\n\nvielen Dank für das Gespräch. Hiermit bestätige ich Ihren Termin.\n\n"+
-      details.join("\n")+"\n\nFalls Sie den Termin verschieben möchten, antworten Sie bitte auf diese E-Mail.\n\n"+(signature || defaultConfirmationSignature(sender)),
+    message:[
+      "Guten Tag "+[salutation,customer].filter(Boolean).join(" ")+",",
+      "vielen Dank für das angenehme Telefonat und Ihr Interesse an My Solar Express ☀️🌿",
+      "Hiermit bestätigen wir Ihnen Ihren persönlichen Beratungstermin wie besprochen:",
+      details.join("\n"),
+      "📘 Vorab für Sie\nUnsere Solar-Broschüre gibt Ihnen einen kompakten Überblick über unsere Lösungen und Möglichkeiten – ganz entspannt zur Vorbereitung. 🌞\n"+solarBrochureUrl,
+      "Bei Fragen vorab können Sie sich jederzeit gerne melden.",
+      contact+" "+appointmentClose+" persönlich rund um das Thema Photovoltaik beraten. ⚡",
+      signature || defaultConfirmationSignature(sender),
+      confirmationFooter,
+    ].join("\n\n"),
   };
 }
 function refreshConfirmationTemplate() {
   const values=confirmationForm.elements;
-  const currentDate=values.date.value,currentTime=values.time.value;
-  const linked=confirmationAppointment?.date===currentDate && confirmationAppointment.time===currentTime ? confirmationAppointment : {};
+  const linked=confirmationAppointment?.date===values.date.value && confirmationAppointment.time===values.time.value ? confirmationAppointment : {};
   const template=confirmationTemplate({
-    customer:values.customer.value.trim(),date:currentDate,time:currentTime,sender:values.sender.value.trim(),
-    location:linked.location,meet:linked.meet,signature:signatureFor(values.sender.value),
-    driveLink:driveAttachmentLink(values.driveLink.value.trim()),
+    customer:values.customer.value.trim(),date:values.date.value,time:values.time.value,sender:values.sender.value.trim(),
+    salutation:values.salutation.value,adviser:values.adviser.value.trim(),adviserPhone:values.adviserPhone.value.trim(),
+    appointmentType:values.appointmentType.value,location:linked.location,meet:linked.meet,
+    signature:signatureFor(values.sender.value),driveLink:driveAttachmentLink(values.driveLink.value.trim()),
   });
   values.subject.value=template?.subject || "";
   lastConfirmationMessage=template?.message || "";
   values.message.value=lastConfirmationMessage;
+}
+function fillConfirmationAdviser(calendar,meet) {
+  const fields=confirmationForm.elements;
+  fields.adviser.value=calendar ? adviserName(calendar) : "";
+  fields.adviserPhone.value=calendar ? profileFor(calendar)?.phone || "" : "";
+  fields.appointmentType.value=meet ? "Per Video" : "Vor Ort";
+  fields.salutation.value="";
 }
 function bookingContactProperties(fields) {
   const values = {};
@@ -1726,10 +1772,11 @@ function bookingConfirmationData(saved,body,fields) {
     location:saved.location ?? body.location,meet:saved.hangoutLink || "",
   };
 }
-function openConfirmationForBooking(saved,body,fields) {
+function openConfirmationForBooking(saved,body,fields,calendar) {
   const data=bookingConfirmationData(saved,body,fields);
   const values=confirmationForm.elements;
   confirmationAppointment=data;
+  fillConfirmationAdviser(calendar,data.meet);
   for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name];
   byId("confirmation-event").value="";
   byId("confirmation-existing").open=false;
@@ -1750,6 +1797,7 @@ function fillConfirmation() {
     date:dateFormatter.format(start),time:clock.format(start),location:item.location || "",meet:item.hangoutLink || "",
   };
   const values=confirmationForm.elements;
+  fillConfirmationAdviser(calendars.find(calendar=>calendar.id===byId("confirmation-calendar").value),confirmationAppointment.meet);
   values.date.value=confirmationAppointment.date;
   values.time.value=confirmationAppointment.time;
   const contact=eventContact(item);
@@ -1760,7 +1808,7 @@ function fillConfirmation() {
     "Termin- und Kundendaten übernommen. Bitte prüfe die Empfängeradresse." :
     "Keine eindeutige Kunden-E-Mail gefunden. Bitte gib die passende Adresse ein.";
 }
-for (const name of ["customer","date","time","sender","driveLink"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
+for (const name of ["customer","date","time","sender","driveLink","salutation","adviser","adviserPhone","appointmentType"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
 byId("confirmation-existing").ontoggle=()=>{
   if (confirmationOpen && byId("confirmation-existing").open) showConfirmationCalendars();
 };
