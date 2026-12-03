@@ -596,7 +596,7 @@ function dayBlocks(day) {
   const bookings = items.filter(event => event.timed).map(event => ({
     ...event, top:event.start<=start ? 0 : wallMinute(event.start), bottom:event.end>=end ? 1440 : wallMinute(event.end)
   }));
-  const slots = (routePlan?.week===loadedWeek ? routePlan.days.get(day) ?? [] : []).map(slot => ({
+  const slots = (routePlan?.week===loadedWeek ? upcomingRouteSlots(day) : []).map(slot => ({
     ...slot,day,fit:true,top:wallMinute(slot.earliest),bottom:slot.latestStart+slot.duration*60000>=end ? 1440 : wallMinute(slot.latestStart+slot.duration*60000)
   }));
   return {day,allDay:items.filter(event => !event.timed),blocks:[...bookings,...slots].sort((a,b) => a.top-b.top || b.bottom-a.bottom)};
@@ -799,6 +799,13 @@ function paddedMinutes(seconds) {
   return Math.ceil(seconds/900)*15;
 }
 const missingPostalTravelSeconds = 30*60;
+const floorMinute=stamp=>Math.floor(stamp/60000)*60000;
+const ceilMinute=stamp=>Math.ceil(stamp/60000)*60000;
+function upcomingRouteSlots(day,now=Date.now()) {
+  const slots=routePlan?.days.get(day) ?? [];
+  const first=floorMinute(now);
+  return slots.filter(slot=>slot.recommended>=first);
+}
 function gap(before, after, times, duration, lowerBound, upperBound, startLimits) {
   if (!before?.timed || !after?.timed || before.end>=after.start) return null;
   const towardAssumed = !before.postal && !before.home;
@@ -812,13 +819,13 @@ function gap(before, after, times, duration, lowerBound, upperBound, startLimits
   const onwardPadded = paddedMinutes(onward);
   const rawArrival = availableFrom+minutes(toward)*60000;
   const rawDeparture = availableUntil-(minutes(onward)+duration)*60000;
-  const rawStart = Math.max(rawArrival,startLimits?.first ?? -Infinity);
-  const rawLast = Math.min(rawDeparture,startLimits?.last ?? Infinity);
+  const rawStart = ceilMinute(Math.max(rawArrival,startLimits?.first ?? -Infinity));
+  const rawLast = floorMinute(Math.min(rawDeparture,startLimits?.last ?? Infinity));
   if (rawLast<rawStart) return null;
   const safeArrival = availableFrom+towardPadded*60000;
   const safeDeparture = availableUntil-(onwardPadded+duration)*60000;
-  const safeStart = Math.max(safeArrival,startLimits?.first ?? -Infinity);
-  const safeLast = Math.min(safeDeparture,startLimits?.last ?? Infinity);
+  const safeStart = ceilMinute(Math.max(safeArrival,startLimits?.first ?? -Infinity));
+  const safeLast = floorMinute(Math.min(safeDeparture,startLimits?.last ?? Infinity));
   const tight = safeLast<safeStart;
   return {earliest:tight ? rawStart : safeStart,latestStart:tight ? rawLast : safeLast,
     waitFrom:tight ? rawArrival : safeArrival,waitUntil:tight ? rawDeparture : safeDeparture,
@@ -1058,7 +1065,7 @@ async function openJourney(day, selectedSlot, scroll = true) {
   const calendar = selectedCalendar;
   const prior = journeyDay===day && !scroll ? Number(byId("journey-option").value) : NaN;
   journeyDay = day;
-  const candidates = routePlan?.days.get(day) ?? [];
+  const candidates = upcomingRouteSlots(day);
   const proposal = candidates.find(slot => slot.earliest===(selectedSlot ?? prior)) ?? bestWeeklySlot(new Map([[day,candidates]]));
   const options = byId("journey-option");
   options.replaceChildren(...candidates.map(slot => {
@@ -1231,6 +1238,7 @@ async function calculateWeek(explicit) {
     const now = new Date();
     const today = dateFormatter.format(now);
     const days = new Map(weekDates.map(date => {
+      if (date<today) return [date,[]];
       const start = calendarMidnight(date), end = calendarMidnight(date,1);
       const eventsForDay = events.filter(event => event.start<end && event.end>start);
       const work = workPeriod(date,selected);
@@ -1238,7 +1246,7 @@ async function calculateWeek(explicit) {
       if (work?.off || (profile?.maxDay && customerAppointments>=profile.maxDay)) return [date,[]];
       const at = minute => calendarMidnight(date,0,Math.floor(minute/60))+(minute%60)*60000;
       const limits = work ? {first:at(work.start),last:at(work.end)} : null;
-      const lower = date===today ? Math.max(start,Math.ceil(now.getTime()/60000)*60000) : start;
+      const lower = date===today ? Math.max(start,floorMinute(now.getTime())) : start;
       return [date,findRouteSlots(eventsForDay,times,duration,lower,end,home,work ? start : calendarMidnight(date,0,8),limits)];
     }));
     const best = bestWeeklySlot(days);
@@ -1448,10 +1456,10 @@ function bookingStart(day,time) {
   return clock.format(stamp)===time ? stamp : NaN;
 }
 function bookingDeadline(slot) {
-  return slot.waitUntil+slot.duration*60000;
+  return floorMinute(slot.waitUntil+slot.duration*60000);
 }
 function latestBookingStart(slot) {
-  return Math.min(slot.lastAllowedStart,bookingDeadline(slot)-5*60000);
+  return Math.min(floorMinute(slot.lastAllowedStart),bookingDeadline(slot)-5*60000);
 }
 function bookingEnd(day,time,start) {
   const end=bookingStart(day,time);
@@ -1460,7 +1468,7 @@ function bookingEnd(day,time,start) {
 function bookingTimeProblem(day,slot,start,end,now=Date.now()) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "Bitte prüfe Beginn und Ende am "+shortDate.format(calendarMidnight(day))+".";
   if (end-start<5*60000) return "Der Termin muss mindestens fünf Minuten dauern. Prüfe, ob das Ende nach dem Beginn liegt.";
-  if (start<Math.floor(now/60000)*60000) return "Der gewählte Beginn am "+shortDate.format(calendarMidnight(day))+" um "+clock.format(start)+" Uhr liegt bereits in der Vergangenheit.";
+  if (start<floorMinute(now)) return "Der gewählte Beginn am "+shortDate.format(calendarMidnight(day))+" um "+clock.format(start)+" Uhr liegt bereits in der Vergangenheit. Wähle einen neuen Vorschlag über „Woche prüfen“.";
   if (start<slot.earliest) return "Der früheste Beginn mit eingeplanter Anfahrt ist "+clock.format(slot.earliest)+" Uhr.";
   if (start>latestBookingStart(slot)) return "Der späteste Beginn für diese Lücke ist "+clock.format(latestBookingStart(slot))+" Uhr.";
   if (end>bookingDeadline(slot)) return "Der Termin muss spätestens um "+clock.format(bookingDeadline(slot))+" Uhr enden.";
@@ -1468,6 +1476,13 @@ function bookingTimeProblem(day,slot,start,end,now=Date.now()) {
 }
 byId("book-proposal").onclick=()=>{
   if (!bookingOffer) return;
+  if (bookingOffer.proposal.recommended<floorMinute(Date.now())) {
+    const day=bookingOffer.day;
+    openJourney(day,undefined,false);
+    drawWeek();
+    byId("booking-success").textContent="Dieser Vorschlag ist abgelaufen. Wähle ein aktuelles Zeitfenster oder prüfe die Woche erneut.";
+    return;
+  }
   bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
   bookingForm.reset();
   setBookingDraftMenu(false);
