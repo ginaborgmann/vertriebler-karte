@@ -205,7 +205,7 @@ async function connect(accessToken, expiresAt, activity = Date.now()) {
   const primary = calendars.find(calendar => calendar.primary);
   googleAccount = primary?.id ?? "";
   storeGoogleSession();
-  if (confirmationOpen) showConfirmationCalendars();
+  if (confirmationOpen && byId("confirmation-existing").open) showConfirmationCalendars();
   status(first ? "Verbunden"+(primary ? " mit "+primary.id : "")+" · "+calendars.length+
     (calendars.length===1 ? " gespeicherter Kalender" : " gespeicherte Kalender") :
     "Für dieses Google-Konto sind keine gespeicherten Kalender verfügbar.");
@@ -1425,14 +1425,15 @@ let confirmationRevision = 0;
 let confirmationEvents = [];
 let gmailWrite = null;
 let confirmationSending = false;
+let confirmationAppointment = null;
 const confirmationStatus = message=>{ byId("confirmation-status").textContent=message; };
 function gmailToken() {
   return gmailWrite?.readToken===token && gmailWrite.expires>Date.now()+5000 ? gmailWrite.accessToken : "";
 }
 function syncConfirmationButtons() {
-  byId("confirmation-authorize").hidden = Boolean(gmailToken()) || !confirmationEvents.length;
-  byId("confirmation-send").disabled = confirmationSending || !gmailToken() || !confirmationEvents.length;
-  byId("confirmation-draft").disabled = confirmationSending || !confirmationEvents.length;
+  byId("confirmation-authorize").hidden = Boolean(gmailToken());
+  byId("confirmation-send").disabled = confirmationSending || !gmailToken();
+  byId("confirmation-draft").disabled = confirmationSending;
 }
 function setConfirmationMode(open) {
   confirmationOpen=open;
@@ -1440,7 +1441,7 @@ function setConfirmationMode(open) {
   byId("calendar-mode").setAttribute("aria-pressed",String(!open));
   byId("confirm-mode").setAttribute("aria-pressed",String(open));
   byId("confirmation-panel").hidden=!open;
-  if (open) showConfirmationCalendars();
+  if (open) { syncConfirmationButtons(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
 }
 byId("calendar-mode").onclick=()=>setConfirmationMode(false);
 byId("confirm-mode").onclick=()=>setConfirmationMode(true);
@@ -1457,15 +1458,14 @@ async function loadConfirmationEvents() {
   const revision=++confirmationRevision;
   confirmationEvents=[];
   byId("confirmation-event").replaceChildren(new Option("Termin auswählen",""));
-  for (const field of ["recipients","subject","message"]) confirmationForm.elements[field].value="";
-  syncConfirmationButtons();
+  const eventsStatus = byId("confirmation-events-status");
   const day=byId("confirmation-week").value;
   const calendar=calendars.find(item=>item.id===byId("confirmation-calendar").value);
   if (!calendar || needsGoogleToken() || !day) {
-    confirmationStatus("Verbinde Google und wähle einen Kalender sowie eine Woche aus.");
+    eventsStatus.textContent = "Verbinde Google und wähle einen Kalender sowie eine Woche aus.";
     return;
   }
-  confirmationStatus("Termine werden geladen …");
+  eventsStatus.textContent = "Termine werden geladen …";
   try {
     const from=monday(day);
     byId("confirmation-week").value=from;
@@ -1475,35 +1475,59 @@ async function loadConfirmationEvents() {
       Number.isFinite(Date.parse(item.start.dateTime)) && Number.isFinite(Date.parse(item.end.dateTime)));
     byId("confirmation-event").replaceChildren(new Option("Termin auswählen",""),...confirmationEvents.map((item,index)=>
       new Option(shortDate.format(new Date(item.start.dateTime))+" · "+clock.format(new Date(item.start.dateTime))+" · "+(item.summary || "Termin"),String(index))));
-    if (confirmationEvents.length===1) { byId("confirmation-event").value="0"; fillConfirmation(); }
-    else confirmationStatus(confirmationEvents.length ? "Wähle den Termin für die Bestätigung." : "In dieser Woche gibt es keine Termine mit Uhrzeit.");
+    eventsStatus.textContent = confirmationEvents.length ? "Wähle den Termin für die Bestätigung." : "In dieser Woche gibt es keine Termine mit Uhrzeit.";
     syncConfirmationButtons();
   } catch(error) {
     if (revision!==confirmationRevision) return;
     if (error.httpStatus===401) googleTokenExpired();
-    confirmationStatus("Diese Termine konnten gerade nicht geladen werden.");
+    eventsStatus.textContent = "Diese Termine konnten gerade nicht geladen werden.";
   }
 }
-function confirmationTemplate(item) {
-  const start=new Date(item.start.dateTime),end=new Date(item.end.dateTime);
-  const title=item.summary || "Termin";
-  const guests=(item.attendees ?? []).filter(person=>person.email && !person.self && !person.organizer && !person.resource);
-  const recipients=[...new Set(guests.map(person=>person.email))].join(", ");
-  const day=shortDate.format(start);
-  const finishes=(shortDate.format(end)!==day ? shortDate.format(end)+" um " : "")+clock.format(end);
-  const details=["Datum: "+day,"Uhrzeit: "+clock.format(start)+" bis "+finishes+" Uhr"];
-  if (item.location) details.push("Ort: "+item.location);
-  if (item.hangoutLink) details.push("Google Meet: "+item.hangoutLink);
-  return {recipients,subject:("Terminbestätigung · "+title).slice(0,160),
-    message:"Guten Tag,\n\nhiermit bestätigen wir Ihren Termin.\n\n"+details.join("\n")+"\n\nFalls Sie den Termin verschieben müssen, antworten Sie bitte auf diese E-Mail.\n\nViele Grüße\nIhr My Solar Express Team"};
+function confirmationTemplate({customer,date,time,sender,location="",meet=""}) {
+  if (!customer || !date || !time || !sender) return null;
+  const [year,month,day]=date.split("-");
+  const formatted=day+"."+month+"."+year;
+  const details=["Datum: "+formatted,"Uhrzeit: "+time+" Uhr"];
+  if (location) details.push("Ort: "+location);
+  if (meet) details.push("Google Meet: "+meet);
+  return {
+    subject:"Terminbestätigung · "+formatted+" um "+time+" Uhr",
+    message:"Guten Tag "+customer+",\n\nvielen Dank für das Gespräch. Hiermit bestätige ich Ihren Termin.\n\n"+
+      details.join("\n")+"\n\nFalls Sie den Termin verschieben möchten, antworten Sie bitte auf diese E-Mail.\n\nViele Grüße\n"+sender+"\nMy Solar Express · Terminierung",
+  };
+}
+function refreshConfirmationTemplate() {
+  const values=confirmationForm.elements;
+  const currentDate=values.date.value,currentTime=values.time.value;
+  const linked=confirmationAppointment?.date===currentDate && confirmationAppointment.time===currentTime ? confirmationAppointment : {};
+  const template=confirmationTemplate({
+    customer:values.customer.value.trim(),date:currentDate,time:currentTime,sender:values.sender.value.trim(),
+    location:linked.location,meet:linked.meet,
+  });
+  values.subject.value=template?.subject || "";
+  values.message.value=template?.message || "";
 }
 function fillConfirmation() {
   const index=byId("confirmation-event").value;
   const item=index==="" ? null : confirmationEvents[Number(index)];
-  const template=item ? confirmationTemplate(item) : {recipients:"",subject:"",message:""};
-  for (const [field,value] of Object.entries(template)) confirmationForm.elements[field].value=value;
-  confirmationStatus(item ? "Prüfe die Empfänger und den vorausgefüllten Text vor dem Versand." : "Wähle einen Termin aus.");
+  if (!item) { confirmationAppointment=null; refreshConfirmationTemplate(); return; }
+  const start=new Date(item.start.dateTime);
+  confirmationAppointment={
+    date:dateFormatter.format(start),time:clock.format(start),location:item.location || "",meet:item.hangoutLink || "",
+  };
+  const values=confirmationForm.elements;
+  values.date.value=confirmationAppointment.date;
+  values.time.value=confirmationAppointment.time;
+  const guests=(item.attendees ?? []).filter(person=>person.email && !person.self && !person.organizer && !person.resource);
+  const addresses=[...new Set(guests.map(person=>person.email))];
+  values.recipients.value=addresses.join(", ");
+  refreshConfirmationTemplate();
+  byId("confirmation-events-status").textContent="Datum und Uhrzeit übernommen. Bitte prüfe die Empfängeradresse.";
 }
+for (const name of ["customer","date","time","sender"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
+byId("confirmation-existing").ontoggle=()=>{
+  if (confirmationOpen && byId("confirmation-existing").open) showConfirmationCalendars();
+};
 byId("confirmation-calendar").onchange=loadConfirmationEvents;
 byId("confirmation-week").onchange=loadConfirmationEvents;
 byId("confirmation-event").onchange=fillConfirmation;
