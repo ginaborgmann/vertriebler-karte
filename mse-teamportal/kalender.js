@@ -128,6 +128,7 @@ async function googleItems(path, query, accessToken) {
 }
 function reset() {
   bookingWrite = null;
+  gmailWrite = null;
   bookingDialog.close();
   revision++;
   oauthAttempt++;
@@ -144,6 +145,8 @@ function reset() {
   byId("shared-reauth").hidden = true;
   byId("adviser-dialog").close();
   hideJourney();
+  if (confirmationOpen) setConfirmationMode(false);
+  confirmationRevision++;
   journeyOverrides.clear();
   tokenExpires = 0;
   eventColors = {};
@@ -202,6 +205,7 @@ async function connect(accessToken, expiresAt, activity = Date.now()) {
   const primary = calendars.find(calendar => calendar.primary);
   googleAccount = primary?.id ?? "";
   storeGoogleSession();
+  if (confirmationOpen) showConfirmationCalendars();
   status(first ? "Verbunden"+(primary ? " mit "+primary.id : "")+" · "+calendars.length+
     (calendars.length===1 ? " gespeicherter Kalender" : " gespeicherte Kalender") :
     "Für dieses Google-Konto sind keine gespeicherten Kalender verfügbar.");
@@ -482,7 +486,7 @@ function setDay(day) {
 }
 function eventQuery(from,to) {
   return {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(calendarMidnight(from)).toISOString(),
-    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(status,transparency,start,end,summary,location,description,colorId)"};
+    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(id,status,transparency,start,end,summary,location,description,colorId,attendees(email,self,organizer,resource),hangoutLink)"};
 }
 async function calendarEvents(calendar, from, to, accessToken) {
   const query = eventQuery(from,to);
@@ -1289,6 +1293,9 @@ byId("book-proposal").onclick=()=>{
   bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
   bookingForm.reset();
   bookingForm.elements.location.value=bookingDraft.postal;
+  const colors=byId("booking-color");
+  const names=["Lavendel","Salbei","Traube","Flamingo","Banane","Mandarine","Pfau","Graphit","Blaubeere","Basilikum","Tomate"];
+  colors.replaceChildren(new Option("Kalenderstandard",""),...Object.keys(eventColors).map(id=>new Option(names[Number(id)-1] || "Farbe "+id,id)));
   const input=byId("booking-time");
   input.min=clock.format(bookingDraft.proposal.earliest);
   input.max=clock.format(bookingDraft.proposal.latestStart);
@@ -1342,7 +1349,15 @@ function eventPayload(draft,fields,start) {
     description:String(fields.get("notes")).trim(),
     start:{dateTime:new Date(start).toISOString(),timeZone:berlin},
     end:{dateTime:new Date(end).toISOString(),timeZone:berlin},
-    guestsCanSeeOtherGuests:false,
+    transparency:fields.get("availability") || "opaque",visibility:fields.get("visibility") || "default",
+    guestsCanSeeOtherGuests:Boolean(fields.get("guestList")),
+    guestsCanModify:Boolean(fields.get("guestEdit")),
+    guestsCanInviteOthers:Boolean(fields.get("guestInvite")),
+    ...(fields.get("color") ? {colorId:fields.get("color")} : {}),
+    ...(["none","10","30","60","1440"].includes(fields.get("reminder")) ? {reminders:{
+      useDefault:false,overrides:fields.get("reminder")==="none" ? [] : [{method:"popup",minutes:Number(fields.get("reminder"))}],
+    }} : {}),
+    ...(fields.get("meet") ? {conferenceData:{createRequest:{requestId:draft.id,conferenceSolutionKey:{type:"hangoutsMeet"}}}} : {}),
     ...(guests.length ? {attendees:guests.map(email=>({email}))} : {}),
   };
 }
@@ -1380,7 +1395,7 @@ bookingForm.onsubmit=async event=>{
       draft.attempted=true;
       const update=body.attendees?.length ? "all" : "none";
       try {
-        saved=await request(url+"?sendUpdates="+update,{method:"POST",
+        saved=await request(url+"?sendUpdates="+update+(body.conferenceData ? "&conferenceDataVersion=1" : ""),{method:"POST",
           headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(body)});
       } catch(error) {
         if (error.httpStatus!==409) throw error;
@@ -1400,6 +1415,181 @@ bookingForm.onsubmit=async event=>{
     } else if (error.httpStatus===403) bookingStatus("Google verweigert das Schreiben in diesem Kalender. Prüfe deine Kalenderfreigabe.");
     else bookingStatus("Google hat die Speicherung nicht bestätigt. Du kannst in diesem Fenster erneut auf Speichern klicken.");
   } finally { bookingSaving=false;syncBooking(); }
+};
+
+
+const confirmationForm = byId("confirmation-form");
+const gmailScope = "https://www.googleapis.com/auth/gmail.send";
+let confirmationOpen = false;
+let confirmationRevision = 0;
+let confirmationEvents = [];
+let gmailWrite = null;
+let confirmationSending = false;
+const confirmationStatus = message=>{ byId("confirmation-status").textContent=message; };
+function gmailToken() {
+  return gmailWrite?.readToken===token && gmailWrite.expires>Date.now()+5000 ? gmailWrite.accessToken : "";
+}
+function syncConfirmationButtons() {
+  byId("confirmation-authorize").hidden = Boolean(gmailToken()) || !confirmationEvents.length;
+  byId("confirmation-send").disabled = confirmationSending || !gmailToken() || !confirmationEvents.length;
+  byId("confirmation-draft").disabled = confirmationSending || !confirmationEvents.length;
+}
+function setConfirmationMode(open) {
+  confirmationOpen=open;
+  document.querySelector("main").toggleAttribute("data-confirmation-mode",open);
+  byId("calendar-mode").setAttribute("aria-pressed",String(!open));
+  byId("confirm-mode").setAttribute("aria-pressed",String(open));
+  byId("confirmation-panel").hidden=!open;
+  if (open) showConfirmationCalendars();
+}
+byId("calendar-mode").onclick=()=>setConfirmationMode(false);
+byId("confirm-mode").onclick=()=>setConfirmationMode(true);
+function showConfirmationCalendars() {
+  const selector=byId("confirmation-calendar");
+  const prior=selector.value || selectedCalendar?.id;
+  const readable=calendars.filter(calendar=>["owner","writer","reader"].includes(calendar.accessRole));
+  selector.replaceChildren(...readable.map(calendar=>new Option(adviserName(calendar),calendar.id)));
+  if (readable.some(calendar=>calendar.id===prior)) selector.value=prior;
+  if (!byId("confirmation-week").value) byId("confirmation-week").value=monday(selectedDay);
+  loadConfirmationEvents();
+}
+async function loadConfirmationEvents() {
+  const revision=++confirmationRevision;
+  confirmationEvents=[];
+  byId("confirmation-event").replaceChildren(new Option("Termin auswählen",""));
+  for (const field of ["recipients","subject","message"]) confirmationForm.elements[field].value="";
+  syncConfirmationButtons();
+  const day=byId("confirmation-week").value;
+  const calendar=calendars.find(item=>item.id===byId("confirmation-calendar").value);
+  if (!calendar || needsGoogleToken() || !day) {
+    confirmationStatus("Verbinde Google und wähle einen Kalender sowie eine Woche aus.");
+    return;
+  }
+  confirmationStatus("Termine werden geladen …");
+  try {
+    const from=monday(day);
+    byId("confirmation-week").value=from;
+    const items=await calendarEvents(calendar,from,shiftDay(from,7),token);
+    if (revision!==confirmationRevision) return;
+    confirmationEvents=items.filter(item=>item.status!=="cancelled" && item.start?.dateTime && item.end?.dateTime &&
+      Number.isFinite(Date.parse(item.start.dateTime)) && Number.isFinite(Date.parse(item.end.dateTime)));
+    byId("confirmation-event").replaceChildren(new Option("Termin auswählen",""),...confirmationEvents.map((item,index)=>
+      new Option(shortDate.format(new Date(item.start.dateTime))+" · "+clock.format(new Date(item.start.dateTime))+" · "+(item.summary || "Termin"),String(index))));
+    if (confirmationEvents.length===1) { byId("confirmation-event").value="0"; fillConfirmation(); }
+    else confirmationStatus(confirmationEvents.length ? "Wähle den Termin für die Bestätigung." : "In dieser Woche gibt es keine Termine mit Uhrzeit.");
+    syncConfirmationButtons();
+  } catch(error) {
+    if (revision!==confirmationRevision) return;
+    if (error.httpStatus===401) googleTokenExpired();
+    confirmationStatus("Diese Termine konnten gerade nicht geladen werden.");
+  }
+}
+function confirmationTemplate(item) {
+  const start=new Date(item.start.dateTime),end=new Date(item.end.dateTime);
+  const title=item.summary || "Termin";
+  const guests=(item.attendees ?? []).filter(person=>person.email && !person.self && !person.organizer && !person.resource);
+  const recipients=[...new Set(guests.map(person=>person.email))].join(", ");
+  const day=shortDate.format(start);
+  const finishes=(shortDate.format(end)!==day ? shortDate.format(end)+" um " : "")+clock.format(end);
+  const details=["Datum: "+day,"Uhrzeit: "+clock.format(start)+" bis "+finishes+" Uhr"];
+  if (item.location) details.push("Ort: "+item.location);
+  if (item.hangoutLink) details.push("Google Meet: "+item.hangoutLink);
+  return {recipients,subject:("Terminbestätigung · "+title).slice(0,160),
+    message:"Guten Tag,\n\nhiermit bestätigen wir Ihren Termin.\n\n"+details.join("\n")+"\n\nFalls Sie den Termin verschieben müssen, antworten Sie bitte auf diese E-Mail.\n\nViele Grüße\nIhr My Solar Express Team"};
+}
+function fillConfirmation() {
+  const index=byId("confirmation-event").value;
+  const item=index==="" ? null : confirmationEvents[Number(index)];
+  const template=item ? confirmationTemplate(item) : {recipients:"",subject:"",message:""};
+  for (const [field,value] of Object.entries(template)) confirmationForm.elements[field].value=value;
+  confirmationStatus(item ? "Prüfe die Empfänger und den vorausgefüllten Text vor dem Versand." : "Wähle einen Termin aus.");
+}
+byId("confirmation-calendar").onchange=loadConfirmationEvents;
+byId("confirmation-week").onchange=loadConfirmationEvents;
+byId("confirmation-event").onchange=fillConfirmation;
+byId("confirmation-authorize").onclick=()=>{
+  const readToken=token,button=byId("confirmation-authorize");
+  if (!readToken || !window.google?.accounts?.oauth2) {confirmationStatus("Verbinde zuerst dein Google-Konto.");return;}
+  button.disabled=true;
+  const done=message=>{button.disabled=false;confirmationStatus(message);syncConfirmationButtons();};
+  const client=google.accounts.oauth2.initTokenClient({
+    client_id:config.clientId,scope:gmailScope+" https://www.googleapis.com/auth/userinfo.email",
+    error_callback:()=>done("Gmail-Freigabe wurde geschlossen oder blockiert."),
+    callback:async response=>{
+      if (!response.access_token || !google.accounts.oauth2.hasGrantedAllScopes(response,gmailScope)) {
+        done("Gmail-Versand wurde nicht freigegeben. Du kannst einen Entwurf öffnen.");return;
+      }
+      try {
+        const [reader,sender]=await Promise.all([readToken,response.access_token].map(accessToken=>
+          request(googleIdentity,{headers:{Authorization:"Bearer "+accessToken}})));
+        if (token!==readToken || !reader.email || reader.email.toLowerCase()!==sender.email?.toLowerCase()) {
+          done("Bitte verwende dasselbe Google-Konto wie im Kalender.");return;
+        }
+        gmailWrite={readToken,accessToken:response.access_token,expires:Date.now()+Number(response.expires_in||3600)*1000};
+        done("Gmail-Versand ist freigegeben. Klicke auf „Bestätigung senden“, wenn alles stimmt.");
+      } catch {done("Das Gmail-Konto konnte nicht bestätigt werden.");}
+    }
+  });
+  client.requestAccessToken(googleAccount ? {login_hint:googleAccount,prompt:""} : {prompt:"select_account"});
+};
+function base64Text(text) {
+  return btoa(Array.from(new TextEncoder().encode(text),byte=>String.fromCharCode(byte)).join(""));
+}
+function confirmationRaw(to,subject,message) {
+  const subjectParts=[];
+  let part="";
+  for (const char of subject.replace(/[\r\n]/g," ")) {
+    if (new TextEncoder().encode(part+char).length>42) {subjectParts.push(part);part="";}
+    part+=char;
+  }
+  if (part) subjectParts.push(part);
+  const subjectLine=subjectParts.map(piece=>"=?UTF-8?B?"+base64Text(piece)+"?=").join("\r\n ");
+  const content=base64Text(message.replace(/\r?\n/g,"\r\n")).match(/.{1,76}/g).join("\r\n");
+  return base64Text("To: "+to+"\r\nSubject: "+subjectLine+"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"+content)
+    .replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+}
+function readConfirmation() {
+  if (!confirmationForm.reportValidity()) return null;
+  const data=new FormData(confirmationForm);
+  const recipients=[...new Set(String(data.get("recipients")).split(",").map(value=>value.trim().toLowerCase()).filter(Boolean))];
+  const subject=String(data.get("subject")).trim(), message=String(data.get("message")).trim();
+  if (!recipients.length || recipients.some(email=>! /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email)) || !subject || !message) {
+    confirmationStatus("Prüfe Empfänger, Betreff und Nachricht.");return null;
+  }
+  return {recipients,subject,message};
+}
+byId("confirmation-draft").onclick=()=>{
+  const draft=readConfirmation();
+  if (!draft) return;
+  const query=new URLSearchParams({view:"cm",fs:"1",bcc:draft.recipients.join(","),su:draft.subject,body:draft.message});
+  if (googleAccount) query.set("authuser",googleAccount);
+  window.open("https://mail.google.com/mail/?"+query,"_blank","noopener,noreferrer");
+};
+confirmationForm.onsubmit=async event=>{
+  event.preventDefault();
+  if (confirmationSending) return;
+  const draft=readConfirmation(),accessToken=gmailToken();
+  if (!draft || !accessToken) {syncConfirmationButtons();return;}
+  confirmationSending=true;
+  syncConfirmationButtons();
+  let sent=0;
+  try {
+    for (const to of draft.recipients) {
+      confirmationStatus("Bestätigung "+(sent+1)+" von "+draft.recipients.length+" wird gesendet …");
+      await request("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
+        method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+        body:JSON.stringify({raw:confirmationRaw(to,draft.subject,draft.message)}),
+      });
+      sent++;
+      confirmationForm.elements.recipients.value=draft.recipients.slice(sent).join(", ");
+    }
+    confirmationStatus(sent===1 ? "Terminbestätigung gesendet." : sent+" einzelne Terminbestätigungen gesendet.");
+  } catch(error) {
+    if (error.httpStatus===401) gmailWrite=null;
+    const consequence=error.httpStatus ? "Gmail hat den Versand abgelehnt (HTTP "+error.httpStatus+"). Du kannst einen Entwurf öffnen." :
+      "Der Versand konnte nicht bestätigt werden. Prüfe deinen Gmail-Ordner „Gesendet“, bevor du es erneut versuchst.";
+    confirmationStatus((sent>0 ? sent+" bereits gesendet. " : "")+consequence);
+  } finally {confirmationSending=false;syncConfirmationButtons();}
 };
 
 if (config.clientId) {

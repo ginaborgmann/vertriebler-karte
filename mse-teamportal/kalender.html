@@ -11,18 +11,31 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=27" defer></script>
+<script src="kalender.js?v=28" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
-</head>
+<style>main[data-confirmation-mode] #workspace{display:none!important}#confirmation-form{display:grid;gap:.7rem;margin-top:1rem}#booking-form details{margin:.65rem 0}#booking-form details label{display:block;margin:.25rem 0}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
 <main>
+<nav aria-label="Kalenderfunktionen" class="fields"><button id="calendar-mode" type="button" aria-pressed="true">Kalender und Fahrzeiten</button><button id="confirm-mode" type="button" class="secondary" aria-pressed="false">Terminbestätigung senden</button></nav>
 <section class="panel">
   <button id="connect" type="button">Google-Kalender verbinden</button>
   <button id="disconnect" type="button" class="secondary" hidden>Verbindung trennen</button>
   <button id="shared-reauth" class="secondary" type="button" hidden>Google-Firmenkonto für Teamprofile bestätigen</button>
   <p id="shared-status" class="muted" role="status"></p>
   <p id="status" role="status">Verbinde dein Google-Konto, um freigegebene Kalender zu sehen.</p>
+</section>
+<section class="panel" id="confirmation-panel" hidden aria-labelledby="confirmation-title">
+<h2 id="confirmation-title">Terminbestätigung senden</h2>
+<div class="fields"><label>Kalender<select id="confirmation-calendar"></select></label><label>Woche ab<input id="confirmation-week" type="date"></label></div>
+<form id="confirmation-form">
+<label>Termin<select id="confirmation-event" required></select></label>
+<label>E-Mail-Adressen<input name="recipients" type="email" multiple required></label>
+<label>Betreff<input name="subject" maxlength="160" required></label>
+<label>Nachricht<textarea name="message" rows="9" maxlength="8000" required style="width:100%;font:inherit"></textarea></label>
+<div class="profile-actions"><button id="confirmation-authorize" type="button" class="secondary">Gmail-Versand erlauben</button><button id="confirmation-send" type="submit" disabled>Bestätigung senden</button><button id="confirmation-draft" type="button" class="secondary">Als Gmail-Entwurf öffnen</button></div>
+</form>
+<p id="confirmation-status" role="status"></p>
 </section>
 <div id="workspace" class="calendar-layout" hidden>
   <aside class="panel advisers" aria-labelledby="advisers-title">
@@ -122,6 +135,18 @@
 <label>Ort oder Adresse<input name="location" maxlength="300"></label>
 </div>
 <label>Notizen <span class="muted">(für eingeladene Gäste sichtbar)</span><textarea name="notes" rows="4" maxlength="4000" style="width:100%;font:inherit"></textarea></label>
+<details><summary>Weitere Google-Kalender-Einstellungen</summary>
+<div class="fields">
+<label>Verfügbarkeit<select name="availability"><option value="opaque">Beschäftigt</option><option value="transparent">Frei</option></select></label>
+<label>Sichtbarkeit<select name="visibility"><option value="default">Kalenderstandard</option><option value="private">Privat</option><option value="public">Öffentlich</option></select></label>
+<label>Terminfarbe<select id="booking-color" name="color"><option value="">Kalenderstandard</option></select></label>
+<label>Erinnerung<select name="reminder"><option value="default">Kalenderstandard</option><option value="none">Keine</option><option value="10">10 Minuten vorher</option><option value="30">30 Minuten vorher</option><option value="60">1 Stunde vorher</option><option value="1440">1 Tag vorher</option></select></label>
+</div>
+<label><span><input name="meet" type="checkbox"> Google Meet hinzufügen</span></label>
+<label><span><input name="guestEdit" type="checkbox"> Gäste dürfen den Termin ändern</span></label>
+<label><span><input name="guestInvite" type="checkbox"> Gäste dürfen weitere Personen einladen</span></label>
+<label><span><input name="guestList" type="checkbox"> Gäste dürfen die Gästeliste sehen</span></label>
+</details>
 <label><span><input id="booking-send" name="send" type="checkbox"> Google-Kalender-Einladung senden</span></label>
 <label id="booking-email-label" hidden>E-Mail-Adressen der Gäste<input id="booking-emails" name="emails" type="email" multiple placeholder="name@beispiel.de, weitere@beispiel.de"></label>
 <p id="booking-status" role="status"></p>
