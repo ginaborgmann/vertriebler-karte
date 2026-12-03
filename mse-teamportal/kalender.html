@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=26" defer></script>
+<script src="kalender.js?v=27" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 </head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -70,7 +70,7 @@
         <button id="journey-refresh" type="button" class="secondary">Route neu berechnen</button>
       </div>
       <p class="muted" id="journey-source"></p>
-      <div id="journey-fit-summary"></div>
+      <div id="journey-fit-summary"></div><button id="book-proposal" type="button" hidden>Termin eintragen</button><p id="booking-success" role="status"></p>
       <p id="journey-status" role="status"></p>
       <div id="journey-map" role="region" aria-label="Karte der Tagesroute"></div>
       <ol id="journey-stops" class="journey-stops"></ol>
@@ -111,5 +111,25 @@
       <button id="profile-cancel" type="button" class="secondary">Abbrechen</button>
     </div>
   </form>
+</dialog>
+<dialog id="booking-dialog" aria-labelledby="booking-title">
+<form id="booking-form">
+<h2 id="booking-title">Termin eintragen</h2>
+<p id="booking-details"></p>
+<div class="fields">
+<label>Titel<input name="title" maxlength="160" required></label>
+<label>Beginn<input id="booking-time" name="start" type="time" required></label>
+<label>Ort oder Adresse<input name="location" maxlength="300"></label>
+</div>
+<label>Notizen <span class="muted">(für eingeladene Gäste sichtbar)</span><textarea name="notes" rows="4" maxlength="4000" style="width:100%;font:inherit"></textarea></label>
+<label><span><input id="booking-send" name="send" type="checkbox"> Google-Kalender-Einladung senden</span></label>
+<label id="booking-email-label" hidden>E-Mail-Adressen der Gäste<input id="booking-emails" name="emails" type="email" multiple placeholder="name@beispiel.de, weitere@beispiel.de"></label>
+<p id="booking-status" role="status"></p>
+<div class="profile-actions">
+<button id="booking-permission" type="button" class="secondary">Schreibzugriff erlauben</button>
+<button id="booking-save" type="submit" disabled>In Google-Kalender speichern</button>
+<button id="booking-cancel" type="button" class="secondary">Schließen</button>
+</div>
+</form>
 </dialog>
 </body></html>

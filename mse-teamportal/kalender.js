@@ -127,6 +127,8 @@ async function googleItems(path, query, accessToken) {
   return items;
 }
 function reset() {
+  bookingWrite = null;
+  bookingDialog.close();
   revision++;
   oauthAttempt++;
   token = "";
@@ -912,6 +914,8 @@ function hideJourney() {
   journeyDay = "";
   journeyVersion++;
   byId("journey").hidden = true;
+  bookingOffer = null;
+  byId("book-proposal").hidden = true;
   if (journeyLayers) journeyLayers.clearLayers();
 }
 function adviserNameParts(value) {
@@ -1066,6 +1070,8 @@ async function openJourney(day, selectedSlot, scroll = true) {
   if (journeyLayers) journeyLayers.clearLayers();
   byId("journey-review").replaceChildren();
   byId("journey-fit-summary").innerHTML = proposal ? renderFitSummary(proposal,routePlan.target) : "";
+  bookingOffer = proposal && ["owner","writer"].includes(calendar.accessRole) ? {calendar,proposal,day,postal:routePlan.target} : null;
+  byId("book-proposal").hidden = !bookingOffer;
   byId("journey-stops").replaceChildren();
   if (scroll) byId("journey").scrollIntoView({block:"start"});
   byId("journey-status").textContent = "Tagesroute wird berechnet …";
@@ -1252,6 +1258,149 @@ async function calculateWeek(explicit) {
     if (current === revision) byId("calculate").disabled = false;
   }
 }
+
+
+const bookingDialog = byId("booking-dialog");
+const bookingForm = byId("booking-form");
+const bookingScope = "https://www.googleapis.com/auth/calendar.events";
+const googleIdentity = "https://www.googleapis.com/oauth2/v2/userinfo";
+let bookingOffer = null;
+let bookingDraft = null;
+let bookingWrite = null;
+let bookingSaving = false;
+function bookingStatus(message) { byId("booking-status").textContent=message; }
+function bookingToken() {
+  return bookingWrite?.readToken===token && bookingWrite.expires>Date.now()+5000 ? bookingWrite.accessToken : "";
+}
+function syncBooking() {
+  const valid = Boolean(bookingToken());
+  byId("booking-permission").hidden = valid;
+  byId("booking-save").disabled = bookingSaving || !valid;
+  byId("booking-cancel").disabled = bookingSaving;
+}
+function bookingStart(day,time) {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN;
+  const [hours,minutes] = time.split(":").map(Number);
+  const stamp=calendarMidnight(day,0,hours)+minutes*60000;
+  return clock.format(stamp)===time ? stamp : NaN;
+}
+byId("book-proposal").onclick=()=>{
+  if (!bookingOffer) return;
+  bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
+  bookingForm.reset();
+  bookingForm.elements.location.value=bookingDraft.postal;
+  const input=byId("booking-time");
+  input.min=clock.format(bookingDraft.proposal.earliest);
+  input.max=clock.format(bookingDraft.proposal.latestStart);
+  input.value=clock.format(bookingDraft.proposal.recommended);
+  byId("booking-details").textContent=adviserName(bookingDraft.calendar)+" · "+shortDate.format(calendarMidnight(bookingDraft.day))+" · "+bookingDraft.proposal.duration+" Min.";
+  bookingStatus(bookingToken() ? "" : "Zum Speichern muss Google den Schreibzugriff freigeben.");
+  byId("booking-send").onchange();
+  syncBooking();
+  bookingDialog.showModal();
+};
+byId("booking-send").onchange=()=>{
+  const send=byId("booking-send").checked;
+  byId("booking-email-label").hidden=!send;
+  byId("booking-emails").required=send;
+};
+byId("booking-permission").onclick=()=>{
+  const draft=bookingDraft;
+  const readToken=token;
+  if (!readToken || !window.google?.accounts?.oauth2) { bookingStatus("Bitte verbinde zuerst deinen Google-Kalender."); return; }
+  const button=byId("booking-permission");
+  button.disabled=true;
+  const finish=message=>{ button.disabled=false; if (bookingDraft===draft && bookingDialog.open) { bookingStatus(message);syncBooking(); } };
+  const client=google.accounts.oauth2.initTokenClient({
+    client_id:config.clientId,scope:bookingScope+" https://www.googleapis.com/auth/userinfo.email",
+    error_callback:()=>finish("Google-Freigabe wurde geschlossen oder blockiert."),
+    callback:async response=>{
+      if (!response.access_token || !google.accounts.oauth2.hasGrantedAllScopes(response,bookingScope)) {
+        finish("Google hat den Schreibzugriff nicht freigegeben.");return;
+      }
+      try {
+        const [reader,writer]=await Promise.all([readToken,response.access_token].map(accessToken=>
+          request(googleIdentity,{headers:{Authorization:"Bearer "+accessToken}})));
+        if (!reader.email || reader.email.toLowerCase()!==writer.email?.toLowerCase()) {
+          finish("Bitte bestätige den Schreibzugriff mit dem bereits ausgewählten Google-Konto.");return;
+        }
+        if (token!==readToken || bookingDraft!==draft) { finish("Öffne den Termin erneut.");return; }
+        bookingWrite={readToken,accessToken:response.access_token,expires:Date.now()+Number(response.expires_in||3600)*1000};
+        finish("Schreibzugriff erteilt. Du kannst den Termin jetzt speichern.");
+      } catch { finish("Das Google-Konto konnte nicht bestätigt werden. Verbinde es bei Bedarf erneut."); }
+    }
+  });
+  client.requestAccessToken(googleAccount ? {login_hint:googleAccount,prompt:""} : {prompt:"select_account"});
+};
+byId("booking-cancel").onclick=()=>bookingDialog.close();
+bookingDialog.addEventListener("cancel",event=>{ if (bookingSaving) event.preventDefault(); });
+function eventPayload(draft,fields,start) {
+  const end=start+draft.proposal.duration*60000;
+  const guests=fields.get("send") ? [...new Set(String(fields.get("emails")).split(",").map(email=>email.trim().toLowerCase()).filter(Boolean))] : [];
+  return {
+    id:draft.id,summary:String(fields.get("title")).trim(),location:String(fields.get("location")).trim(),
+    description:String(fields.get("notes")).trim(),
+    start:{dateTime:new Date(start).toISOString(),timeZone:berlin},
+    end:{dateTime:new Date(end).toISOString(),timeZone:berlin},
+    guestsCanSeeOtherGuests:false,
+    ...(guests.length ? {attendees:guests.map(email=>({email}))} : {}),
+  };
+}
+async function alreadyBooked(url,id,headers) {
+  try { return await request(url+"/"+id,{headers}); }
+  catch(error) { if (error.httpStatus===404) return null; throw error; }
+}
+bookingForm.onsubmit=async event=>{
+  event.preventDefault();
+  if (bookingSaving || !bookingDraft) return;
+  const accessToken=bookingToken();
+  if (!accessToken) { syncBooking();bookingStatus("Bitte erteile den Schreibzugriff erneut.");return; }
+  const draft=bookingDraft;
+  const fields=new FormData(bookingForm);
+  const start=bookingStart(draft.day,String(fields.get("start")));
+  if (!Number.isFinite(start) || start<draft.proposal.earliest || start>draft.proposal.latestStart || start<Date.now()) {
+    bookingStatus("Wähle einen zukünftigen Start innerhalb des vorgeschlagenen Zeitfensters.");return;
+  }
+  const body=eventPayload(draft,fields,start);
+  if (!body.summary || (fields.get("send") && !body.attendees?.length)) { bookingStatus("Bitte prüfe Titel und E-Mail-Adressen.");return; }
+  const headers={Authorization:"Bearer "+accessToken};
+  const url=calendarBase+"calendars/"+encodeURIComponent(draft.calendar.id)+"/events";
+  bookingSaving=true;
+  syncBooking();
+  bookingStatus("Kalender wird geprüft …");
+  try {
+    let saved=draft.attempted ? await alreadyBooked(url,draft.id,headers) : null;
+    if (!saved) {
+      const events=normalizeEvents(await calendarEvents(draft.calendar,draft.day,shiftDay(draft.day,1),accessToken));
+      const end=Date.parse(body.end.dateTime);
+      if (events.some(entry=>entry.start<end && entry.end>start)) {
+        bookingStatus("Dieses Zeitfenster ist inzwischen belegt. Bitte prüfe die Woche erneut.");return;
+      }
+      if (bookingToken()!==accessToken || !bookingDialog.open) { bookingStatus("Bitte öffne den Termin erneut.");return; }
+      draft.attempted=true;
+      const update=body.attendees?.length ? "all" : "none";
+      try {
+        saved=await request(url+"?sendUpdates="+update,{method:"POST",
+          headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(body)});
+      } catch(error) {
+        if (error.httpStatus!==409) throw error;
+        saved=await alreadyBooked(url,draft.id,headers);
+        if (!saved) throw error;
+      }
+    }
+    byId("booking-success").textContent="Termin im Google-Kalender gespeichert."+(saved.attendees?.length ? " Google-Einladungen wurden angefordert." : "");
+    bookingDialog.close();
+    weekCache.clear();
+    pendingWeeks.clear();
+    if (selectedCalendar?.id===draft.calendar.id) loadWeek();
+  } catch(error) {
+    if (error.httpStatus===401) {
+      bookingWrite=null;
+      bookingStatus("Google-Schreibzugriff ist abgelaufen. Bitte erneut erlauben.");
+    } else if (error.httpStatus===403) bookingStatus("Google verweigert das Schreiben in diesem Kalender. Prüfe deine Kalenderfreigabe.");
+    else bookingStatus("Google hat die Speicherung nicht bestätigt. Du kannst in diesem Fenster erneut auf Speichern klicken.");
+  } finally { bookingSaving=false;syncBooking(); }
+};
 
 if (config.clientId) {
   try {
