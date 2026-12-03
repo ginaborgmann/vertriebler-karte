@@ -1284,6 +1284,62 @@ function syncBookingTitle() {
 }
 bookingForm.elements.customer.addEventListener("input",syncBookingTitle);
 bookingForm.elements.postal.addEventListener("input",syncBookingTitle);
+const schedulerStorageKey="mse.booking.schedulerNames";
+let savedSchedulers=[];
+try {
+  const stored=JSON.parse(localStorage.getItem(schedulerStorageKey) || "[]");
+  if (Array.isArray(stored)) savedSchedulers=stored.filter(name=>typeof name==="string" && name.trim()).slice(0,100);
+} catch {}
+function schedulerNames() {
+  const names=[ownConfirmationSignature?.name,...confirmationSignatures.map(item=>item.name),...savedSchedulers].filter(Boolean);
+  return [...new Map(names.map(name=>[name.toLocaleLowerCase("de"),name])).values()].sort((a,b)=>a.localeCompare(b,"de"));
+}
+function syncBookingSchedulers(preferred="") {
+  const select=byId("booking-scheduler");
+  const prior=select.value || preferred;
+  select.replaceChildren(new Option("Terminierer auswählen",""),...schedulerNames().map(name=>new Option(name,name)));
+  const match=schedulerNames().find(name=>name.toLocaleLowerCase("de")===prior.toLocaleLowerCase("de"));
+  if (match) select.value=match;
+}
+function syncConfirmationSigners() {
+  byId("confirmation-signers").replaceChildren(...schedulerNames().map(name=>new Option(name,name)));
+}
+function setBookingSchedulerEditor(open) {
+  byId("booking-scheduler-editor").hidden=!open;
+  byId("booking-scheduler-settings").setAttribute("aria-expanded",String(open));
+  byId("booking-scheduler-name").value="";
+  byId("booking-scheduler-status").textContent="";
+  if (open) byId("booking-scheduler-name").focus();
+}
+byId("booking-scheduler-settings").onclick=()=>setBookingSchedulerEditor(byId("booking-scheduler-editor").hidden);
+function addBookingScheduler() {
+  const name=byId("booking-scheduler-name").value.trim();
+  if (!name) {byId("booking-scheduler-status").textContent="Gib einen Namen ein.";return;}
+  if (!schedulerNames().some(item=>item.toLocaleLowerCase("de")===name.toLocaleLowerCase("de"))) {
+    if (savedSchedulers.length>=100) {byId("booking-scheduler-status").textContent="Die Liste enthält bereits 100 eigene Namen.";return;}
+    const next=[...savedSchedulers,name];
+    try {localStorage.setItem(schedulerStorageKey,JSON.stringify(next));}
+    catch {byId("booking-scheduler-status").textContent="Der Browser konnte den Namen nicht speichern.";return;}
+    savedSchedulers=next;
+  }
+  byId("booking-scheduler").value="";
+  syncBookingSchedulers(name);
+  syncConfirmationSigners();
+  setBookingSchedulerEditor(false);
+  byId("booking-scheduler").focus();
+  showBookingPreview();
+}
+byId("booking-scheduler-add").onclick=addBookingScheduler;
+byId("booking-scheduler-name").onkeydown=event=>{
+  if (event.key==="Enter") {event.preventDefault();addBookingScheduler();}
+};
+const bookingConfirmationPrompt=byId("booking-confirmation-prompt");
+let prepareSavedBooking=null;
+bookingConfirmationPrompt.onclose=()=>{
+  const prepare=prepareSavedBooking;
+  prepareSavedBooking=null;
+  if (bookingConfirmationPrompt.returnValue==="prepare") prepare?.();
+};
 function showBookingPreview() {
   if (!bookingDraft) return;
   const values=bookingForm.elements;
@@ -1300,6 +1356,7 @@ function showBookingPreview() {
   };
   setLine("booking-preview-location",values.location.value.trim());
   setLine("booking-preview-notes",bookingNotes(new FormData(bookingForm)));
+  setLine("booking-preview-invite",values.inviteCustomer.checked ? "Google-Einladung: "+(values.customerEmail.value.trim() || "Kunden-E-Mail fehlt") : "");
   const color=eventColors[values.color.value]?.background;
   const card=byId("booking-preview-card");
   card.style.setProperty("--preview-color",/^#[0-9a-f]{6}$/i.test(color ?? "") ? color : "#4ed8ae");
@@ -1318,7 +1375,6 @@ function syncBooking() {
   const valid = Boolean(bookingToken());
   byId("booking-permission").hidden = valid;
   byId("booking-save").disabled = bookingSaving || !valid;
-  byId("booking-save-confirm").disabled = bookingSaving || !valid;
   byId("booking-cancel").disabled = bookingSaving;
 }
 function bookingStart(day,time) {
@@ -1345,7 +1401,9 @@ byId("book-proposal").onclick=()=>{
   if (!bookingOffer) return;
   bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
   bookingForm.reset();
-  bookingForm.elements.location.value=bookingDraft.postal;
+  syncBookingSchedulers(ownConfirmationSignature?.name || "");
+  setBookingSchedulerEditor(false);
+  loadConfirmationSignatures();
   bookingForm.elements.postal.value=bookingDraft.postal;
   syncBookingTitle();
   const colors=byId("booking-color");
@@ -1402,7 +1460,7 @@ byId("booking-permission").onclick=()=>{
 byId("booking-cancel").onclick=()=>bookingDialog.close();
 bookingDialog.addEventListener("cancel",event=>{ if (bookingSaving) event.preventDefault(); });
 function bookingNotes(fields) {
-  const details=[["Kundenname","customer"],["Kunden-E-Mail","customerEmail"],["Kundentelefon","customerPhone"],["Termin vereinbart von","sender"]];
+  const details=[["Kundenname","customer"],["Kunden-PLZ","postal"],["Kundenadresse","location"],["Kunden-E-Mail","customerEmail"],["Kundentelefon","customerPhone"],["Termin vereinbart von","sender"]];
   const lines=details.flatMap(([label,key])=>{
     const value=String(fields.get(key) || "").trim();
     return value ? [label+": "+value] : [];
@@ -1418,6 +1476,7 @@ function eventPayload(draft,fields,start,end) {
     end:{dateTime:new Date(end).toISOString(),timeZone:berlin},
     transparency:fields.get("availability") || "opaque",visibility:"private",
     ...bookingContactProperties(fields),
+    ...(fields.get("inviteCustomer") ? {attendees:[{email:String(fields.get("customerEmail")).trim()}]} : {}),
     ...(fields.get("color") ? {colorId:fields.get("color")} : {}),
     ...(["none","10","30","60","1440"].includes(fields.get("reminder")) ? {reminders:{
       useDefault:false,overrides:fields.get("reminder")==="none" ? [] : [{method:"popup",minutes:Number(fields.get("reminder"))}],
@@ -1435,7 +1494,6 @@ bookingForm.onsubmit=async event=>{
   const accessToken=bookingToken();
   if (!accessToken) { syncBooking();bookingStatus("Bitte erteile den Schreibzugriff erneut.");return; }
   const draft=bookingDraft;
-  const prepareConfirmation=event.submitter?.id==="booking-save-confirm";
   const fields=new FormData(bookingForm);
   const start=bookingStart(draft.day,String(fields.get("start")));
   const end=bookingEnd(draft.day,String(fields.get("end")),start);
@@ -1443,6 +1501,9 @@ bookingForm.onsubmit=async event=>{
     bookingStatus("Beginn und Ende müssen in die Lücke passen. Möglich ab "+clock.format(draft.proposal.earliest)+
       " Uhr, Start spätestens "+clock.format(latestBookingStart(draft.proposal))+
       " Uhr, Ende spätestens "+clock.format(bookingDeadline(draft.proposal))+" Uhr. Mindestdauer: 5 Minuten.");return;
+  }
+  if (fields.get("inviteCustomer") && !/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(String(fields.get("customerEmail")).trim())) {
+    bookingStatus("Gib für die Google-Einladung genau eine gültige Kunden-E-Mail ein.");return;
   }
   const body=eventPayload(draft,fields,start,end);
   if (!body.summary) { bookingStatus("Bitte prüfe den Kundennamen und die fünfstellige PLZ.");return; }
@@ -1462,7 +1523,7 @@ bookingForm.onsubmit=async event=>{
       if (bookingToken()!==accessToken || !bookingDialog.open) { bookingStatus("Bitte öffne den Termin erneut.");return; }
       draft.attempted=true;
       try {
-        saved=await request(url+"?sendUpdates=none"+(body.conferenceData ? "&conferenceDataVersion=1" : ""),{method:"POST",
+        saved=await request(url+"?sendUpdates="+(body.attendees?.length ? "all" : "none")+(body.conferenceData ? "&conferenceDataVersion=1" : ""),{method:"POST",
           headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(body)});
       } catch(error) {
         if (error.httpStatus!==409) throw error;
@@ -1475,7 +1536,9 @@ bookingForm.onsubmit=async event=>{
     weekCache.clear();
     pendingWeeks.clear();
     if (selectedCalendar?.id===draft.calendar.id) loadWeek();
-    if (prepareConfirmation) openConfirmationForBooking(saved,body,fields,draft.calendar);
+    prepareSavedBooking=()=>openConfirmationForBooking(saved,body,fields,draft.calendar);
+    bookingConfirmationPrompt.returnValue="skip";
+    bookingConfirmationPrompt.showModal();
   } catch(error) {
     if (error.httpStatus===401) {
       bookingWrite=null;
@@ -1535,8 +1598,8 @@ function applySignatures(result) {
   ownConfirmationSignature=result.self;
   confirmationSignatures=result.signatures;
   signaturesLoaded=true;
-  const names=[...new Set([result.self.name,...confirmationSignatures.map(item=>item.name)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"de"));
-  byId("confirmation-signers").replaceChildren(...names.map(name=>new Option(name,name)));
+  syncConfirmationSigners();
+  syncBookingSchedulers(result.self.name);
   signatureInput.value=result.self.signature || "";
   const form=confirmationForm.elements;
   if (!form.sender.value) form.sender.value=result.self.name;

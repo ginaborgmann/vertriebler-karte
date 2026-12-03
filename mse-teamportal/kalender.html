@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=24">
+<link rel="stylesheet" href="kalender.css?v=25">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=44" defer></script>
+<script src="kalender.js?v=45" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -204,14 +204,21 @@
 </section>
 <section class="booking-section" aria-labelledby="booking-customer">
 <h3 id="booking-customer">Kundendaten für den Berater</h3>
-<p class="muted">Die Angaben stehen in der Kalendernotiz. Der Kunde erhält beim Speichern keine Einladung.</p>
+<p class="muted">Die Angaben stehen in der Kalendernotiz. Eine Google-Einladung ist optional und standardmäßig aus.</p>
 <div class="booking-grid">
 <label class="booking-wide">Name des Kunden<input name="customer" maxlength="120" required autofocus></label>
 <label>Kunden-PLZ<input name="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
-<label>Ort oder Adresse<input name="location" maxlength="300"></label>
+<label>Adresse des Kunden<input name="location" maxlength="300" required placeholder="Straße, Hausnummer und Ort"></label>
 <label>E-Mail-Adresse<input name="customerEmail" type="email" multiple></label>
 <label>Telefonnummer<input name="customerPhone" type="tel" maxlength="60"></label>
-<label class="booking-wide">Termin vereinbart von<input name="sender" maxlength="120" autocomplete="name"></label>
+<div class="booking-wide">
+<div class="scheduler-row"><label>Termin vereinbart von<select name="sender" id="booking-scheduler" required><option value="">Terminierer auswählen</option></select></label>
+<button id="booking-scheduler-settings" type="button" class="secondary" aria-label="Terminierer hinzufügen" aria-expanded="false" aria-controls="booking-scheduler-editor">⚙</button></div>
+<div id="booking-scheduler-editor" hidden>
+<label>Name hinzufügen<input id="booking-scheduler-name" maxlength="120" autocomplete="off"></label>
+<button id="booking-scheduler-add" type="button" class="secondary">Hinzufügen</button>
+<p id="booking-scheduler-status" role="status"></p>
+</div></div>
 </div>
 <input name="title" type="hidden">
 </section>
@@ -226,6 +233,8 @@
 <label>Erinnerung<select name="reminder"><option value="default">Kalenderstandard</option><option value="none">Keine</option><option value="10">10 Minuten vorher</option><option value="30">30 Minuten vorher</option><option value="60">1 Stunde vorher</option><option value="1440">1 Tag vorher</option></select></label>
 </div>
 <label><span><input name="meet" type="checkbox"> Google Meet hinzufügen</span></label>
+<label><span><input name="inviteCustomer" type="checkbox"> Kunden per Google Kalender einladen</span></label>
+<p class="muted">Nur aktivieren, wenn die eingetragene Kunden-E-Mail eine Einladung erhalten soll. Der Kunde kann dann auch die Kalendernotiz sehen.</p>
 </details>
 </div>
 <section class="booking-preview" id="booking-preview" aria-labelledby="booking-preview-heading">
@@ -235,6 +244,7 @@
 <strong id="booking-preview-title"></strong>
 <p id="booking-preview-location" hidden></p>
 <p id="booking-preview-notes" hidden></p>
+<p id="booking-preview-invite" hidden></p>
 </div>
 </section>
 
@@ -245,9 +255,19 @@
 <button id="booking-cancel" type="button" class="secondary">Schließen</button>
 <button id="booking-permission" type="button" class="secondary">Google-Schreibzugriff erlauben</button>
 <button id="booking-save" type="submit" disabled>Termin speichern</button>
-<button id="booking-save-confirm" type="submit" class="secondary" disabled>Speichern und Bestätigung vorbereiten</button>
 </div>
 </footer>
 </form>
 </dialog>
+<dialog id="booking-confirmation-prompt" aria-labelledby="booking-confirmation-question">
+<form method="dialog">
+<h2 id="booking-confirmation-question">Möchten Sie eine Terminbestätigung schicken?</h2>
+<p>Der Termin ist gespeichert. Du kannst jetzt die E-Mail-Vorschau öffnen und die Bestätigung prüfen.</p>
+<div class="profile-actions">
+<button value="skip" class="secondary" autofocus>Später</button>
+<button value="prepare">Bestätigung vorbereiten</button>
+</div>
+</form>
+</dialog>
+
 </body></html>
