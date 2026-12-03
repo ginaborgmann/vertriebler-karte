@@ -486,7 +486,7 @@ function setDay(day) {
 }
 function eventQuery(from,to) {
   return {singleEvents:"true",orderBy:"startTime",timeZone:berlin,timeMin:new Date(calendarMidnight(from)).toISOString(),
-    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(id,status,transparency,start,end,summary,location,description,colorId,attendees(email,self,organizer,resource),hangoutLink)"};
+    timeMax:new Date(calendarMidnight(to)).toISOString(),fields:"nextPageToken,items(id,status,transparency,start,end,summary,location,description,colorId,attendees(email,displayName,self,organizer,resource),hangoutLink,extendedProperties(private))"};
 }
 async function calendarEvents(calendar, from, to, accessToken) {
   const query = eventQuery(from,to);
@@ -1354,6 +1354,7 @@ function eventPayload(draft,fields,start) {
     guestsCanSeeOtherGuests:Boolean(fields.get("guestList")),
     guestsCanModify:Boolean(fields.get("guestEdit")),
     guestsCanInviteOthers:Boolean(fields.get("guestInvite")),
+    ...bookingContactProperties(fields),
     ...(fields.get("color") ? {colorId:fields.get("color")} : {}),
     ...(["none","10","30","60","1440"].includes(fields.get("reminder")) ? {reminders:{
       useDefault:false,overrides:fields.get("reminder")==="none" ? [] : [{method:"popup",minutes:Number(fields.get("reminder"))}],
@@ -1510,13 +1511,49 @@ function refreshConfirmationTemplate() {
   values.subject.value=template?.subject || "";
   values.message.value=template?.message || "";
 }
+function bookingContactProperties(fields) {
+  const values = {};
+  for (const [field,key] of [
+    ["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],
+  ]) {
+    const value=String(fields.get(field) || "").trim();
+    if (value) values[key]=value;
+  }
+  return Object.keys(values).length ? {extendedProperties:{private:values}} : {};
+}
+function eventContact(item) {
+  const props=item.extendedProperties?.private ?? {};
+  const description=String(item.description ?? "")
+    .replace(/<\/(?:p|div|li)>|<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g," ")
+    .replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&");
+  const source=(item.summary || "")+"\n"+description;
+  const labeled=pattern=>source.match(pattern)?.[1]?.trim() || "";
+  const emailPattern=/[A-Z0-9.!#$%&'*+/=?^_\u0060{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+  const unique=list=>[...new Set(list.map(value=>value.toLowerCase()))];
+  const guests=(item.attendees ?? []).filter(person=>person.email && !person.self && !person.organizer && !person.resource);
+  const guestAddresses=unique(guests.map(person=>person.email));
+  const explicit=unique(labeled(/(?:^|\n)\s*(?:kunden[ -]?)?(?:e[ -]?mail(?:[ -]?adresse)?|mail)\s*[:=–-]\s*([^\n]+)/i).match(emailPattern) ?? []);
+  const anyAddress=unique(description.match(emailPattern) ?? []);
+  const storedAddresses=unique(String(props.mseCustomerEmail||"").match(emailPattern) ?? []);
+  const likely=explicit.length ? explicit : guestAddresses.length ? guestAddresses : anyAddress;
+  const recipients=storedAddresses.length===1 ? storedAddresses[0] :
+    storedAddresses.length>1 ? "" : likely.length===1 ? likely[0] : "";
+  const phone=labeled(/(?:^|\n)\s*(?:kunden[ -]?)?(?:telefon(?:nummer)?|tel\.?|mobil(?:nummer)?|handy(?:nummer)?)\s*[:=–-]\s*([^\n;]+)/i);
+  const rawPhone=phone.match(/\+?\d[\d ()/.-]{5,35}/)?.[0].trim() || "";
+  const customer=String(props.mseCustomer || labeled(/(?:^|\n)\s*(?:kundenname|kunde(?:\/in)?|name des kunden|ansprechpartner(?:in)?)\s*[:=–-]\s*([^\n;]+)/i) ||
+    (recipients ? guests.find(person=>person.email.toLowerCase()===recipients)?.displayName : "") || "").trim().slice(0,120);
+  return {customer,sender:String(props.mseBookedBy || "").trim().slice(0,120),
+    customerPhone:String(props.mseCustomerPhone || (rawPhone.replace(/\D/g,"").length>=7 ? rawPhone : "")).trim().slice(0,60),
+    recipients};
+}
 function bookingConfirmationData(saved,body,fields) {
   const start=new Date(saved.start?.dateTime || body.start.dateTime);
-  const invited=(saved.attendees ?? body.attendees ?? []).filter(person=>person.email && !person.self && !person.organizer && !person.resource);
+  const contact=eventContact({...body,...saved});
   return {
-    customer:String(fields.get("customer") || "").trim(),
-    sender:String(fields.get("sender") || "").trim(),
-    recipients:String(fields.get("customerEmail") || "").trim() || [...new Set(invited.map(person=>person.email))].join(", "),
+    customer:String(fields.get("customer") || contact.customer).trim(),
+    sender:String(fields.get("sender") || contact.sender).trim(),
+    customerPhone:String(fields.get("customerPhone") || contact.customerPhone).trim(),
+    recipients:String(fields.get("customerEmail") || contact.recipients).trim(),
     date:dateFormatter.format(start),time:clock.format(start),
     location:saved.location ?? body.location,meet:saved.hangoutLink || "",
   };
@@ -1525,7 +1562,7 @@ function openConfirmationForBooking(saved,body,fields) {
   const data=bookingConfirmationData(saved,body,fields);
   const values=confirmationForm.elements;
   confirmationAppointment=data;
-  for (const name of ["customer","sender","recipients","date","time"]) values[name].value=data[name];
+  for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name];
   byId("confirmation-event").value="";
   byId("confirmation-existing").open=false;
   setConfirmationMode(true);
@@ -1547,11 +1584,13 @@ function fillConfirmation() {
   const values=confirmationForm.elements;
   values.date.value=confirmationAppointment.date;
   values.time.value=confirmationAppointment.time;
-  const guests=(item.attendees ?? []).filter(person=>person.email && !person.self && !person.organizer && !person.resource);
-  const addresses=[...new Set(guests.map(person=>person.email))];
-  values.recipients.value=addresses.join(", ");
+  const contact=eventContact(item);
+  for (const field of ["customer","recipients","customerPhone"]) values[field].value=contact[field];
+  if (contact.sender) values.sender.value=contact.sender;
   refreshConfirmationTemplate();
-  byId("confirmation-events-status").textContent="Datum und Uhrzeit übernommen. Bitte prüfe die Empfängeradresse.";
+  byId("confirmation-events-status").textContent=contact.recipients ?
+    "Termin- und Kundendaten übernommen. Bitte prüfe die Empfängeradresse." :
+    "Keine eindeutige Kunden-E-Mail gefunden. Bitte gib die passende Adresse ein.";
 }
 for (const name of ["customer","date","time","sender"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
 byId("confirmation-existing").ontoggle=()=>{
