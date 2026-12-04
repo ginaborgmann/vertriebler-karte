@@ -398,7 +398,7 @@ function openProfile(calendar) {
   }).catch(() => {});
 }
 const profileFields = {
-  "profile-phone":"phone","profile-window-end":"windowEnd","profile-sat-start":"satStart","profile-sat-end":"satEnd",
+  "profile-salutation":"salutation","profile-phone":"phone","profile-window-end":"windowEnd","profile-sat-start":"satStart","profile-sat-end":"satEnd",
   "profile-max-day":"maxDay","profile-note":"note"
 };
 function applySelectedProfile(previous, forceDuration) {
@@ -1356,7 +1356,7 @@ bookingConfirmationPrompt.onclose=()=>{
   else byId("pending-confirmations").open=true;
 };
 const bookingCacheKey="mse.booking.customerDraft";
-const bookingCacheFields=["customer","postal","location","city","customerEmail","customerPhone","sender","notes"];
+const bookingCacheFields=["customer","salutation","postal","location","city","customerEmail","customerPhone","sender","notes"];
 const bookingCacheStatus=byId("booking-draft-status");
 function setBookingDraftMenu(open) {
   byId("booking-draft-options").hidden=!open;
@@ -1402,6 +1402,7 @@ byId("booking-draft-restore").onclick=async()=>{
       }
       input.value=fields[name];
     }
+    resetAddressCheck();
     syncBookingTitle();
     showBookingPreview();
     setBookingDraftMenu(false);
@@ -1492,6 +1493,7 @@ byId("book-proposal").onclick=()=>{
   }
   bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
   bookingForm.reset();
+  resetAddressCheck();
   setBookingDraftMenu(false);
   bookingCacheStatus.textContent="";
   syncBookingSchedulers(ownConfirmationSignature?.name || "");
@@ -1559,6 +1561,86 @@ function bookedCustomerPhone(value) {
   if (!german) return input;
   return german[1] ? "+49 "+german[1] : "";
 }
+const addressFields=["location","postal","city"];
+const addressSearch=byId("booking-address-search");
+const addressStatus=byId("booking-address-status");
+const addressResults=byId("booking-address-results");
+const manualAddressLabel=byId("booking-address-manual-label");
+let addressRevision=0;
+let verifiedAddress="";
+function addressKey(fields) {
+  return addressFields.map(key=>String(fields.get(key) || "").trim()).join("\n");
+}
+function resetAddressCheck() {
+  addressRevision++;
+  verifiedAddress="";
+  addressSearch.disabled=false;
+  addressResults.replaceChildren();
+  bookingForm.elements.manualAddress.checked=false;
+  manualAddressLabel.hidden=true;
+  addressStatus.textContent="Suche nach Straße und Hausnummer. Die Suche verwendet Photon mit OpenStreetMap-Daten.";
+}
+for (const name of addressFields) bookingForm.elements[name].addEventListener("input",resetAddressCheck);
+function photonAddressMatches(response,postal) {
+  const found=new Map();
+  for (const feature of response.features || []) {
+    const data=feature.properties || {};
+    const street=[data.street,data.housenumber].filter(Boolean).join(" ");
+    const city=data.city || data.town || data.village;
+    if (!data.street || !data.housenumber || !city || data.postcode!==postal || data.countrycode!=="DE") continue;
+    const label=street+", "+postal+" "+city;
+    found.set(label,{street,postal,city,label});
+  }
+  return [...found.values()];
+}
+addressSearch.onclick=async()=>{
+  const fields=new FormData(bookingForm);
+  const [street,postal,city]=addressFields.map(key=>String(fields.get(key) || "").trim());
+  if (!street || !/[0-9]/.test(street) || !/^\d{5}$/.test(postal)) {
+    addressStatus.textContent="Gib Straße, Hausnummer und eine fünfstellige PLZ ein. Die Stadt kannst du auch aus dem Ergebnis übernehmen.";
+    return;
+  }
+  resetAddressCheck();
+  const revision=addressRevision;
+  addressSearch.disabled=true;
+  addressStatus.textContent="Adresse wird gesucht …";
+  try {
+    const query=new URLSearchParams({q:[street,postal,city].filter(Boolean).join(" "),limit:"10",lang:"de"});
+    const response=await request("https://photon.komoot.io/api/?"+query);
+    if (revision!==addressRevision || !bookingDialog.open) return;
+    const matches=photonAddressMatches(response,postal);
+    addressStatus.textContent=matches.length ? "Wähle die passende Adresse aus." : "Keine passende Adresse mit Hausnummer gefunden.";
+    for (const match of matches) {
+      const row=document.createElement("li"),option=document.createElement("button");
+      option.type="button";
+      option.className="secondary";
+      option.textContent=match.label;
+      option.onclick=()=>{
+        const values=bookingForm.elements;
+        values.location.value=match.street;
+        values.postal.value=match.postal;
+        values.city.value=match.city;
+        verifiedAddress=addressKey(new FormData(bookingForm));
+        values.manualAddress.checked=false;
+        manualAddressLabel.hidden=true;
+        addressResults.replaceChildren();
+        addressStatus.textContent="Adresse übernommen: "+match.label;
+        syncBookingTitle();
+        showBookingPreview();
+        addressSearch.focus();
+      };
+      row.append(option);
+      addressResults.append(row);
+    }
+    manualAddressLabel.hidden=false;
+  } catch {
+    if (revision!==addressRevision || !bookingDialog.open) return;
+    addressStatus.textContent="Die Adresssuche ist gerade nicht erreichbar. Du kannst die Adresse manuell bestätigen.";
+    manualAddressLabel.hidden=false;
+  } finally {
+    if (revision===addressRevision) addressSearch.disabled=false;
+  }
+};
 function bookingAddress(fields) {
   const values=["location","postal","city"].map(key=>String(fields.get(key) || "").trim());
   return [values[0],values.slice(1).filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -1599,6 +1681,10 @@ bookingForm.onsubmit=async event=>{
   if (!accessToken) { syncBooking();bookingStatus("Bitte erteile den Schreibzugriff erneut.");return; }
   const draft=bookingDraft;
   const fields=new FormData(bookingForm);
+  if (verifiedAddress!==addressKey(fields) && !(fields.get("manualAddress") && !manualAddressLabel.hidden)) {
+    bookingStatus("Suche die Adresse und wähle das passende Ergebnis aus. Falls sie fehlt, bestätige die manuelle Adresse.");
+    addressSearch.focus();return;
+  }
   const start=bookingStart(draft.day,String(fields.get("start")));
   const end=bookingEnd(draft.day,String(fields.get("end")),start);
   const timeProblem=bookingTimeProblem(draft.day,draft.proposal,start,end);
@@ -1947,18 +2033,19 @@ function syncConfirmationAdvisers() {
   const names=[...new Set(calendars.map(adviserName))].sort((a,b)=>a.localeCompare(b,"de"));
   byId("confirmation-advisers").replaceChildren(...names.map(name=>new Option(name,name)));
 }
+function validSalutation(value) {return value==="Herr" || value==="Frau" ? value : "";}
 function fillConfirmationAdviser(calendar,meet) {
   const fields=confirmationForm.elements;
   fields.adviser.value=calendar ? adviserName(calendar) : "";
   fields.adviserPhone.value=calendar ? profileFor(calendar)?.phone || "" : "";
   fields.appointmentType.value=meet ? "Per Video" : "Vor Ort";
   fields.salutation.value="";
-  fields.adviserSalutation.value="";
+  fields.adviserSalutation.value=validSalutation(profileFor(calendar)?.salutation);
 }
 function bookingContactProperties(fields) {
   const values = {};
   for (const [field,key] of [
-    ["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],
+    ["salutation","mseCustomerSalutation"],["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],
   ]) {
     const value=String(fields.get(field) || "").trim();
     if (value) values[key]=value;
@@ -1986,7 +2073,7 @@ function eventContact(item) {
   const rawPhone=phone.match(/\+?\d[\d ()/.-]{5,35}/)?.[0].trim() || "";
   const customer=String(props.mseCustomer || labeled(/(?:^|\n)\s*(?:kundenname|kunde(?:\/in)?|name des kunden|ansprechpartner(?:in)?)\s*[:=–-]\s*([^\n;]+)/i) ||
     (recipients ? guests.find(person=>person.email.toLowerCase()===recipients)?.displayName : "") || "").trim().slice(0,120);
-  return {customer,sender:String(props.mseBookedBy || "").trim().slice(0,120),
+  return {salutation:validSalutation(props.mseCustomerSalutation),customer,sender:String(props.mseBookedBy || "").trim().slice(0,120),
     customerPhone:String(props.mseCustomerPhone || (rawPhone.replace(/\D/g,"").length>=7 ? rawPhone : "")).trim().slice(0,60),
     recipients};
 }
@@ -2000,7 +2087,9 @@ function bookingConfirmationData(saved,body,fields,calendar) {
     recipients:String(fields.get("customerEmail") || contact.recipients).trim(),
     date:dateFormatter.format(start),time:clock.format(start),
     location:saved.location ?? body.location,meet:saved.hangoutLink || "",
+    salutation:validSalutation(fields.get("salutation")) || contact.salutation,
     adviser:adviserName(calendar),adviserPhone:profileFor(calendar)?.phone || "",
+    adviserSalutation:validSalutation(profileFor(calendar)?.salutation),
   };
 }
 function openConfirmationData(data,pendingId) {
@@ -2008,7 +2097,9 @@ function openConfirmationData(data,pendingId) {
   const values=confirmationForm.elements;
   confirmationAppointment=data;
   fillConfirmationAdviser(null,data.meet);
+  values.salutation.value=validSalutation(data.salutation);
   values.adviser.value=data.adviser || "";
+  values.adviserSalutation.value=validSalutation(data.adviserSalutation);
   values.adviserPhone.value=data.adviserPhone || "";
   values.appointmentLocation.value=data.location || "";
   for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name] || (name==="sender" ? ownConfirmationSignature?.name || "" : values[name].defaultValue);
@@ -2038,6 +2129,7 @@ function fillConfirmation() {
   values.time.value=confirmationAppointment.time;
   const contact=eventContact(item);
   for (const field of ["customer","recipients","customerPhone"]) values[field].value=contact[field] || values[field].defaultValue;
+  values.salutation.value=contact.salutation;
   if (contact.sender) values.sender.value=contact.sender;
   refreshConfirmationTemplate();
   byId("confirmation-events-status").textContent=contact.recipients ?
@@ -2049,7 +2141,11 @@ for (const name of ["recipients","subject","message"]) confirmationForm.elements
 confirmationForm.elements.adviser.onchange=()=>{
   const fields=confirmationForm.elements;
   const matches=calendars.filter(calendar=>adviserName(calendar)===fields.adviser.value.trim());
-  if (matches.length===1) fields.adviserPhone.value=profileFor(matches[0])?.phone || "";
+  if (matches.length===1) {
+    const profile=profileFor(matches[0]);
+    fields.adviserPhone.value=profile?.phone || "";
+    fields.adviserSalutation.value=validSalutation(profile?.salutation);
+  }
   refreshConfirmationTemplate();
 };
 byId("confirmation-existing").ontoggle=()=>{

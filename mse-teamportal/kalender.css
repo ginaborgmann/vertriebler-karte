@@ -203,3 +203,9 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 #pending-list li{display:grid;gap:.3rem;border-top:1px solid #405448;padding:.55rem 0;overflow-wrap:anywhere}
 #pending-list li span,#pending-list li button{font-size:.83rem}
 #confirmation-preview-body a{color:#154f84;text-decoration:underline}
+
+.booking-address-check{padding:.55rem .65rem;background:#1a2b23;border-radius:.55rem}
+#booking-address-status{margin:.45rem 0;font-size:.84rem}
+#booking-address-results{list-style:none;padding:0;margin:.35rem 0;display:grid;gap:.35rem}
+#booking-address-results:empty{display:none}
+#booking-address-results button{width:100%;text-align:left;font-size:.85rem;overflow-wrap:anywhere}

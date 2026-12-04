@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=27">
+<link rel="stylesheet" href="kalender.css?v=28">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=51" defer></script>
+<script src="kalender.js?v=52" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -158,6 +158,7 @@
     <h2 id="profile-title">Beraterprofil</h2>
     <div class="fields">
       <label>Name<input id="profile-name" type="text" maxlength="100" required></label>
+      <label>Anrede<select id="profile-salutation"><option value="">Nicht festgelegt</option><option>Herr</option><option>Frau</option></select></label>
       <label>Telefon<input id="profile-phone" type="tel" maxlength="30"></label>
       <label>Start-PLZ<input id="profile-postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Aus der Vertrieblerkarte"></label>
       <label>Standard-Termindauer (Min.)<input id="profile-duration" type="number" min="5" max="480" required></label>
@@ -221,10 +222,17 @@
 <p id="booking-draft-status" class="muted" role="status"></p>
 <p class="muted">Die Angaben stehen in der Kalendernotiz. Eine Google-Einladung ist optional und standardmäßig aus.</p>
 <div class="booking-grid">
-<label class="booking-wide">Name des Kunden<input name="customer" maxlength="120" required autofocus></label>
+<label>Anrede des Kunden<select name="salutation" required><option value="">Anrede auswählen</option><option>Herr</option><option>Frau</option></select></label>
+<label>Name des Kunden<input name="customer" maxlength="120" required autofocus></label>
 <label>Kunden-PLZ<input name="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
 <label class="booking-wide">Straße und Hausnummer<input name="location" maxlength="220" required placeholder="Musterstraße 12" autocomplete="address-line1"></label>
 <label>Stadt<input name="city" maxlength="70" required autocomplete="address-level2"></label>
+<div class="booking-wide booking-address-check">
+<button id="booking-address-search" class="secondary" type="button">Adresse suchen</button>
+<p id="booking-address-status" class="muted" role="status">Die Adresssuche verwendet Photon mit Kartendaten von OpenStreetMap.</p>
+<ul id="booking-address-results" aria-label="Gefundene Adressen"></ul>
+<label id="booking-address-manual-label" hidden><input name="manualAddress" type="checkbox"> Adresse nicht gefunden. Manuelle Adresse verwenden.</label>
+</div>
 <label>E-Mail-Adresse<input name="customerEmail" type="email" multiple></label>
 <label>Telefonnummer<input name="customerPhone" type="tel" autocomplete="tel" value="+49 " maxlength="60"></label>
 <div class="booking-wide">
