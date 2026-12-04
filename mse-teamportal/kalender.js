@@ -381,6 +381,11 @@ function openProfile(calendar) {
   for (const [field,key] of Object.entries(profileFields)) byId(field).value = profile?.[key] ?? "";
   byId("profile-save").disabled = !sharedAvailable;
   byId("profile-name").value = adviserName(calendar);
+  const emailField = byId("profile-email");
+  const fromCalendar = calendarEmail(calendar);
+  emailField.value = fromCalendar || profile?.email || "";
+  emailField.readOnly = Boolean(fromCalendar);
+  byId("profile-email-source").textContent = fromCalendar ? "Aus dem Google-Kalender übernommen." : "Die E-Mail-Adresse kannst du hier hinterlegen.";
   byId("profile-postal").value = profile?.postal ?? "";
   byId("profile-duration").value = profile?.duration ?? defaultAppointmentMinutes;
   byId("profile-start").value = profile?.start ?? "08:00";
@@ -1448,11 +1453,12 @@ function usableAdviserEmail(value) {
   return /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email) &&
     !/@(?:[^@]+\.)?calendar\.google\.com$/i.test(email) ? email : "";
 }
+function calendarEmail(calendar) {
+  return calendar ? usableAdviserEmail(calendar.id) ||
+    (calendar.primary ? usableAdviserEmail(googleAccount) : "") : "";
+}
 function bookingAdviserEmail(calendar) {
-  if (!calendar) return "";
-  return usableAdviserEmail(calendar.id) ||
-    (calendar.primary ? usableAdviserEmail(googleAccount) : "") ||
-    usableAdviserEmail(profileFor(calendar)?.email);
+  return calendarEmail(calendar) || usableAdviserEmail(profileFor(calendar)?.email);
 }
 function bookingStatus(message) { byId("booking-status").textContent=message; }
 function bookingToken() {

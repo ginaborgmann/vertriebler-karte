@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=54" defer></script>
+<script src="kalender.js?v=55" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -161,7 +161,7 @@
       <label>Name<input id="profile-name" type="text" maxlength="100" required></label>
       <label>Anrede<select id="profile-salutation"><option value="">Nicht festgelegt</option><option>Herr</option><option>Frau</option></select></label>
       <label>Telefon<input id="profile-phone" type="tel" maxlength="30"></label>
-      <label>E-Mail für Terminbestätigungen<input id="profile-email" type="email" maxlength="160"></label>
+      <label>E-Mail für Terminbestätigungen<input id="profile-email" type="email" maxlength="160" aria-describedby="profile-email-source"><small id="profile-email-source" class="muted"></small></label>
       <label>Start-PLZ<input id="profile-postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Aus der Vertrieblerkarte"></label>
       <label>Standard-Termindauer (Min.)<input id="profile-duration" type="number" min="5" max="480" required></label>
       <label>Erster Terminstart<input id="profile-start" type="time" required></label>
