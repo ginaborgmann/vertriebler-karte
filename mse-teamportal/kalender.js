@@ -398,7 +398,7 @@ function openProfile(calendar) {
   }).catch(() => {});
 }
 const profileFields = {
-  "profile-salutation":"salutation","profile-phone":"phone","profile-window-end":"windowEnd","profile-sat-start":"satStart","profile-sat-end":"satEnd",
+  "profile-salutation":"salutation","profile-email":"email","profile-phone":"phone","profile-window-end":"windowEnd","profile-sat-start":"satStart","profile-sat-end":"satEnd",
   "profile-max-day":"maxDay","profile-note":"note"
 };
 function applySelectedProfile(previous, forceDuration) {
@@ -1443,9 +1443,15 @@ function showBookingPreview() {
 }
 bookingForm.addEventListener("input",showBookingPreview);
 bookingForm.addEventListener("change",showBookingPreview);
+function usableAdviserEmail(value) {
+  const email=String(value || "").trim();
+  return /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email) &&
+    !/@(?:[^@]+\.)?calendar\.google\.com$/i.test(email) ? email : "";
+}
 function bookingAdviserEmail(calendar) {
-  const email=calendar.primary && googleAccount ? googleAccount : calendar.id;
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !/@(?:[^@]+\.)?calendar\.google\.com$/i.test(email) ? email : "";
+  if (!calendar) return "";
+  return usableAdviserEmail(profileFor(calendar)?.email) ||
+    usableAdviserEmail(calendar.primary && googleAccount ? googleAccount : calendar.id);
 }
 function bookingStatus(message) { byId("booking-status").textContent=message; }
 function bookingToken() {
@@ -1516,7 +1522,7 @@ byId("book-proposal").onclick=()=>{
   const {calendar}=bookingDraft;
   const adviserEmail=bookingAdviserEmail(calendar);
   byId("booking-adviser-name").textContent=adviserName(calendar);
-  byId("booking-adviser-email").textContent=adviserEmail || "Keine Berater-E-Mail im Kalender hinterlegt";
+  byId("booking-adviser-email").textContent=adviserEmail || "Keine E-Mail verfügbar. Ergänze sie im Beraterprofil.";
   byId("booking-details").textContent=shortDate.format(calendarMidnight(bookingDraft.day));
   bookingStatus(bookingToken() ? "" : "Zum Speichern muss Google den Schreibzugriff freigeben.");
   syncBooking();
@@ -2012,6 +2018,7 @@ function renderConfirmationPreview() {
   const values=confirmationForm.elements;
   byId("confirmation-validation").hidden=true;
   byId("confirmation-preview-recipient").textContent=values.recipients.value.trim() || "[E-Mail-Adresse des Kunden]";
+  byId("confirmation-preview-copy").textContent=[values.adviser.value.trim(),values.adviserEmail.value.trim() || "[E-Mail-Adresse des Beraters]"].filter(Boolean).join(" · ");
   byId("confirmation-preview-subject").textContent=values.subject.value;
   const preview=byId("confirmation-preview-body");
   const parts=values.message.value.split(solarBrochureUrl);
@@ -2038,6 +2045,7 @@ function fillConfirmationAdviser(calendar,meet) {
   const fields=confirmationForm.elements;
   fields.adviser.value=calendar ? adviserName(calendar) : "";
   fields.adviserPhone.value=calendar ? profileFor(calendar)?.phone || "" : "";
+  fields.adviserEmail.value=bookingAdviserEmail(calendar);
   fields.appointmentType.value=meet ? "Per Video" : "Vor Ort";
   fields.salutation.value="";
   fields.adviserSalutation.value=validSalutation(profileFor(calendar)?.salutation);
@@ -2088,7 +2096,7 @@ function bookingConfirmationData(saved,body,fields,calendar) {
     date:dateFormatter.format(start),time:clock.format(start),
     location:saved.location ?? body.location,meet:saved.hangoutLink || "",
     salutation:validSalutation(fields.get("salutation")) || contact.salutation,
-    adviser:adviserName(calendar),adviserPhone:profileFor(calendar)?.phone || "",
+    adviser:adviserName(calendar),adviserPhone:profileFor(calendar)?.phone || "",adviserEmail:bookingAdviserEmail(calendar),calendarId:calendar.id,
     adviserSalutation:validSalutation(profileFor(calendar)?.salutation),
   };
 }
@@ -2101,6 +2109,8 @@ function openConfirmationData(data,pendingId) {
   values.adviser.value=data.adviser || "";
   values.adviserSalutation.value=validSalutation(data.adviserSalutation);
   values.adviserPhone.value=data.adviserPhone || "";
+  const adviserCalendar=calendars.find(calendar=>calendar.id===data.calendarId) || uniqueAdviserCalendar(data.adviser);
+  values.adviserEmail.value=bookingAdviserEmail(adviserCalendar) || usableAdviserEmail(data.adviserEmail);
   values.appointmentLocation.value=data.location || "";
   for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name] || (name==="sender" ? ownConfirmationSignature?.name || "" : values[name].defaultValue);
   byId("confirmation-event").value="";
@@ -2137,12 +2147,17 @@ function fillConfirmation() {
     "Keine eindeutige Kunden-E-Mail gefunden. Bitte gib die passende Adresse ein.";
 }
 for (const name of ["customer","date","time","sender","driveLink","salutation","adviser","adviserPhone","appointmentType","adviserSalutation","useCustomSignature","appointmentLocation"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
-for (const name of ["recipients","subject","message"]) confirmationForm.elements[name].oninput=renderConfirmationPreview;
+for (const name of ["recipients","subject","message","adviserEmail"]) confirmationForm.elements[name].oninput=renderConfirmationPreview;
+function uniqueAdviserCalendar(name) {
+  const matches=calendars.filter(calendar=>adviserName(calendar)===String(name || "").trim());
+  return matches.length===1 ? matches[0] : undefined;
+}
 confirmationForm.elements.adviser.onchange=()=>{
   const fields=confirmationForm.elements;
-  const matches=calendars.filter(calendar=>adviserName(calendar)===fields.adviser.value.trim());
-  if (matches.length===1) {
-    const profile=profileFor(matches[0]);
+  const calendar=uniqueAdviserCalendar(fields.adviser.value);
+  fields.adviserEmail.value=bookingAdviserEmail(calendar);
+  if (calendar) {
+    const profile=profileFor(calendar);
     fields.adviserPhone.value=profile?.phone || "";
     fields.adviserSalutation.value=validSalutation(profile?.salutation);
   }
@@ -2196,7 +2211,7 @@ async function confirmationPdf(file) {
   if (await file.slice(0,5).text()!=="%PDF-") throw new Error("Die Datei ist keine gültige PDF.");
   return {name:file.name,base64:foldBase64(base64Bytes(new Uint8Array(await file.arrayBuffer())))};
 }
-function confirmationRaw(to,subject,message,attachment) {
+function confirmationRaw(to,bcc,subject,message,attachment) {
   const subjectParts=[];
   let part="";
   for (const char of subject.replace(/[\r\n]/g," ")) {
@@ -2205,7 +2220,7 @@ function confirmationRaw(to,subject,message,attachment) {
   }
   if (part) subjectParts.push(part);
   const subjectLine=subjectParts.map(piece=>"=?UTF-8?B?"+base64Text(piece)+"?=").join("\r\n ");
-  const headers=["To: "+to,"Subject: "+subjectLine,"MIME-Version: 1.0"];
+  const headers=["To: "+(to || "undisclosed-recipients:;"),...(bcc.length ? ["Bcc: "+bcc.join(",\r\n ")] : []),"Subject: "+subjectLine,"MIME-Version: 1.0"];
   const body=["Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",
     foldBase64(base64Text(message.replace(/\r?\n/g,"\r\n")))];
   if (attachment) {
@@ -2220,7 +2235,7 @@ function confirmationRaw(to,subject,message,attachment) {
 const confirmationFieldNames={
   salutation:"Anrede des Kunden",customer:"Kundenname",recipients:"E-Mail-Adresse des Kunden",date:"Datum",
   time:"Uhrzeit",sender:"Termin vereinbart von",adviser:"Berater",adviserSalutation:"Anrede des Beraters",
-  adviserPhone:"Telefonnummer des Beraters",subject:"Betreff",message:"Nachricht",driveLink:"Google-Drive-Link",
+  adviserPhone:"Telefonnummer des Beraters",adviserEmail:"E-Mail-Adresse des Beraters",subject:"Betreff",message:"Nachricht",driveLink:"Google-Drive-Link",
 };
 function confirmationFieldProblem(field,message) {
   const panel=field.closest("details");
@@ -2246,12 +2261,16 @@ function readConfirmation() {
   if (!recipients.length || recipients.some(email=>! /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email))) {
     return confirmationFieldProblem(fields.recipients,"Trage eine gültige Kunden-E-Mail-Adresse ein.");
   }
+  const adviser=usableAdviserEmail(fields.adviserEmail.value).toLowerCase();
+  if (!adviser) return confirmationFieldProblem(fields.adviserEmail,"Trage die persönliche E-Mail-Adresse des Beraters ein. Eine Google-Kalender-ID kann keine E-Mail empfangen.");
+  const to=recipients.length===1 ? recipients[0] : "";
+  const bcc=[...new Set([...(to ? [] : recipients),adviser])].filter(email=>email!==to);
   const subject=fields.subject.value.trim(),message=fields.message.value.trim();
   const rawLink=fields.driveLink.value.trim(),link=driveAttachmentLink(rawLink);
   if (rawLink && !link) return confirmationFieldProblem(fields.driveLink,"Gib einen gültigen Google-Drive-Link ein.");
   const file=fields.attachment.files[0];
   const body=link && !message.includes(link) ? message+"\n\nUnterlagen: "+link : message;
-  return {recipients,subject,message:body,file};
+  return {to,bcc,subject,message:body,file};
 }
 function gmailSendProblem(error) {
   const status=error.httpStatus;
@@ -2279,7 +2298,7 @@ function gmailSendProblem(error) {
 byId("confirmation-draft").onclick=()=>{
   const draft=readConfirmation();
   if (!draft) return;
-  const query=new URLSearchParams({view:"cm",fs:"1",bcc:draft.recipients.join(","),su:draft.subject,body:draft.message});
+  const query=new URLSearchParams({view:"cm",fs:"1",to:draft.to,bcc:draft.bcc.join(","),su:draft.subject,body:draft.message});
   if (googleAccount) query.set("authuser",googleAccount);
   window.open("https://mail.google.com/mail/?"+query,"_blank","noopener,noreferrer");
   if (draft.file) confirmationStatus("Bitte hänge die PDF im geöffneten Gmail-Entwurf manuell an.");
@@ -2305,7 +2324,6 @@ confirmationForm.onsubmit=async event=>{
   gmailBlock="";
   confirmationSending=true;
   syncConfirmationButtons();
-  let sent=0;
   try {
     let attachment;
     if (draft.file) {
@@ -2313,31 +2331,23 @@ confirmationForm.onsubmit=async event=>{
       try {attachment=await confirmationPdf(draft.file);}
       catch(error) {confirmationStatus(error.message || "Die PDF konnte nicht gelesen werden.");return;}
     }
-    for (const to of draft.recipients) {
-      confirmationStatus("Bestätigung "+(sent+1)+" von "+draft.recipients.length+" wird gesendet …");
-      await request("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
-        method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
-        body:JSON.stringify({raw:confirmationRaw(to,draft.subject,draft.message,attachment)}),
-      });
-      sent++;
-      confirmationForm.elements.recipients.value=draft.recipients.slice(sent).join(", ");
-    }
+    confirmationStatus("Bestätigung für den Kunden und den Berater wird gesendet …");
+    await request("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
+      method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+      body:JSON.stringify({raw:confirmationRaw(draft.to,draft.bcc,draft.subject,draft.message,attachment)}),
+    });
     let queueProblem="";
     if (pending) {
       try {await pendingRequest("remove",pending.id);activePendingConfirmation=null;}
       catch {queueProblem=" Der Eintrag konnte nicht aus der Liste entfernt werden.";}
     }
-    confirmationStatus((sent===1 ? "Terminbestätigung gesendet." : sent+" einzelne Terminbestätigungen gesendet.")+queueProblem);
+    confirmationForm.elements.recipients.value="";
+    confirmationStatus("Terminbestätigung an Kunde und Berater gesendet."+queueProblem);
   } catch(error) {
     if (error.httpStatus===401) gmailWrite=null;
-    if (sent>0 && pending) {
-      const remaining={...pending.data,recipients:draft.recipients.slice(sent).join(", ")};
-      try {await pendingRequest("save",pending.id,remaining);}
-      catch {byId("pending-status").textContent="Die verbleibenden Empfänger konnten nicht gespeichert werden.";}
-    }
     const problem=gmailSendProblem(error);
     if (error.httpStatus===403) gmailBlock=problem;
-    confirmationStatus((sent>0 ? sent+" bereits gesendet. " : "")+problem);
+    confirmationStatus(problem);
   } finally {confirmationSending=false;syncConfirmationButtons();}
 };
 

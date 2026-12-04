@@ -35,6 +35,9 @@ function validated(value) {
   if (strings.some(key=>typeof value[key]!=="string")) return null;
   if (value.salutation!==undefined && !["","Herr","Frau"].includes(value.salutation)) return null;
   const salutation:string|undefined=value.salutation;
+  if (value.email!==undefined && (typeof value.email!=="string" || value.email.length>160 ||
+    (value.email.trim() && (!/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(value.email.trim()) || /@(?:[^@]+\.)?calendar\.google\.com$/i.test(value.email.trim()))))) return null;
+  const email:string|undefined=value.email?.trim();
   const name = value.name.trim(), postal = value.postal.trim(), phone = value.phone.trim(), note=value.note.trim();
   const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
   const optionalNumber = (n,min,max) => n===null || Number.isInteger(n) && n>=min && n<=max;
@@ -47,7 +50,7 @@ function validated(value) {
     !optionalNumber(value.maxKm,1,1000) || !optionalNumber(value.maxTravel,1,600) || !optionalNumber(value.maxDay,1,50) ||
     !Number.isInteger(value.buffer) || !optionalNumber(value.buffer,0,480) || !["min","extra"].includes(value.bufferMode) ||
     !Array.isArray(value.days) || value.days.some(day=>!Number.isInteger(day)||day<0||day>6)) return null;
-  return {name,postal,phone,note,salutation,start:value.start,end:value.end,windowEnd:value.windowEnd,satStart:value.satStart,satEnd:value.satEnd,
+  return {name,postal,phone,note,salutation,email,start:value.start,end:value.end,windowEnd:value.windowEnd,satStart:value.satStart,satEnd:value.satEnd,
     duration:value.duration,maxKm:value.maxKm,maxTravel:value.maxTravel,maxDay:value.maxDay,buffer:value.buffer,bufferMode:value.bufferMode,
     days:[...new Set(value.days)].sort((a,b)=>a-b)};
 }
@@ -86,12 +89,13 @@ Deno.serve(async req => {
       if (typeof key!=="string" || !/^[a-z0-9-]{2,200}$/.test(key) ||
         typeof params.revision!=="string" || !/^[0-9a-f-]{36}$/.test(params.revision)) return result({error:"Ungültige Profilversion."},400);
       const target="select="+fields+"&key=eq."+key+"&revision=eq."+params.revision;
-      if (data.salutation===undefined) {
+      if (data.salutation===undefined || data.email===undefined) {
         const previous=await db(target);
         if (!previous.ok) throw Error();
         const current=(await previous.json())[0];
         if (!current) return result({error:"Das Profil wurde inzwischen geändert. Lade es erneut."},409);
-        data.salutation=current.data?.salutation;
+        data.salutation ??= current.data?.salutation;
+        data.email ??= current.data?.email;
       }
       const response=await db(target,"PATCH",update);
       if (!response.ok) throw Error();
