@@ -1450,8 +1450,9 @@ function usableAdviserEmail(value) {
 }
 function bookingAdviserEmail(calendar) {
   if (!calendar) return "";
-  return usableAdviserEmail(profileFor(calendar)?.email) ||
-    usableAdviserEmail(calendar.primary && googleAccount ? googleAccount : calendar.id);
+  return usableAdviserEmail(calendar.id) ||
+    (calendar.primary ? usableAdviserEmail(googleAccount) : "") ||
+    usableAdviserEmail(profileFor(calendar)?.email);
 }
 function bookingStatus(message) { byId("booking-status").textContent=message; }
 function bookingToken() {
@@ -2045,7 +2046,7 @@ function fillConfirmationAdviser(calendar,meet) {
   const fields=confirmationForm.elements;
   fields.adviser.value=calendar ? adviserName(calendar) : "";
   fields.adviserPhone.value=calendar ? profileFor(calendar)?.phone || "" : "";
-  fields.adviserEmail.value=bookingAdviserEmail(calendar);
+  setConfirmationAdviserEmail(calendar);
   fields.appointmentType.value=meet ? "Per Video" : "Vor Ort";
   fields.salutation.value="";
   fields.adviserSalutation.value=validSalutation(profileFor(calendar)?.salutation);
@@ -2109,8 +2110,8 @@ function openConfirmationData(data,pendingId) {
   values.adviser.value=data.adviser || "";
   values.adviserSalutation.value=validSalutation(data.adviserSalutation);
   values.adviserPhone.value=data.adviserPhone || "";
-  const adviserCalendar=calendars.find(calendar=>calendar.id===data.calendarId) || uniqueAdviserCalendar(data.adviser);
-  values.adviserEmail.value=bookingAdviserEmail(adviserCalendar) || usableAdviserEmail(data.adviserEmail);
+  const adviserCalendar=linkedConfirmationCalendar() || uniqueAdviserCalendar(data.adviser);
+  setConfirmationAdviserEmail(adviserCalendar,data.adviserEmail);
   values.appointmentLocation.value=data.location || "";
   for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name] || (name==="sender" ? ownConfirmationSignature?.name || "" : values[name].defaultValue);
   byId("confirmation-event").value="";
@@ -2127,13 +2128,14 @@ function fillConfirmation() {
   activePendingConfirmation=null;
   const index=byId("confirmation-event").value;
   const item=index==="" ? null : confirmationEvents[Number(index)];
-  if (!item) { confirmationAppointment=null; refreshConfirmationTemplate(); return; }
+  if (!item) { confirmationAppointment=null; confirmationForm.elements.adviserEmail.readOnly=false; refreshConfirmationTemplate(); return; }
   const start=new Date(item.start.dateTime);
   confirmationAppointment={
     date:dateFormatter.format(start),time:clock.format(start),location:item.location || "",meet:item.hangoutLink || "",
+    calendarId:byId("confirmation-calendar").value,
   };
   const values=confirmationForm.elements;
-  fillConfirmationAdviser(calendars.find(calendar=>calendar.id===byId("confirmation-calendar").value),confirmationAppointment.meet);
+  fillConfirmationAdviser(linkedConfirmationCalendar(),confirmationAppointment.meet);
   values.appointmentLocation.value=confirmationAppointment.location;
   values.date.value=confirmationAppointment.date;
   values.time.value=confirmationAppointment.time;
@@ -2148,14 +2150,25 @@ function fillConfirmation() {
 }
 for (const name of ["customer","date","time","sender","driveLink","salutation","adviser","adviserPhone","appointmentType","adviserSalutation","useCustomSignature","appointmentLocation"]) confirmationForm.elements[name].oninput=refreshConfirmationTemplate;
 for (const name of ["recipients","subject","message","adviserEmail"]) confirmationForm.elements[name].oninput=renderConfirmationPreview;
+function linkedConfirmationCalendar() {
+  const id=confirmationAppointment?.calendarId;
+  return id ? calendars.find(calendar=>calendar.id===id) || {id} : null;
+}
+function setConfirmationAdviserEmail(calendar,fallback="") {
+  const field=confirmationForm.elements.adviserEmail;
+  const email=bookingAdviserEmail(calendar);
+  field.value=email || usableAdviserEmail(fallback);
+  field.readOnly=Boolean(confirmationAppointment?.calendarId && email);
+}
 function uniqueAdviserCalendar(name) {
   const matches=calendars.filter(calendar=>adviserName(calendar)===String(name || "").trim());
   return matches.length===1 ? matches[0] : undefined;
 }
 confirmationForm.elements.adviser.onchange=()=>{
   const fields=confirmationForm.elements;
-  const calendar=uniqueAdviserCalendar(fields.adviser.value);
-  fields.adviserEmail.value=bookingAdviserEmail(calendar);
+  const linked=linkedConfirmationCalendar();
+  const calendar=linked || uniqueAdviserCalendar(fields.adviser.value);
+  setConfirmationAdviserEmail(calendar,linked ? fields.adviserEmail.value : "");
   if (calendar) {
     const profile=profileFor(calendar);
     fields.adviserPhone.value=profile?.phone || "";
