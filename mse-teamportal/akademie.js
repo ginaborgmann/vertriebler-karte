@@ -957,36 +957,53 @@ function attachLearningMaterial(entry,card,images,revision) {
 }
 function attachLearningVideo(entry,card,revision) {
   const host=materialNode("div",null,"learning-video");
-  const trigger=materialNode("button","Video abspielen","secondary");
-  trigger.type="button";
-  host.append(trigger);
+  const stage=materialNode("div",null,"learning-video-stage");
+  const status=materialNode("p","Video wird beim Scrollen geladen …","learning-video-status");
+  status.setAttribute("role","status");
+  stage.append(status);
+  host.append(stage);
   card.append(host);
-  trigger.onclick=async()=>{
-    trigger.disabled=true;
+  if (typeof entry.youtubeId==="string" && /^[A-Za-z0-9_-]{11}$/.test(entry.youtubeId)) {
+    host.append(externalLearningLink("Auf YouTube ansehen","https://www.youtube.com/watch?v="+entry.youtubeId));
+    approachLearningNode(stage,()=>{
+      if (revision!==learningRevision) return;
+      const frame=materialNode("iframe");
+      frame.title=entry.title;
+      frame.referrerPolicy="strict-origin-when-cross-origin";
+      frame.allowFullscreen=true;
+      frame.allow="encrypted-media; picture-in-picture; fullscreen";
+      frame.src="https://www.youtube-nocookie.com/embed/"+entry.youtubeId;
+      stage.replaceChildren(frame);
+    });
+    return;
+  }
+  async function loadVideo() {
+    status.textContent="Video wird geladen …";
+    stage.replaceChildren(status);
     try {
-      if (typeof entry.youtubeId==="string" && /^[A-Za-z0-9_-]{11}$/.test(entry.youtubeId)) {
-        const frame=materialNode("iframe");
-        frame.title=entry.title;
-        frame.referrerPolicy="strict-origin-when-cross-origin";
-        frame.allowFullscreen=true;
-        frame.allow="encrypted-media; picture-in-picture; fullscreen";
-        frame.src="https://www.youtube-nocookie.com/embed/"+entry.youtubeId;
-        host.replaceChildren(frame,externalLearningLink("Auf YouTube ansehen","https://www.youtube.com/watch?v="+entry.youtubeId));
-        return;
-      }
       const {url}=await academy("play",{path:entry.path});
       if (revision!==learningRevision) return;
       const player=materialNode("video");
       player.controls=true;
       player.playsInline=true;
+      player.preload="none";
+      player.setAttribute("aria-label",entry.title);
+      player.onerror=()=>showRetry("Das Video konnte nicht abgespielt werden.");
       player.src=url;
-      host.replaceChildren(player);
-      player.play().catch(()=>{});
-    } catch(error) {
-      if (revision!==learningRevision) return;
-      host.append(materialNode("p",error.message));
-    } finally { trigger.disabled=false; }
-  };
+      stage.replaceChildren(player);
+    } catch (error) {
+      showRetry(error.message || "Das Video konnte nicht geladen werden.");
+    }
+  }
+  function showRetry(message) {
+    if (revision!==learningRevision) return;
+    status.textContent=message;
+    const retry=materialNode("button","Video erneut laden","secondary");
+    retry.type="button";
+    retry.onclick=loadVideo;
+    stage.replaceChildren(status,retry);
+  }
+  approachLearningNode(stage,loadVideo);
 }
 function renderLearningChapter(chapter,items,revision) {
   const id="lern-"+chapter.category;
