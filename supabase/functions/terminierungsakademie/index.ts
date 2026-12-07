@@ -112,9 +112,12 @@ Deno.serve(async request => {
       }
       return reply({ materials:entries,order:await fetchOrder(category,"material") });
     }
-    if (body.action === "material_open" || body.action === "material_remove") {
+    if (body.action === "material_open" || body.action === "material_remove" || body.action === "material_preview_upload") {
       const removing = body.action === "material_remove";
-      if (removing && role !== "admin") return reply({ error:"Nur Admins können Beiträge entfernen." },403);
+      const uploadingPreview = body.action === "material_preview_upload";
+      if ((removing || uploadingPreview) && role !== "admin") {
+        return reply({ error:"Nur Admins können Beiträge entfernen oder Vorschauen hochladen." },403);
+      }
       if (typeof body.id !== "string" || !validMaterialId.test(body.id)) return reply({ error:"Ungültiger Beitrag." },400);
       if (removing) {
         const { error } = await documents().update({removed_at:new Date().toISOString()}).eq("id",body.id).is("removed_at",null);
@@ -124,10 +127,21 @@ Deno.serve(async request => {
       const { data:entry, error } = await documents().select("kind,file_path,file_name").eq("id",body.id).is("removed_at",null).maybeSingle();
       if (error) throw error;
       if (!entry?.file_path) return reply({ error:"Datei nicht gefunden." },404);
-      const options = entry.kind==="slides" ? {download:entry.file_name} : undefined;
-      const { data, error:signError } = await materialBucket.createSignedUrl(entry.file_path,3600,options);
-      if (signError) throw signError;
-      return reply({ url:data.signedUrl });
+      const hasSlideSource = entry.kind === "slides" && /\.(?:pptx?|odp)$/i.test(entry.file_path);
+      const previewPath = hasSlideSource ? entry.file_path.replace(/\.[^.]+$/, ".preview.pdf") : "";
+      if (uploadingPreview) {
+        if (!previewPath) return reply({error:"Vorschauen sind nur für Präsentationen verfügbar."},400);
+        const { data, error } = await materialBucket.createSignedUploadUrl(previewPath,{upsert:true});
+        if (error) throw error;
+        return reply({path:previewPath,token:data.token,mime:"application/pdf"});
+      }
+      const options = entry.kind === "slides" ? {download:entry.file_name} : undefined;
+      const [original,preview] = await Promise.all([
+        materialBucket.createSignedUrl(entry.file_path,3600,options),
+        previewPath ? materialBucket.createSignedUrl(previewPath,3600) : null,
+      ]);
+      if (original.error) throw original.error;
+      return reply({url:original.data.signedUrl,...(preview?.data?.signedUrl ? {previewUrl:preview.data.signedUrl} : {})});
     }
     if (body.action === "material_upload" || body.action === "material_publish") {
       if (role !== "admin") return reply({ error:"Nur Admins können Beiträge veröffentlichen." },403);

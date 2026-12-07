@@ -948,20 +948,22 @@ function attachLearningMaterial(entry,card,images,revision) {
   card.append(media);
   async function load() {
     try {
-      const {url}=await academy("material_open",{id:entry.id});
+      const {url,previewUrl}=await academy("material_open",{id:entry.id});
       if (revision!==learningRevision) return;
       const link=externalLearningLink(entry.kind==="pdf" ? "PDF im neuen Tab öffnen" : entry.kind==="image" ? "Bild in Originalgröße öffnen" : "Präsentation öffnen",url);
       actions.replaceChildren(link);
-      if (entry.kind==="pdf") {
+      const pdfUrl=entry.kind==="pdf" ? url : previewUrl;
+      if (pdfUrl) {
+        if (previewUrl) actions.append(externalLearningLink("PDF-Vorschau im neuen Tab öffnen",previewUrl));
         const pages=materialNode("div");
         media.append(pages);
-        try {await renderLearningPdf(entry,url,pages,revision);}
+        try {await renderLearningPdf(entry,pdfUrl,pages,revision);}
         catch {
           if (revision!==learningRevision) return;
           status.textContent="Falls die Vorschau leer bleibt, öffne das PDF über den Link.";
           const frame=materialNode("iframe",null,"learning-pdf-fallback");
           frame.title=entry.title;
-          frame.src=url;
+          frame.src=pdfUrl;
           pages.replaceChildren(frame);
         }
         return;
