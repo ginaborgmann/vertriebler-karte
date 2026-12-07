@@ -795,9 +795,9 @@ document.querySelectorAll("[data-category]").forEach(button => {
 loadLibrary();
 
 const curriculum=[
-  {category:"gespraech",title:"Terminierung",intro:"Beginne mit dem Leitfaden. Danach lernst du, wie du My Solar Express und die Vorteile im Gespräch erklärst.",sequence:[/^leitfaden\b/,/^warum\b/,/^keyfacts\b/,/deine vorteile/,/farbenlehre/]},
+  {category:"gespraech",title:"Terminierung",intro:"Beginne mit dem Leitfaden. Danach lernst du, wie du My Solar Express und die Vorteile erklärst und im Gespräch mit Einwänden umgehst.",sequence:[/^leitfaden\b/,/^warum\b/,/^keyfacts\b/,/deine vorteile/,/farbenlehre/,/einwand|vorwand/]},
   {category:"crm",title:"CRM",intro:"Gehe den Ablauf vom Posteingang über den Erstkontakt bis zur Terminbestätigung durch.",sequence:[/posteingang/,/lead öffnen|qualifizier/,/nicht erreicht|rückruf/,/kein interesse/,/routenplaner/,/termin eintragen|bestätig/]},
-  {category:"photovoltaik",title:"PV Wissen",intro:"Starte mit den Grundlagen. Darauf folgen Dach, Montage, Eigenversorgung und häufige Fragen.",sequence:[/grundlagen|aufbau/,/solarzelle/,/sonn?en?energie|sonnenergie/,/dacharten/,/dacheindeckung/,/montage/,/autarkie/,/14a/,/förderung/,/einwand|vorwand/]},
+  {category:"photovoltaik",title:"PV Wissen",intro:"Starte mit den Grundlagen und den Dacharten. Rechne danach in zwei Teilen vom Jahresstrombedarf zur PV-Anlage mit Speicher. Anschließend geht es um Montage, Eigenversorgung und Förderung.",sequence:[/grundlagen|aufbau/,/solarzelle/,/sonn?en?energie|sonnenergie/,/dacharten/,/dacheindeckung/,/teil 1.*e-auto/,/teil 2.*pv-anlage/,/montage/,/autarkie/,/14a/,/förderung/]},
 ];
 let learningRevision=0;
 let learningObserver;
