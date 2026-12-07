@@ -47,32 +47,18 @@
     [hidden] { display:none!important }
 
     :root { color-scheme:light }
-    body { min-height:100vh; background:#071f2a; font-family:system-ui,sans-serif; isolation:isolate }
-    .winter-sky {
-      position:fixed; inset:0; z-index:-1; pointer-events:none;
-      background:linear-gradient(180deg,#06172295,transparent 34%,transparent 74%,#06172266),
-        #0b2636 url("weihnachts-schneesturm.jpg") center 52% / cover no-repeat;
-    }
-    @media (max-width:36rem) {
-      .winter-sky { background-position:center, 70% center }
-    }
+    body { min-height:100vh; font-family:system-ui,sans-serif; isolation:isolate }
     .portal-head {
       position:relative; max-width:52rem; box-sizing:border-box; margin:auto;
       padding:clamp(1.8rem,6vw,3.5rem) clamp(1rem,4vw,2.4rem) 1rem; background:transparent; color:#fff;
     }
     .portal-head h1 { margin:.55rem 0 0; font-size:clamp(2rem,6vw,3.4rem); line-height:1.05; letter-spacing:-.05em }
     .portal-head a { color:#e1f6f3; text-underline-offset:.2em }
-    .ornaments { position:absolute; right:clamp(1rem,5vw,3rem); top:0; display:flex; gap:.8rem; pointer-events:none }
-    .ornaments i { position:relative; margin-top:2rem; width:2rem; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 35% 24%,#ffcbba,#bd3c54 63%,#7d2943); box-shadow:0 0 1.5rem #ffd3b047 }
-    .ornaments i::before { content:""; position:absolute; left:50%; bottom:100%; height:2.8rem; width:1px; background:#f5d9a5 }
-    .ornaments i:nth-child(2) { margin-top:3.25rem; width:1.65rem; align-self:start; background:radial-gradient(circle at 30% 20%,#fff4bf,#d99d38 61%,#9b6230) }
-    .ornaments i:nth-child(3) { margin-top:1.55rem; width:1.25rem; align-self:start; background:radial-gradient(circle at 30% 20%,#c4f8e4,#36a68a 63%,#197061) }
     main { padding:0 1rem 1rem }
     nav { margin:.5rem 0 .85rem }
     nav button { background:#dff5ec; color:#124a43; border-color:#dff5ec }
     .portal-panel { position:relative; min-width:0; background:#fcfdfa; border-color:#fff; border-radius:1.4rem; padding:clamp(1rem,4vw,2.1rem); box-shadow:0 1.4rem 3.5rem #051b28a8 }
     .portal-panel h2 { letter-spacing:-.035em; color:#14333b }
-    .panel-snowflake { float:right; margin-left:.6rem; color:#276b70; font-size:1.6rem; line-height:1 }
     button { background:#176358; border-color:#176358; border-radius:.7rem; min-height:44px; font-weight:600 }
     button:not(:disabled):hover { filter:brightness(1.08) }
     button.secondary { color:#15584e; border-color:#91b8ac; background:#fff }
@@ -86,30 +72,34 @@
     .pause-roster li+li { border-top:1px solid #dbe8e1 }
     .pause-state { background:#e3eee8; color:#285247; padding:.2rem .55rem; border-radius:.5rem }
     .pause-state.active { background:#f8e4bd; color:#6c3f14 }
-    .portal-footer { display:flex; align-items:center; justify-content:space-between; margin-top:.25rem }
-    .winter-footer { color:#fff3ce; font-size:1.15rem; text-shadow:0 1px 5px #081b27 }
+    .portal-footer { display:flex; align-items:center; justify-content:flex-end; margin-top:.25rem }
     .admin-entry { background:#113740; color:#e8fbf5; border:1px solid #39606a; border-radius:.55rem; font-weight:400 }
-    @media (max-width:36rem) {
-      .portal-head h1 { max-width:80% }
-      .ornaments { gap:.4rem }
-      .ornaments i { width:1.25rem }
-      .ornaments i:nth-child(2) { width:1rem }
-      .ornaments i:nth-child(3) { display:none }
-    }
-
     :root { color-scheme:dark }
-    body { color:#f1f2f4; background:#090a0c }
-    .winter-sky {
-      background:linear-gradient(180deg,#0506099e,#08090b38 42%,#05060982),
-        #090a0c url("weihnachts-schneesturm.jpg") center 52% / cover no-repeat;
+    body { color:#f1f2f4; background:#17130f }
+    .coffee-backdrop {
+      position:fixed; inset:0; z-index:-1; pointer-events:none;
+      background:linear-gradient(90deg,#120f0a36,transparent 68%),
+        #17130f url("pausentool-kaffee-buddha.webp") center / cover no-repeat;
     }
-    @media (max-width:36rem) {
-      .winter-sky { background-position:center, 70% center }
+    @media (min-width:64rem) {
+      .portal-head,main,.portal-footer {
+        max-width:min(52rem,65vw);
+        margin-inline:clamp(1rem,5vw,5rem) auto;
+      }
+    }
+    @media (width < 64rem) {
+      .coffee-backdrop {
+        position:absolute; inset:0 0 auto; height:clamp(15.5rem,46vw,23rem);
+        background-image:linear-gradient(180deg,transparent 72%,#17130f),
+          url("pausentool-kaffee-buddha.webp");
+        background-position:center,right 30%;
+      }
+      .portal-head { min-height:clamp(14.25rem,43vw,21.5rem) }
+      .portal-head h1 { font-size:clamp(1.75rem,4.2vw,2.6rem) }
     }
     .portal-head a { color:#f9e9c4 }
     .portal-panel { background:#101113f5; border-color:#ffffff29; box-shadow:0 1.4rem 3.5rem #000b }
     .portal-panel h2 { color:#faf7ef }
-    .panel-snowflake { color:#e2bd80 }
     button,nav button { background:#edc78a; border-color:#edc78a; color:#241806 }
     button.secondary { background:#202124; border-color:#55575c; color:#f4f3ef }
     input { color:#f8f8fa; background:#191a1d; border-color:#74777d }
@@ -177,9 +167,8 @@
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 </head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
-<div class="winter-sky" aria-hidden="true"></div>
+<div class="coffee-backdrop" aria-hidden="true"></div>
 <header class="portal-head">
-  <div class="ornaments" aria-hidden="true"><i></i><i></i><i></i></div>
   <a href="index.html">Startseite</a> · <a href="vertrieblerkarte.html">Vertrieblerkarte</a> · <a href="akademie.html">Terminierungsakademie</a>
   <h1>Mitarbeiterportal</h1>
 </header>
@@ -188,12 +177,11 @@
     <button id="employee">Mitarbeiter</button>
   </nav>
   <div class="portal-panel">
-    <span class="panel-snowflake" aria-hidden="true">❄</span>
     <p id="error" role="alert"></p>
     <div id="view"><p>Anmeldung wird geprüft …</p></div>
   </div>
 </main>
-<footer class="portal-footer"><span class="winter-footer" aria-hidden="true">🎁 ✦ 🌲</span><button id="admin" class="admin-entry">Admin-Bereich</button></footer>
+<footer class="portal-footer"><button id="admin" class="admin-entry">Admin-Bereich</button></footer>
 <script>
 "use strict";
 const endpoint = "https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/pausemanager";
