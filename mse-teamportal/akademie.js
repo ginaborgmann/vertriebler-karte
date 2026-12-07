@@ -1005,18 +1005,41 @@ function attachLearningVideo(entry,card,revision) {
   }
   approachLearningNode(stage,loadVideo);
 }
+function learningOverviewLink() {
+  const link=learningLink("↑ Zur Akademie-Übersicht","lernuebersicht");
+  link.className="learning-back";
+  return link;
+}
+function applyLearningRoute() {
+  const anchor=location.hash.slice(1);
+  const target=anchor ? document.getElementById(anchor) : null;
+  const selected=target?.closest(".learning-chapter");
+  byId("lernuebersicht").hidden=Boolean(selected);
+  byId("academy-intro").hidden=Boolean(selected);
+  for (const chapter of byId("learning-chapters").children) chapter.hidden=chapter!==selected;
+  if (target && (selected || anchor==="lernuebersicht" || anchor==="admin")) {
+    if (selected || anchor==="lernuebersicht") target.focus({preventScroll:true});
+    target.scrollIntoView({block:"start"});
+  }
+}
+window.addEventListener("hashchange",applyLearningRoute);
 function renderLearningChapter(chapter,items,revision) {
   const id="lern-"+chapter.category;
   const group=materialNode("div",null,"learning-outline-group");
   const toc=materialNode("ol");
-  group.append(learningLink(chapter.title,id),toc);
+  const categoryLink=learningLink(chapter.title,id);
+  categoryLink.className="learning-category-link";
+  group.append(categoryLink,toc);
   const section=materialNode("section",null,"panel learning-chapter");
   section.id=id;
   section.tabIndex=-1;
+  section.hidden=true;
   const heading=materialNode("h2",chapter.title);
   heading.id=id+"-titel";
   section.setAttribute("aria-labelledby",heading.id);
-  section.append(heading,materialNode("p",chapter.intro));
+  const chapterHeader=materialNode("div",null,"learning-heading-row");
+  chapterHeader.append(heading,learningOverviewLink());
+  section.append(chapterHeader,materialNode("p",chapter.intro));
   const images=chapter.category==="photovoltaik" ? items.filter(item=>item.entry.kind==="image").map(item=>item.entry) : [];
   for (const {kind,entry} of items) {
     const anchor=learningAnchor(kind,entry);
@@ -1030,13 +1053,17 @@ function renderLearningChapter(chapter,items,revision) {
     const title=materialNode("h3",entry.title);
     title.id=anchor+"-titel";
     card.setAttribute("aria-labelledby",title.id);
-    card.append(materialNode("span",type,"learning-type"),title);
+    const titleBlock=materialNode("div");
+    const cardHeader=materialNode("div",null,"learning-heading-row");
+    titleBlock.append(materialNode("span",type,"learning-type"),title);
+    cardHeader.append(titleBlock,learningOverviewLink());
+    card.append(cardHeader);
     if (entry.body) card.append(materialNode("p",entry.body,"material-text"));
     section.append(card);
     if (kind==="video") attachLearningVideo(entry,card,revision);
     else attachLearningMaterial(entry,card,images,revision);
   }
-  section.append(learningLink("↑ Zur Inhaltsübersicht","lernuebersicht"));
+  section.append(learningOverviewLink());
   byId("learning-outline").append(group);
   byId("learning-chapters").append(section);
 }
@@ -1048,6 +1075,8 @@ async function loadLearningPath() {
   learningPdfTasks=[];
   byId("learning-outline").replaceChildren();
   byId("learning-chapters").replaceChildren();
+  byId("lernuebersicht").hidden=false;
+  byId("academy-intro").hidden=false;
   if (!employeeToken()) {status.textContent="Melde dich im Portal an, um den Lernpfad zu sehen.";return;}
   if ("IntersectionObserver" in window) {
     learningObserver=new IntersectionObserver(entries=>{
@@ -1071,7 +1100,7 @@ async function loadLearningPath() {
   }
   status.textContent=results.some(result=>result.status==="rejected") ? "Ein Teil des Lernpfads konnte nicht geladen werden. Lade die Seite erneut." :
     byId("learning-chapters").childElementCount ? "" : "In der Akademie sind noch keine Lerninhalte.";
-  if (location.hash.startsWith("#lern-")) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  applyLearningRoute();
 }
 document.addEventListener("DOMContentLoaded",async()=>{
   if (await window.portalReady) loadLearningPath();
