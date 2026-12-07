@@ -87,6 +87,40 @@ function pvMotif(title,kind) {
   if (/energie|sonne|solarstrom/.test(name)) return "sun";
   return kind;
 }
+const categoryIcons = {crm:"🗂️",gespraech:"🎙️",photovoltaik:"☀️"};
+const contentTypeIcons = {video:"🎬",article:"📰",image:"🖼️",pdf:"📄",slides:"📊"};
+const crmIcons = {
+  "no-interest":"❌",qualification:"⁉️","open-lead":"🔎",call:"📞",
+  route:"🗺️",mail:"📬",calendar:"📅",contact:"👤",
+};
+const titleIcons = {
+  gespraech:[
+    [/^leitfaden\b/,"🧶"],[/^warum\b/,"🥇"],[/^key\s?facts\b/,"ℹ️"],
+    [/vorteile/,"⭐"],[/farbenlehre/,"🎨"],[/einwand|vorwand/,"💬"],
+  ],
+  photovoltaik:[
+    [/e-auto/,"🚗"],[/förderung/,"💶"],[/wärmepumpe/,"🌡️"],[/speicher/,"🔋"],
+    [/dacharten|dacheindeckung/,"🏠"],[/montage/,"🛠️"],
+    [/autarkie/,"⚡"],[/14a/,"🔌"],
+  ],
+};
+const pvIcons = {"solar-cell":"🔲","roof-pv":"🏡",sun:"☀️"};
+function contentIcon(title,kind,category) {
+  const match=titleIcons[category]?.find(([pattern])=>pattern.test(title.trim().toLocaleLowerCase("de")));
+  const motif=category==="crm" ? crmIcons[crmMotif(title,kind)] :
+    category==="photovoltaik" ? pvIcons[pvMotif(title,kind)] : "";
+  return match?.[1] || motif || contentTypeIcons[kind] || "📚";
+}
+function setIconLabel(node,label,icon) {
+  const existing=label.match(/^(\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)*)\s+(.+)$/su);
+  const mark=document.createElement("span");
+  mark.setAttribute("aria-hidden","true");
+  mark.textContent=(existing?.[1] || icon)+"\u00a0";
+  node.replaceChildren(mark,document.createTextNode(existing?.[2] || label));
+}
+function setContentLabel(node,title,kind,category=activeCategory) {
+  setIconLabel(node,title,contentIcon(title,kind,category));
+}
 function applyContentMotif(element,title,kind) {
   if (activeCategory==="crm") element.dataset.motif = crmMotif(title,kind);
   if (activeCategory==="photovoltaik") element.dataset.motif = pvMotif(title,kind);
@@ -109,7 +143,7 @@ async function playVideo(video) {
   const current = playerVersion;
   const player = byId("player");
   byId("player-section").hidden = false;
-  byId("player-title").textContent = video.title;
+  setContentLabel(byId("player-title"),video.title,"video");
   if (typeof video.youtubeId==="string" && /^[A-Za-z0-9_-]{11}$/.test(video.youtubeId)) {
     player.hidden = true;
     const frame = document.createElement("iframe");
@@ -161,11 +195,11 @@ byId("rename-video").onsubmit = async event => {
     const {title: saved} = await academy("rename",{title,category,...(video.youtubeId ? {youtubeId:video.youtubeId} : {path:video.path})});
     if (editingVideo!==editing) return;
     video.title = saved;
-    editing.title.textContent = saved;
+    setContentLabel(editing.title,saved,"video",category);
     applyContentMotif(editing.title.parentElement,saved,"video");
     rename.setAttribute("aria-label","Video verwalten: "+saved);
     if (playingVideo===video) {
-      byId("player-title").textContent = saved;
+      setContentLabel(byId("player-title"),saved,"video",category);
       const frame = byId("youtube-player").firstElementChild;
       if (frame) frame.title = saved;
     }
@@ -209,7 +243,7 @@ async function loadLibrary() {
   byId("employee-logout").hidden = !signedIn;
   byId("folder-library").hidden = !activeCategory;
   if (!activeCategory) return;
-  byId("library-title").textContent = categoryNames[activeCategory]+" · Schulungsvideos";
+  setIconLabel(byId("library-title"),categoryNames[activeCategory]+" · Schulungsvideos",categoryIcons[activeCategory]);
   if (!adminToken && !signedIn) {
     libraryStatus("Melde dich an, um die Schulungsvideos zu sehen.");
     byId("employee-login").hidden = false;
@@ -230,7 +264,7 @@ async function loadLibrary() {
       icon.setAttribute("aria-hidden","true");
       icon.textContent = "▶";
       const title = document.createElement("span");
-      title.textContent = video.title;
+      setContentLabel(title,video.title,"video");
       button.append(icon,title);
       button.onclick = () => playVideo(video);
       const entry = document.createElement("div");
@@ -423,7 +457,9 @@ async function loadMaterials() {
       const card = materialNode("details",null,"material-card");
       const summary = materialNode("summary");
       applyContentMotif(summary,entry.title,entry.kind);
-      summary.append(materialNode("small",format.label),document.createTextNode(entry.title));
+      const titleLabel = materialNode("span");
+      setContentLabel(titleLabel,entry.title,entry.kind);
+      summary.append(materialNode("small",format.label),titleLabel);
       if (adminToken) {
         enableContentDrag(summary,"material",entry);
         enableContentOrder(card,"material",entry,materials);
@@ -731,7 +767,7 @@ async function showBookPage(index) {
   image.removeAttribute("src");
   original.hidden = true;
   original.removeAttribute("href");
-  byId("pv-book-page-title").textContent = page.title;
+  setContentLabel(byId("pv-book-page-title"),page.title,"image","photovoltaik");
   byId("pv-book-caption").textContent = page.body || "";
   byId("pv-book-prev").disabled = index===0;
   byId("pv-book-next").disabled = index===bookImages.length-1;
@@ -766,6 +802,8 @@ pvBook.addEventListener("keydown",event=>{
   if (event.key==="ArrowRight") showBookPage(bookIndex+1);
 });
 document.querySelectorAll("[data-category]").forEach(button => {
+  const category=button.dataset.category;
+  setIconLabel(button,categoryNames[category],categoryIcons[category]);
   const validDrop = () => adminToken && draggedContent && (draggedContent.entry.category ?? "gespraech")!==button.dataset.category;
   button.ondragover = event => {
     if (!validDrop()) return;
@@ -1027,14 +1065,16 @@ function renderLearningChapter(chapter,items,revision) {
   const id="lern-"+chapter.category;
   const group=materialNode("div",null,"learning-outline-group");
   const toc=materialNode("ol");
-  const categoryLink=learningLink(chapter.title,id);
+  const categoryLink=learningLink("",id);
+  setIconLabel(categoryLink,chapter.title,categoryIcons[chapter.category]);
   categoryLink.className="learning-category-link";
   group.append(categoryLink,toc);
   const section=materialNode("section",null,"panel learning-chapter");
   section.id=id;
   section.tabIndex=-1;
   section.hidden=true;
-  const heading=materialNode("h2",chapter.title);
+  const heading=materialNode("h2");
+  setIconLabel(heading,chapter.title,categoryIcons[chapter.category]);
   heading.id=id+"-titel";
   section.setAttribute("aria-labelledby",heading.id);
   const chapterHeader=materialNode("div",null,"learning-heading-row");
@@ -1044,13 +1084,17 @@ function renderLearningChapter(chapter,items,revision) {
   for (const {kind,entry} of items) {
     const anchor=learningAnchor(kind,entry);
     const li=materialNode("li");
-    li.append(learningLink(entry.title,anchor));
+    const iconKind=kind==="video" ? "video" : entry.kind;
+    const link=learningLink("",anchor);
+    setContentLabel(link,entry.title,iconKind,chapter.category);
+    li.append(link);
     toc.append(li);
     const card=materialNode("article",null,"learning-card");
     card.id=anchor;
     card.tabIndex=-1;
     const type=kind==="video" ? "Video" : materialKinds[entry.kind].label;
-    const title=materialNode("h3",entry.title);
+    const title=materialNode("h3");
+    setContentLabel(title,entry.title,iconKind,chapter.category);
     title.id=anchor+"-titel";
     card.setAttribute("aria-labelledby",title.id);
     const titleBlock=materialNode("div");
