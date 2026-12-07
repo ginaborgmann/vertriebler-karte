@@ -79,19 +79,19 @@
     .coffee-backdrop {
       position:fixed; inset:0; z-index:-1; pointer-events:none;
       background:linear-gradient(90deg,#120f0a36,transparent 68%),
-        #17130f url("pausentool-kaffee-buddha.webp") center / cover no-repeat;
+        #17130f url("pausentool-kaffee-buddha-v2.webp") center / cover no-repeat;
     }
     @media (min-width:64rem) {
       .portal-head,main,.portal-footer {
         max-width:min(52rem,65vw);
-        margin-inline:clamp(1rem,5vw,5rem) auto;
+        margin-inline:clamp(1rem,7vw,7rem) auto;
       }
     }
     @media (width < 64rem) {
       .coffee-backdrop {
         position:absolute; inset:0 0 auto; height:clamp(15.5rem,46vw,23rem);
         background-image:linear-gradient(180deg,transparent 72%,#17130f),
-          url("pausentool-kaffee-buddha.webp");
+          url("pausentool-kaffee-buddha-v2.webp");
         background-position:center,right 30%;
       }
       .portal-head { min-height:clamp(14.25rem,43vw,21.5rem) }
