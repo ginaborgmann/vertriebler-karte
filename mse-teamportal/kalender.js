@@ -1757,7 +1757,7 @@ function sheetBookingValues(saved,body,fields,calendar) {
   const text=key=>String(fields.get(key) || "").trim();
   return [text("sender"),adviserName(calendar),text("customer"),text("postal"),bookedCustomerPhone(text("customerPhone")),
     text("leadSource"),sheetDateSerial(dateFormatter.format(created)),sheetDateSerial(dateFormatter.format(start)),
-    (hours*60+minutes)/1440,text("notes"),"Terminiert"];
+    (hours*60+minutes)/1440,null,"Offen"];
 }
 async function appendBookingSheetRow(accessToken,id,values) {
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mse-booking:"+id));
@@ -1775,7 +1775,7 @@ async function appendBookingSheetRow(accessToken,id,values) {
   }
   if (await alreadyWritten()) return;
   await inspectBookingSheet(accessToken);
-  const cells=values.map(value=>({userEnteredValue:typeof value==="number" ? {numberValue:value} : {stringValue:value}}));
+  const cells=values.map(value=>value===null ? {} : {userEnteredValue:typeof value==="number" ? {numberValue:value} : {stringValue:value}});
   try {
     await request(bookingSheetBase+":batchUpdate",{method:"POST",headers:{...headers,"Content-Type":"application/json"},
       body:JSON.stringify({requests:[
