@@ -111,15 +111,16 @@ function contentIcon(title,kind,category) {
     category==="photovoltaik" ? pvIcons[pvMotif(title,kind)] : "";
   return match?.[1] || motif || contentTypeIcons[kind] || "📚";
 }
-function setIconLabel(node,label,icon) {
+function setIconLabel(node,label,icon,replaceExisting=false) {
   const existing=label.match(/^(\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)*)\s+(.+)$/su);
   const mark=document.createElement("span");
   mark.setAttribute("aria-hidden","true");
-  mark.textContent=(existing?.[1] || icon)+"\u00a0";
+  mark.textContent=(replaceExisting ? icon : existing?.[1] || icon)+"\u00a0";
   node.replaceChildren(mark,document.createTextNode(existing?.[2] || label));
 }
 function setContentLabel(node,title,kind,category=activeCategory) {
-  setIconLabel(node,title,contentIcon(title,kind,category));
+  const storageLesson=category==="photovoltaik" && /\bpv-anlage und speicher rechnen\b/i.test(title);
+  setIconLabel(node,title,contentIcon(title,kind,category),storageLesson);
 }
 function applyContentMotif(element,title,kind) {
   if (activeCategory==="crm") element.dataset.motif = crmMotif(title,kind);
