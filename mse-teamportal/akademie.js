@@ -52,6 +52,7 @@ function adminStatus(message) { byId("admin-status").textContent = message; }
 function libraryStatus(message) { byId("library-status").textContent = message; }
 function showAdmin(signedIn) {
   byId("admin-login").hidden = signedIn;
+  byId("academy-organizer").hidden = !signedIn;
   byId("upload").hidden = !signedIn;
   byId("material-admin").hidden = !signedIn;
   byId("material-admin").open = false;
@@ -170,6 +171,7 @@ byId("rename-video").onsubmit = async event => {
     }
     closeRename();
     if (category!==activeCategory) await loadLibrary();
+    loadLearningPath();
     libraryStatus("Video wurde gespeichert.");
   } catch (error) {
     if (editingVideo===editing) status.textContent = error.message || "Der Titel konnte nicht gespeichert werden.";
@@ -186,6 +188,7 @@ byId("remove-video").onclick = async () => {
   status.textContent = "Video wird entfernt …";
   try {
     await academy("remove",video.youtubeId ? {youtubeId:video.youtubeId} : {path:video.path});
+    loadLearningPath();
     if (editingVideo!==editing) return;
     if (playingVideo===video) closeVideo();
     editing.rename.closest(".video-entry").remove();
@@ -337,6 +340,7 @@ byId("upload").onsubmit = async event => {
     form.reset();
     byId("upload-category").value = activeCategory;
     adminStatus("Das Video ist veröffentlicht und für das Team verfügbar.");
+    loadLearningPath();
     await loadLibrary();
   } catch (error) {
     if (error.status===401) {
@@ -364,6 +368,7 @@ byId("employee-logout").onclick = async () => {
     catch (error) { if (error.status!==401) throw error; }
     if (employeeToken()===token) localStorage.removeItem(employeeKey);
     closeVideo();
+    loadLearningPath();
     await loadLibrary();
   } catch (error) {
     libraryStatus(error.message || "Abmelden fehlgeschlagen. Bitte versuche es erneut.");
@@ -373,6 +378,7 @@ window.addEventListener("storage",event => {
   if (event.key!==employeeKey) return;
   byId("employee-logout").hidden = !employeeToken();
   if (!adminToken) { closeVideo(); loadLibrary(); }
+  loadLearningPath();
 });
 function syncMaterialFields() {
   const format = materialKinds[byId("material-kind").value];
@@ -397,7 +403,7 @@ async function loadMaterials() {
   const list = byId("material-list");
   const status = byId("materials-status");
   section.hidden = !activeCategory || (!adminToken && !employeeToken());
-  bookImages = [];
+  if (!pvBook.open) bookImages = [];
   byId("pv-book-open").hidden = true;
   list.replaceChildren();
   if (section.hidden) return;
@@ -406,8 +412,10 @@ async function loadMaterials() {
     const result = await academy("materials",{category:activeCategory});
     const materials = orderedContent(result.materials.filter(entry=>(entry.category ?? "gespraech")===activeCategory),result.order,"material");
     if (current!==materialsVersion) return;
-    bookImages = activeCategory==="photovoltaik" ? materials.filter(entry=>entry.kind==="image") : [];
-    byId("pv-book-open").hidden = !bookImages.length;
+    const folderImages = activeCategory==="photovoltaik" ? materials.filter(entry=>entry.kind==="image") : [];
+    if (!pvBook.open) bookImages = folderImages;
+    byId("pv-book-open").hidden = !folderImages.length;
+    byId("pv-book-open").onclick = () => openBook(0,folderImages);
     status.textContent = materials.length ? "" : "In diesem Ordner gibt es noch keine Artikel oder Dateien.";
     for (const entry of materials) {
       const format = materialKinds[entry.kind];
@@ -430,7 +438,7 @@ async function loadMaterials() {
         open.type = "button";
         open.onclick = async () => {
           if (entry.kind==="image" && activeCategory==="photovoltaik") {
-            openBook(bookImages.findIndex(image=>image.id===entry.id));
+            openBook(folderImages.findIndex(image=>image.id===entry.id),folderImages);
             return;
           }
           open.disabled = true;
@@ -466,6 +474,7 @@ async function loadMaterials() {
           remove.disabled = true;
           try {
             await academy("material_remove",{id:entry.id});
+            loadLearningPath();
             await loadMaterials();
             status.textContent = "Beitrag wurde entfernt.";
           } catch (error) { message.textContent = error.message; }
@@ -486,6 +495,7 @@ async function loadMaterials() {
           save.disabled = true;
           try {
             await academy("material_category",{id:entry.id,category:categorySelect.value});
+            loadLearningPath();
             await loadMaterials();
           } catch (error) { message.textContent = error.message; }
           finally { save.disabled = false; }
@@ -521,6 +531,7 @@ async function loadMaterials() {
           update.disabled = true;
           try {
             await academy("material_edit",{id:entry.id,title:title.value,text:text.value});
+            loadLearningPath();
             await loadMaterials();
           } catch (error) { message.textContent = error.message; }
           finally { update.disabled = false; }
@@ -574,6 +585,7 @@ byId("material-form").onsubmit = async event => {
     }
     status.textContent = "Beitrag wird veröffentlicht …";
     await academy("material_publish",payload);
+    loadLearningPath();
     pendingMaterial = null;
     form.reset();
     byId("material-category").value = activeCategory;
@@ -633,6 +645,7 @@ async function saveContentOrder(type,items) {
   status.textContent = "Reihenfolge wird gespeichert …";
   try {
     await academy("reorder",{category:activeCategory,type,keys:items.map(item=>contentKey(type,item))});
+    loadLearningPath();
     await loadLibrary();
     status.textContent = "Reihenfolge gespeichert.";
   } catch (error) { status.textContent = error.message || "Sortieren fehlgeschlagen."; }
@@ -653,6 +666,7 @@ async function moveContent({kind,entry},category) {
       await academy("rename",{title:entry.title,category,...(entry.youtubeId ? {youtubeId:entry.youtubeId} : {path:entry.path})});
       if (playingVideo===entry) closeVideo();
     } else await academy("material_category",{id:entry.id,category});
+    loadLearningPath();
     await loadLibrary();
     status.textContent = "Verschoben nach „"+categoryNames[category]+"“.";
   } catch (error) { status.textContent = error.message || "Verschieben fehlgeschlagen."; }
@@ -736,7 +750,8 @@ async function showBookPage(index) {
     if (current===bookVersion) status.textContent = error.message || "Bild konnte nicht geladen werden.";
   }
 }
-function openBook(index=0) {
+function openBook(index=0,images=bookImages) {
+  bookImages=images;
   if (!bookImages.length) return;
   if (!pvBook.open) pvBook.showModal();
   showBookPage(Math.max(0,index));
@@ -778,3 +793,269 @@ document.querySelectorAll("[data-category]").forEach(button => {
   };
 });
 loadLibrary();
+
+const curriculum=[
+  {category:"gespraech",title:"Terminierung",intro:"Beginne mit dem Leitfaden. Danach lernst du, wie du My Solar Express und die Vorteile im Gespräch erklärst.",sequence:[/^leitfaden\b/,/^warum\b/,/^keyfacts\b/,/deine vorteile/,/farbenlehre/]},
+  {category:"crm",title:"CRM",intro:"Gehe den Ablauf vom Posteingang über den Erstkontakt bis zur Terminbestätigung durch.",sequence:[/posteingang/,/lead öffnen|qualifizier/,/nicht erreicht|rückruf/,/kein interesse/,/routenplaner/,/termin eintragen|bestätig/]},
+  {category:"photovoltaik",title:"PV Wissen",intro:"Starte mit den Grundlagen. Darauf folgen Dach, Montage, Eigenversorgung und häufige Fragen.",sequence:[/grundlagen|aufbau/,/solarzelle/,/sonn?en?energie|sonnenergie/,/dacharten/,/dacheindeckung/,/montage/,/autarkie/,/14a/,/förderung/,/einwand|vorwand/]},
+];
+let learningRevision=0;
+let learningObserver;
+let learningPdfTasks=[];
+let learningPdfModule;
+const pdfPackage="https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/";
+const pdfLibrary=pdfPackage+"legacy/build/";
+function learningStepRank(chapter,title) {
+  const match=chapter.sequence.findIndex(rule=>rule.test(title.trim().toLocaleLowerCase("de")));
+  return match<0 ? chapter.sequence.length : match;
+}
+function learningEntries(chapter,materials,videos) {
+  const category=chapter.category;
+  const documents=orderedContent(materials.materials.filter(entry=>(entry.category ?? "gespraech")===category && materialKinds[entry.kind]),materials.order,"material");
+  const films=orderedContent(videos.videos.filter(entry=>(entry.category ?? "gespraech")===category),videos.order,"video");
+  const items=[...documents.map(entry=>({kind:"material",entry})),...films.map(entry=>({kind:"video",entry}))]
+    .sort((a,b)=>learningStepRank(chapter,a.entry.title)-learningStepRank(chapter,b.entry.title));
+  for (const [kind,entries,order] of [["material",documents,materials.order],["video",films,videos.order]]) {
+    if (!order?.length) continue;
+    let index=0;
+    for (const item of items) if (item.kind===kind) item.entry=entries[index++];
+  }
+  return items;
+}
+function learningAnchor(kind,entry) {
+  return "lern-"+kind+"-"+Array.from(contentKey(kind,entry),char=>/[A-Za-z0-9-]/.test(char) ? char : "_"+char.codePointAt(0).toString(16)+"_").join("");
+}
+function learningLink(label,target) {
+  const link=materialNode("a",label);
+  link.href="#"+target;
+  return link;
+}
+function externalLearningLink(label,url) {
+  const link=materialNode("a",label);
+  link.href=url;
+  link.target="_blank";
+  link.rel="noopener noreferrer";
+  return link;
+}
+function approachLearningNode(node,callback) {
+  if (!learningObserver) {callback();return;}
+  node.onLearningVisible=callback;
+  learningObserver.observe(node);
+}
+function getLearningPdfModule() {
+  if (!learningPdfModule) {
+    learningPdfModule=import(pdfLibrary+"pdf.min.mjs").then(pdf=>{
+      pdf.GlobalWorkerOptions.workerSrc=pdfLibrary+"pdf.worker.min.mjs";
+      return pdf;
+    }).catch(error=>{learningPdfModule=null;throw error;});
+  }
+  return learningPdfModule;
+}
+async function renderLearningPdfPage(pdf,number,slot,title,revision) {
+  if (revision!==learningRevision) return;
+  try {
+    const page=await pdf.getPage(number);
+    if (revision!==learningRevision) return;
+    const natural=page.getViewport({scale:1});
+    const width=Math.min(1550,Math.max(800,(slot.clientWidth || 800)*Math.min(devicePixelRatio || 1,1.8)));
+    const viewport=page.getViewport({scale:width/natural.width});
+    const canvas=materialNode("canvas");
+    canvas.width=Math.ceil(viewport.width);
+    canvas.height=Math.ceil(viewport.height);
+    canvas.setAttribute("role","img");
+    canvas.setAttribute("aria-label",title+" · Seite "+number);
+    await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
+    if (revision===learningRevision) {
+      slot.classList.add("learning-pdf-ready");
+      slot.style.removeProperty("aspect-ratio");
+      slot.replaceChildren(canvas);
+    }
+    page.cleanup();
+  } catch {
+    if (revision===learningRevision) slot.textContent="Diese Seite kann hier gerade nicht angezeigt werden. Das Original findest du oberhalb.";
+  }
+}
+async function renderLearningPdf(entry,url,holder,revision) {
+  const library=await getLearningPdfModule();
+  if (revision!==learningRevision) return;
+  const task=library.getDocument({
+    url,disableRange:true,isEvalSupported:false,
+    cMapUrl:pdfPackage+"cmaps/",cMapPacked:true,
+    standardFontDataUrl:pdfPackage+"standard_fonts/",
+    wasmUrl:pdfPackage+"wasm/",
+  });
+  learningPdfTasks.push(task);
+  const pdf=await task.promise;
+  if (revision!==learningRevision) return;
+  const first=await pdf.getPage(1);
+  if (revision!==learningRevision) return;
+  const format=first.getViewport({scale:1});
+  const pages=materialNode("div",null,"learning-pdf-pages");
+  holder.replaceChildren(pages);
+  for (let number=1;number<=pdf.numPages;number++) {
+    const slot=materialNode("div","Seite "+number+" wird beim Scrollen geladen …","learning-pdf-page");
+    slot.style.aspectRatio=format.width+" / "+format.height;
+    pages.append(slot);
+    approachLearningNode(slot,()=>renderLearningPdfPage(pdf,number,slot,entry.title,revision));
+  }
+}
+function attachLearningMaterial(entry,card,images,revision) {
+  if (entry.kind==="article") return;
+  const media=materialNode("div",null,"learning-media");
+  const status=materialNode("p","Datei wird geladen …");
+  const actions=materialNode("div",null,"actions learning-media-actions");
+  status.setAttribute("role","status");
+  media.append(actions,status);
+  card.append(media);
+  async function load() {
+    try {
+      const {url}=await academy("material_open",{id:entry.id});
+      if (revision!==learningRevision) return;
+      const link=externalLearningLink(entry.kind==="pdf" ? "PDF im neuen Tab öffnen" : entry.kind==="image" ? "Bild in Originalgröße öffnen" : "Präsentation öffnen",url);
+      actions.replaceChildren(link);
+      if (entry.kind==="pdf") {
+        const pages=materialNode("div");
+        media.append(pages);
+        try {await renderLearningPdf(entry,url,pages,revision);}
+        catch {
+          if (revision!==learningRevision) return;
+          status.textContent="Falls die Vorschau leer bleibt, öffne das PDF über den Link.";
+          const frame=materialNode("iframe",null,"learning-pdf-fallback");
+          frame.title=entry.title;
+          frame.src=url;
+          pages.replaceChildren(frame);
+        }
+        return;
+      }
+      if (entry.kind==="image") {
+        const img=materialNode("img");
+        img.alt=entry.title;
+        img.decoding="async";
+        img.onerror=()=>{status.textContent="Das Bild konnte nicht angezeigt werden.";}
+        img.src=url;
+        media.append(img);
+        if (images.length) {
+          const book=materialNode("button","Mit Lupe im Bilderbuch ansehen","secondary");
+          book.type="button";
+          book.onclick=()=>openBook(images.indexOf(entry),images);
+          actions.append(book);
+        }
+      }
+    } catch (error) {
+      if (revision!==learningRevision) return;
+      status.textContent=error.message || "Die Datei konnte nicht geladen werden.";
+      const retry=materialNode("button","Erneut laden","secondary");
+      retry.type="button";
+      retry.onclick=()=>{retry.remove();status.textContent="Datei wird geladen …";load();};
+      actions.replaceChildren(retry);
+      return;
+    } finally {
+      if (revision===learningRevision && status.textContent==="Datei wird geladen …") status.textContent="";
+    }
+  }
+  approachLearningNode(card,load);
+}
+function attachLearningVideo(entry,card,revision) {
+  const host=materialNode("div",null,"learning-video");
+  const trigger=materialNode("button","Video abspielen","secondary");
+  trigger.type="button";
+  host.append(trigger);
+  card.append(host);
+  trigger.onclick=async()=>{
+    trigger.disabled=true;
+    try {
+      if (typeof entry.youtubeId==="string" && /^[A-Za-z0-9_-]{11}$/.test(entry.youtubeId)) {
+        const frame=materialNode("iframe");
+        frame.title=entry.title;
+        frame.referrerPolicy="strict-origin-when-cross-origin";
+        frame.allowFullscreen=true;
+        frame.allow="encrypted-media; picture-in-picture; fullscreen";
+        frame.src="https://www.youtube-nocookie.com/embed/"+entry.youtubeId;
+        host.replaceChildren(frame,externalLearningLink("Auf YouTube ansehen","https://www.youtube.com/watch?v="+entry.youtubeId));
+        return;
+      }
+      const {url}=await academy("play",{path:entry.path});
+      if (revision!==learningRevision) return;
+      const player=materialNode("video");
+      player.controls=true;
+      player.playsInline=true;
+      player.src=url;
+      host.replaceChildren(player);
+      player.play().catch(()=>{});
+    } catch(error) {
+      if (revision!==learningRevision) return;
+      host.append(materialNode("p",error.message));
+    } finally { trigger.disabled=false; }
+  };
+}
+function renderLearningChapter(chapter,items,revision) {
+  const id="lern-"+chapter.category;
+  const group=materialNode("div",null,"learning-outline-group");
+  const toc=materialNode("ol");
+  group.append(learningLink(chapter.title,id),toc);
+  const section=materialNode("section",null,"panel learning-chapter");
+  section.id=id;
+  section.tabIndex=-1;
+  const heading=materialNode("h2",chapter.title);
+  heading.id=id+"-titel";
+  section.setAttribute("aria-labelledby",heading.id);
+  section.append(heading,materialNode("p",chapter.intro));
+  const images=chapter.category==="photovoltaik" ? items.filter(item=>item.entry.kind==="image").map(item=>item.entry) : [];
+  for (const {kind,entry} of items) {
+    const anchor=learningAnchor(kind,entry);
+    const li=materialNode("li");
+    li.append(learningLink(entry.title,anchor));
+    toc.append(li);
+    const card=materialNode("article",null,"learning-card");
+    card.id=anchor;
+    card.tabIndex=-1;
+    const type=kind==="video" ? "Video" : materialKinds[entry.kind].label;
+    const title=materialNode("h3",entry.title);
+    title.id=anchor+"-titel";
+    card.setAttribute("aria-labelledby",title.id);
+    card.append(materialNode("span",type,"learning-type"),title);
+    if (entry.body) card.append(materialNode("p",entry.body,"material-text"));
+    section.append(card);
+    if (kind==="video") attachLearningVideo(entry,card,revision);
+    else attachLearningMaterial(entry,card,images,revision);
+  }
+  section.append(learningLink("↑ Zur Inhaltsübersicht","lernuebersicht"));
+  byId("learning-outline").append(group);
+  byId("learning-chapters").append(section);
+}
+async function loadLearningPath() {
+  const revision=++learningRevision;
+  const status=byId("learning-status");
+  learningObserver?.disconnect();
+  for (const task of learningPdfTasks) task.destroy().catch(()=>{});
+  learningPdfTasks=[];
+  byId("learning-outline").replaceChildren();
+  byId("learning-chapters").replaceChildren();
+  if (!employeeToken()) {status.textContent="Melde dich im Portal an, um den Lernpfad zu sehen.";return;}
+  if ("IntersectionObserver" in window) {
+    learningObserver=new IntersectionObserver(entries=>{
+      for (const {target,isIntersecting} of entries) {
+        if (!isIntersecting || revision!==learningRevision) continue;
+        learningObserver.unobserve(target);
+        target.onLearningVisible();
+        delete target.onLearningVisible;
+      }
+    },{rootMargin:"850px 0px"});
+  }
+  status.textContent="Die Akademie wird geladen …";
+  const results=await Promise.allSettled(curriculum.map(async chapter=>{
+    const params={category:chapter.category};
+    const [materials,videos]=await Promise.all([academy("materials",params),academy("list",params)]);
+    return {chapter,items:learningEntries(chapter,materials,videos)};
+  }));
+  if (revision!==learningRevision) return;
+  for (const result of results) {
+    if (result.status==="fulfilled" && result.value.items.length) renderLearningChapter(result.value.chapter,result.value.items,revision);
+  }
+  status.textContent=results.some(result=>result.status==="rejected") ? "Ein Teil des Lernpfads konnte nicht geladen werden. Lade die Seite erneut." :
+    byId("learning-chapters").childElementCount ? "" : "In der Akademie sind noch keine Lerninhalte.";
+  if (location.hash.startsWith("#lern-")) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}
+document.addEventListener("DOMContentLoaded",async()=>{
+  if (await window.portalReady) loadLearningPath();
+});

@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminierungsakademie · My Solar Express</title>
-<link rel="stylesheet" href="akademie.css?v=18">
+<link rel="stylesheet" href="akademie.css?v=19">
 <script src="https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="akademie.js?v=18" defer></script>
+<script src="akademie.js?v=19" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 </head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -23,43 +23,12 @@
     <h1>Akademie</h1>
     <p>Videos, Artikel und Lernmaterial für unser Terminierungsteam</p>
   </section>
-  <p id="organize-status" role="status"></p>
-  <nav class="categories" aria-label="Ordner der Akademie">
-    <button type="button" class="secondary category-folder" data-category="crm" aria-pressed="false" aria-controls="folder-library">CRM</button>
-    <button type="button" class="secondary category-folder" data-category="gespraech" aria-pressed="false" aria-controls="folder-library">Terminierung</button>
-    <button type="button" class="secondary category-folder" data-category="photovoltaik" aria-pressed="false" aria-controls="folder-library">PV Wissen</button>
-  </nav>
-  <section id="folder-library" class="panel library" aria-labelledby="library-title" hidden>
-    <h2 id="library-title" tabindex="-1"></h2>
-    <p id="library-status" role="status">Die Videothek wird geladen …</p>
-    <form id="employee-login" hidden aria-labelledby="login-title">
-      <h3 id="login-title">Login</h3>
-      <label>Name<input name="name" maxlength="120" required autocomplete="username"></label>
-      <label>Passwort<input name="password" type="password" minlength="6" required autocomplete="current-password"></label>
-      <button>Anmelden</button>
-    </form>
-    <section id="player-section" aria-label="Videoplayer" hidden>
-      <h3 id="player-title"></h3>
-      <video id="player" controls playsinline preload="metadata"></video>
-      <div id="youtube-player"></div>
-      <p id="youtube-fallback" hidden><a id="youtube-link" target="_blank" rel="noopener noreferrer">Auf YouTube ansehen</a></p>
-      <p id="player-status" role="status"></p>
-    </section>
-    <form id="rename-video" hidden aria-labelledby="video-settings-title">
-      <h3 id="video-settings-title">Video verwalten</h3>
-      <label>Ordner<select id="rename-category" name="category" required><option value="crm">CRM</option><option value="gespraech">Terminierung</option><option value="photovoltaik">PV Wissen</option></select></label>
-      <label>Videotitel<input id="rename-title" name="title" maxlength="80" required></label>
-      <div class="actions"><button>Änderungen speichern</button><button type="button" class="remove-video" id="remove-video">Löschen</button><button type="button" class="secondary" id="rename-cancel">Abbrechen</button></div>
-      <p id="rename-status" role="status"></p>
-    </form>
-    <div id="library-list" class="video-grid"></div>
+  <section class="panel learning-index" id="lernuebersicht" aria-labelledby="learning-title">
+    <h2 id="learning-title">Lernpfad</h2>
+    <p id="learning-status" role="status">Die Akademie wird geladen …</p>
+    <nav id="learning-outline" aria-label="Inhaltsübersicht"></nav>
   </section>
-  <section class="panel" id="materials" aria-labelledby="materials-title" hidden>
-    <h2 id="materials-title">Blog und Lernmaterial</h2>
-    <p id="materials-status" role="status"></p>
-    <button id="pv-book-open" class="secondary pv-book-open" type="button" hidden>Bilderbuch öffnen</button>
-    <div id="material-list" class="material-list"></div>
-  </section>
+  <div id="learning-chapters"></div>
   <section class="panel" id="admin" aria-labelledby="admin-title">
     <h2 id="admin-title">Inhalte verwalten</h2>
     <form id="admin-login">
@@ -100,6 +69,45 @@
       </form>
       <p id="account-status" role="status"></p>
     </details>
+    <div id="academy-organizer" hidden>
+  <p id="organize-status" role="status"></p>
+  <nav class="categories" aria-label="Ordner verwalten">
+    <button type="button" class="secondary category-folder" data-category="crm" aria-pressed="false" aria-controls="folder-library">CRM</button>
+    <button type="button" class="secondary category-folder" data-category="gespraech" aria-pressed="false" aria-controls="folder-library">Terminierung</button>
+    <button type="button" class="secondary category-folder" data-category="photovoltaik" aria-pressed="false" aria-controls="folder-library">PV Wissen</button>
+  </nav>
+  <section id="folder-library" class="panel library" aria-labelledby="library-title" hidden>
+    <h2 id="library-title" tabindex="-1"></h2>
+    <p id="library-status" role="status">Die Videothek wird geladen …</p>
+    <form id="employee-login" hidden aria-labelledby="login-title">
+      <h3 id="login-title">Login</h3>
+      <label>Name<input name="name" maxlength="120" required autocomplete="username"></label>
+      <label>Passwort<input name="password" type="password" minlength="6" required autocomplete="current-password"></label>
+      <button>Anmelden</button>
+    </form>
+    <section id="player-section" aria-label="Videoplayer" hidden>
+      <h3 id="player-title"></h3>
+      <video id="player" controls playsinline preload="metadata"></video>
+      <div id="youtube-player"></div>
+      <p id="youtube-fallback" hidden><a id="youtube-link" target="_blank" rel="noopener noreferrer">Auf YouTube ansehen</a></p>
+      <p id="player-status" role="status"></p>
+    </section>
+    <form id="rename-video" hidden aria-labelledby="video-settings-title">
+      <h3 id="video-settings-title">Video verwalten</h3>
+      <label>Ordner<select id="rename-category" name="category" required><option value="crm">CRM</option><option value="gespraech">Terminierung</option><option value="photovoltaik">PV Wissen</option></select></label>
+      <label>Videotitel<input id="rename-title" name="title" maxlength="80" required></label>
+      <div class="actions"><button>Änderungen speichern</button><button type="button" class="remove-video" id="remove-video">Löschen</button><button type="button" class="secondary" id="rename-cancel">Abbrechen</button></div>
+      <p id="rename-status" role="status"></p>
+    </form>
+    <div id="library-list" class="video-grid"></div>
+  </section>
+  <section class="panel" id="materials" aria-labelledby="materials-title" hidden>
+    <h2 id="materials-title">Blog und Lernmaterial</h2>
+    <p id="materials-status" role="status"></p>
+    <button id="pv-book-open" class="secondary pv-book-open" type="button" hidden>Bilderbuch öffnen</button>
+    <div id="material-list" class="material-list"></div>
+  </section>
+    </div>
   </section>
 </main>
 <dialog id="pv-book" aria-labelledby="pv-book-title">
