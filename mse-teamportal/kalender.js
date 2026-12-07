@@ -1361,7 +1361,7 @@ bookingConfirmationPrompt.onclose=()=>{
   else byId("pending-confirmations").open=true;
 };
 const bookingCacheKey="mse.booking.customerDraft";
-const bookingCacheFields=["customer","salutation","postal","location","city","customerEmail","customerPhone","sender","notes"];
+const bookingCacheFields=["customer","salutation","postal","location","city","customerEmail","customerPhone","sender","leadSource","notes"];
 const bookingCacheStatus=byId("booking-draft-status");
 function setBookingDraftMenu(open) {
   byId("booking-draft-options").hidden=!open;
@@ -1659,7 +1659,7 @@ function bookingAddress(fields) {
   return [values[0],values.slice(1).filter(Boolean).join(" ")].filter(Boolean).join(", ");
 }
 function bookingNotes(fields) {
-  const details=[["Kundenname","customer"],["Kunden-PLZ","postal"],["Kundenadresse","location"],["Kunden-E-Mail","customerEmail"],["Kundentelefon","customerPhone"],["Termin vereinbart von","sender"]];
+  const details=[["Kundenname","customer"],["Kunden-PLZ","postal"],["Kundenadresse","location"],["Kunden-E-Mail","customerEmail"],["Leadquelle","leadSource"],["Kundentelefon","customerPhone"],["Termin vereinbart von","sender"]];
   const lines=details.flatMap(([label,key])=>{
     const value=key==="location" ? bookingAddress(fields) : key==="customerPhone" ? bookedCustomerPhone(fields.get(key)) : String(fields.get(key) || "").trim();
     return value ? [label+": "+value] : [];
@@ -2060,7 +2060,7 @@ function fillConfirmationAdviser(calendar,meet) {
 function bookingContactProperties(fields) {
   const values = {};
   for (const [field,key] of [
-    ["salutation","mseCustomerSalutation"],["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],
+    ["salutation","mseCustomerSalutation"],["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],["leadSource","mseLeadSource"],
   ]) {
     const value=String(fields.get(field) || "").trim();
     if (value) values[key]=value;
