@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=58" defer></script>
+<script src="kalender.js?v=59" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -204,6 +204,7 @@
 <section class="booking-section" aria-labelledby="booking-when">
 <h3 id="booking-when">Uhrzeit</h3>
 <p id="booking-proposed" class="muted"></p>
+<p class="muted">Uhrzeiten werden auf die nächste Viertelstunde aufgerundet.</p>
 <div class="booking-grid">
 <label>Beginn<input id="booking-time" name="start" type="time" required></label>
 <label>Ende<input id="booking-end" name="end" type="time" required></label>
@@ -233,7 +234,8 @@
 <button id="booking-address-search" class="secondary" type="button">Adresse suchen</button>
 <p id="booking-address-status" class="muted" role="status">Die Adresssuche verwendet Photon mit Kartendaten von OpenStreetMap.</p>
 <ul id="booking-address-results" aria-label="Gefundene Adressen"></ul>
-<label id="booking-address-manual-label" hidden><input name="manualAddress" type="checkbox"> Adresse nicht gefunden. Manuelle Adresse verwenden.</label>
+<button id="booking-address-missing" class="secondary" type="button" hidden>Meine Adresse ist nicht dabei</button>
+<label id="booking-address-manual-label" hidden><input name="manualAddress" type="checkbox"> <span id="booking-address-manual-text">Adresse nicht gefunden. Manuelle Adresse verwenden.</span></label>
 </div>
 <label>E-Mail-Adresse<input name="customerEmail" type="email" multiple></label>
 <label>Leadquelle<select name="leadSource" required><option value="">Bitte auswählen</option><option>Website</option><option>DAA</option><option>Wattfox</option><option>Betterbusiness</option><option>Interlead</option><option>Leadnodes</option><option>Aroundhome</option><option>Sonstige</option></select></label>
@@ -256,7 +258,7 @@
 <details class="booking-options"><summary>Google-Kalender-Einstellungen</summary>
 <div class="fields">
 <label>Verfügbarkeit<select name="availability"><option value="opaque">Beschäftigt</option><option value="transparent">Frei</option></select></label>
-<label>Terminfarbe<select id="booking-color" name="color"><option value="">Kalenderstandard</option></select></label>
+<label>Terminfarbe<select id="booking-color" name="color"><option value="5" selected>Banane</option><option value="">Kalenderstandard</option></select></label>
 <label>Erinnerung<select name="reminder"><option value="default">Kalenderstandard</option><option value="none">Keine</option><option value="10">10 Minuten vorher</option><option value="30">30 Minuten vorher</option><option value="60">1 Stunde vorher</option><option value="1440">1 Tag vorher</option></select></label>
 </div>
 <label><span><input name="meet" type="checkbox"> Google Meet hinzufügen</span></label>

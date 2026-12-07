@@ -811,7 +811,9 @@ function paddedMinutes(seconds) {
 }
 const missingPostalTravelSeconds = 30*60;
 const floorMinute=stamp=>Math.floor(stamp/60000)*60000;
-const ceilMinute=stamp=>Math.ceil(stamp/60000)*60000;
+const bookingInterval=15*60000;
+const floorQuarter=stamp=>Math.floor(stamp/bookingInterval)*bookingInterval;
+const ceilQuarter=stamp=>Math.ceil(stamp/bookingInterval)*bookingInterval;
 function upcomingRouteSlots(day,now=Date.now()) {
   const slots=routePlan?.days.get(day) ?? [];
   const first=floorMinute(now);
@@ -830,13 +832,13 @@ function gap(before, after, times, duration, lowerBound, upperBound, startLimits
   const onwardPadded = paddedMinutes(onward);
   const rawArrival = availableFrom+minutes(toward)*60000;
   const rawDeparture = availableUntil-(minutes(onward)+duration)*60000;
-  const rawStart = ceilMinute(Math.max(rawArrival,startLimits?.first ?? -Infinity));
-  const rawLast = floorMinute(Math.min(rawDeparture,startLimits?.last ?? Infinity));
+  const rawStart = ceilQuarter(Math.max(rawArrival,startLimits?.first ?? -Infinity));
+  const rawLast = floorQuarter(Math.min(rawDeparture,startLimits?.last ?? Infinity));
   if (rawLast<rawStart) return null;
   const safeArrival = availableFrom+towardPadded*60000;
   const safeDeparture = availableUntil-(onwardPadded+duration)*60000;
-  const safeStart = ceilMinute(Math.max(safeArrival,startLimits?.first ?? -Infinity));
-  const safeLast = floorMinute(Math.min(safeDeparture,startLimits?.last ?? Infinity));
+  const safeStart = ceilQuarter(Math.max(safeArrival,startLimits?.first ?? -Infinity));
+  const safeLast = floorQuarter(Math.min(safeDeparture,startLimits?.last ?? Infinity));
   const tight = safeLast<safeStart;
   return {earliest:tight ? rawStart : safeStart,latestStart:tight ? rawLast : safeLast,
     waitFrom:tight ? rawArrival : safeArrival,waitUntil:tight ? rawDeparture : safeDeparture,
@@ -860,8 +862,8 @@ function findRouteSlots(events, times, duration, lowerBound, upperBound, home, m
   return slots;
 }
 function recommendStart(slot) {
-  const preferred = slot.endOfDay ? Math.ceil(slot.earliest/60000)*60000 : slot.fromHome ? Math.floor(slot.latestStart/60000)*60000 :
-    Math.round((slot.waitFrom+slot.waitUntil)/120000)*60000;
+  const preferred = slot.endOfDay ? slot.earliest : slot.fromHome ? slot.latestStart :
+    ceilQuarter((slot.waitFrom+slot.waitUntil)/2);
   const recommended = Math.max(slot.earliest,Math.min(slot.latestStart,preferred));
   const waitBefore = slot.fromHome ? 0 : Math.round((recommended-slot.waitFrom)/60000);
   const waitAfter = slot.endOfDay ? 0 : Math.round((slot.waitUntil-recommended)/60000);
@@ -1174,15 +1176,18 @@ form.onsubmit = event => {
 };
 async function calculateWeek(explicit) {
   const target = explicit ? byId("postal").value.trim() : activeSearch?.target;
-  const duration = Number(byId("duration").value);
+  const durationInput = byId("duration");
+  const requestedDuration = Number(durationInput.value);
   if (!/^\d{5}$/.test(target ?? "")) {
     if (explicit) planStatus("Bitte gib eine fünfstellige PLZ ein, zum Beispiel 44227.");
     return;
   }
-  if (!Number.isInteger(duration) || duration<5 || duration>480) {
+  if (!Number.isInteger(requestedDuration) || requestedDuration<5 || requestedDuration>480) {
     if (explicit) planStatus("Bitte gib eine Termindauer zwischen 5 und 480 Minuten ein.");
     return;
   }
+  const duration = Math.ceil(requestedDuration/15)*15;
+  durationInput.value = String(duration);
   if (explicit) {
     activeSearch = {target};
     saveLocal(searchStorageKey,activeSearch);
@@ -1429,8 +1434,7 @@ function showBookingPreview() {
   if (!bookingDraft) return;
   const values=bookingForm.elements;
   const {day,proposal}=bookingDraft;
-  const start=bookingStart(day,values.start.value);
-  const end=bookingEnd(day,values.end.value,start);
+  const {start,end}=roundedBookingTimes(day,values.start.value,values.end.value);
   const hour=Number.isFinite(start) && Number.isFinite(end) && end>start ? clock.format(start)+"–"+clock.format(end)+" Uhr" : "Beginn und Ende auswählen";
   byId("booking-preview-time").textContent=shortDate.format(calendarMidnight(day))+" · "+hour;
   byId("booking-preview-title").textContent=values.title.value || "Aufmaßtermin · Kundenname und PLZ ergänzen";
@@ -1443,12 +1447,15 @@ function showBookingPreview() {
   setLine("booking-preview-location",bookingAddress(fields));
   setLine("booking-preview-notes",bookingNotes(fields));
   setLine("booking-preview-invite",values.inviteCustomer.checked ? "Google-Einladung: "+(values.customerEmail.value.trim() || "Kunden-E-Mail fehlt") : "");
-  const color=eventColors[values.color.value]?.background;
+  const color=eventColors[values.color.value]?.background || (values.color.value===bookingDefaultColor ? "#fbd75b" : "");
   const card=byId("booking-preview-card");
   card.style.setProperty("--preview-color",/^#[0-9a-f]{6}$/i.test(color ?? "") ? color : "#4ed8ae");
 }
 bookingForm.addEventListener("input",showBookingPreview);
-bookingForm.addEventListener("change",showBookingPreview);
+bookingForm.addEventListener("change",event=>{
+  if (bookingDraft && (event.target===bookingForm.elements.start || event.target===bookingForm.elements.end)) normalizeBookingTimeFields();
+  showBookingPreview();
+});
 function usableAdviserEmail(value) {
   const email=String(value || "").trim();
   return /^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email) &&
@@ -1481,24 +1488,38 @@ function bookingStart(day,time) {
   return clock.format(stamp)===time ? stamp : NaN;
 }
 function bookingDeadline(slot) {
-  return floorMinute(slot.waitUntil+slot.duration*60000);
+  return floorQuarter(slot.waitUntil+slot.duration*60000);
 }
 function latestBookingStart(slot) {
-  return Math.min(floorMinute(slot.lastAllowedStart),bookingDeadline(slot)-5*60000);
+  return Math.min(floorQuarter(slot.lastAllowedStart),bookingDeadline(slot)-bookingInterval);
 }
 function bookingEnd(day,time,start) {
   const end=bookingStart(day,time);
   return time==="00:00" && Number.isFinite(start) && end<start ? calendarMidnight(day,1) : end;
 }
+function roundedBookingTimes(day,startTime,endTime) {
+  const rawStart=bookingStart(day,startTime);
+  const start=ceilQuarter(rawStart);
+  const end=ceilQuarter(bookingEnd(day,endTime,rawStart));
+  return {start:start<calendarMidnight(day,1) ? start : NaN,end};
+}
+function normalizeBookingTimeFields() {
+  const {start,end}=bookingForm.elements;
+  const times=roundedBookingTimes(bookingDraft.day,start.value,end.value);
+  if (Number.isFinite(times.start)) start.value=clock.format(times.start);
+  if (Number.isFinite(times.end)) end.value=clock.format(times.end);
+  return times;
+}
 function bookingTimeProblem(day,slot,start,end,now=Date.now()) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "Bitte prüfe Beginn und Ende am "+shortDate.format(calendarMidnight(day))+".";
-  if (end-start<5*60000) return "Der Termin muss mindestens fünf Minuten dauern. Prüfe, ob das Ende nach dem Beginn liegt.";
+  if (end-start<bookingInterval) return "Der Termin muss mindestens 15 Minuten dauern. Prüfe Beginn und Ende nach dem Aufrunden.";
   if (start<floorMinute(now)) return "Der gewählte Beginn am "+shortDate.format(calendarMidnight(day))+" um "+clock.format(start)+" Uhr liegt bereits in der Vergangenheit. Wähle einen neuen Vorschlag über „Woche prüfen“.";
   if (start<slot.earliest) return "Der früheste Beginn mit eingeplanter Anfahrt ist "+clock.format(slot.earliest)+" Uhr.";
   if (start>latestBookingStart(slot)) return "Der späteste Beginn für diese Lücke ist "+clock.format(latestBookingStart(slot))+" Uhr.";
   if (end>bookingDeadline(slot)) return "Der Termin muss spätestens um "+clock.format(bookingDeadline(slot))+" Uhr enden.";
   return "";
 }
+const bookingDefaultColor="5";
 byId("book-proposal").onclick=()=>{
   if (!bookingOffer) return;
   if (bookingOffer.proposal.recommended<floorMinute(Date.now())) {
@@ -1520,7 +1541,9 @@ byId("book-proposal").onclick=()=>{
   syncBookingTitle();
   const colors=byId("booking-color");
   const names=["Lavendel","Salbei","Traube","Flamingo","Banane","Mandarine","Pfau","Graphit","Blaubeere","Basilikum","Tomate"];
-  colors.replaceChildren(new Option("Kalenderstandard",""),...Object.keys(eventColors).map(id=>new Option(names[Number(id)-1] || "Farbe "+id,id)));
+  const colorIds=Object.keys({...eventColors,[bookingDefaultColor]:true}).sort((a,b)=>a-b);
+  colors.replaceChildren(new Option("Kalenderstandard",""),...colorIds.map(id=>new Option(names[Number(id)-1] || "Farbe "+id,id)));
+  colors.value=bookingDefaultColor;
   const input=byId("booking-time");
   input.min=clock.format(bookingDraft.proposal.earliest);
   input.max=clock.format(latestBookingStart(bookingDraft.proposal));
@@ -1584,6 +1607,15 @@ const addressSearch=byId("booking-address-search");
 const addressStatus=byId("booking-address-status");
 const addressResults=byId("booking-address-results");
 const manualAddressLabel=byId("booking-address-manual-label");
+const addressMissing=byId("booking-address-missing");
+const manualAddressText=byId("booking-address-manual-text");
+const addressNotFound="Adresse nicht gefunden. Manuelle Adresse verwenden.";
+function showManualAddress(message) {
+  addressMissing.hidden=true;
+  manualAddressText.textContent=message;
+  manualAddressLabel.hidden=false;
+}
+addressMissing.onclick=()=>showManualAddress(addressNotFound);
 let addressRevision=0;
 let verifiedAddress="";
 function addressKey(fields) {
@@ -1596,6 +1628,7 @@ function resetAddressCheck() {
   addressResults.replaceChildren();
   bookingForm.elements.manualAddress.checked=false;
   manualAddressLabel.hidden=true;
+  addressMissing.hidden=true;
   addressStatus.textContent="Suche nach Straße und Hausnummer. Die Suche verwendet Photon mit OpenStreetMap-Daten.";
 }
 for (const name of addressFields) bookingForm.elements[name].addEventListener("input",resetAddressCheck);
@@ -1641,6 +1674,7 @@ addressSearch.onclick=async()=>{
         verifiedAddress=addressKey(new FormData(bookingForm));
         values.manualAddress.checked=false;
         manualAddressLabel.hidden=true;
+        addressMissing.hidden=true;
         addressResults.replaceChildren();
         addressStatus.textContent="Adresse übernommen: "+match.label;
         syncBookingTitle();
@@ -1650,11 +1684,12 @@ addressSearch.onclick=async()=>{
       row.append(option);
       addressResults.append(row);
     }
-    manualAddressLabel.hidden=false;
+    if (matches.length) addressMissing.hidden=false;
+    else showManualAddress(addressNotFound);
   } catch {
     if (revision!==addressRevision || !bookingDialog.open) return;
-    addressStatus.textContent="Die Adresssuche ist gerade nicht erreichbar. Du kannst die Adresse manuell bestätigen.";
-    manualAddressLabel.hidden=false;
+    addressStatus.textContent="Die Adresssuche ist gerade nicht erreichbar.";
+    showManualAddress("Suche nicht verfügbar. Manuelle Adresse verwenden.");
   } finally {
     if (revision===addressRevision) addressSearch.disabled=false;
   }
@@ -1831,8 +1866,8 @@ bookingForm.onsubmit=async event=>{
     bookingStatus("Suche die Adresse und wähle das passende Ergebnis aus. Falls sie fehlt, bestätige die manuelle Adresse.");
     addressSearch.focus();return;
   }
-  const start=bookingStart(draft.day,String(fields.get("start")));
-  const end=bookingEnd(draft.day,String(fields.get("end")),start);
+  const {start,end}=normalizeBookingTimeFields();
+  showBookingPreview();
   const timeProblem=bookingTimeProblem(draft.day,draft.proposal,start,end);
   if (timeProblem) {bookingStatus(timeProblem);return;}
   if (fields.get("inviteCustomer") && !/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(String(fields.get("customerEmail")).trim())) {
