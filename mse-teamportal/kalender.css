@@ -209,3 +209,27 @@ main,header{max-width:112rem}header{padding-top:1.2rem}h1{font-size:clamp(2rem,4
 #booking-address-results{list-style:none;padding:0;margin:.35rem 0;display:grid;gap:.35rem}
 #booking-address-results:empty{display:none}
 #booking-address-results button{width:100%;text-align:left;font-size:.85rem;overflow-wrap:anywhere}
+
+/* Scenic background stays behind the calendar’s solid reading surfaces. */
+body{min-height:100vh;isolation:isolate}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:linear-gradient(100deg,#101615a6 0%,#10161536 58%,transparent 100%),
+    #101615 url("kalender-winterwald.webp") right center / cover no-repeat;
+}
+body>header{min-height:10.5rem}
+@media (max-width:46rem){
+  body::before{
+    position:absolute;
+    inset:0 0 auto;
+    height:16rem;
+    background-image:linear-gradient(180deg,#1016154d 0%,transparent 45%,#101615 100%),
+      url("kalender-winterwald.webp");
+    background-position:center,right 56%;
+  }
+  body>header{min-height:12rem}
+}
