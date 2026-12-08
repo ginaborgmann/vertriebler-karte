@@ -1664,13 +1664,14 @@ function resetAddressCheck() {
   addressStatus.textContent="Suche nach Straße und Hausnummer. Die Suche verwendet Photon mit OpenStreetMap-Daten.";
 }
 for (const name of addressFields) bookingForm.elements[name].addEventListener("input",resetAddressCheck);
-function photonAddressMatches(response,postal) {
+function photonAddressMatches(response,postal,enteredCity) {
   const found=new Map();
   for (const feature of response.features || []) {
     const data=feature.properties || {};
     const street=[data.street,data.housenumber].filter(Boolean).join(" ");
-    const city=data.city || data.town || data.village;
-    if (!data.street || !data.housenumber || !city || data.postcode!==postal || data.countrycode!=="DE") continue;
+    const city=data.city || data.town || data.village || data.municipality || enteredCity || data.locality;
+    if (!data.street || !data.housenumber || !city || String(data.postcode || "").trim()!==postal ||
+        String(data.countrycode || "").toUpperCase()!=="DE") continue;
     const label=street+", "+postal+" "+city;
     found.set(label,{street,postal,city,label});
   }
@@ -1689,9 +1690,12 @@ addressSearch.onclick=async()=>{
   addressStatus.textContent="Adresse wird gesucht …";
   try {
     const query=new URLSearchParams({q:[street,postal,city].filter(Boolean).join(" "),limit:"10",lang:"de"});
-    const response=await request("https://photon.komoot.io/api/?"+query);
+    const response=await fetch("https://photon.komoot.io/api/?"+query,{signal:AbortSignal.timeout(5000)});
+    if (!response.ok) throw Error("Adressdienst: HTTP "+response.status);
+    const data=await response.json();
+    if (!Array.isArray(data.features)) throw Error("Ungültige Antwort des Adressdiensts.");
     if (revision!==addressRevision || !bookingDialog.open) return;
-    const matches=photonAddressMatches(response,postal);
+    const matches=photonAddressMatches(data,postal,city);
     addressStatus.textContent=matches.length ? "Wähle die passende Adresse aus." : "Keine passende Adresse mit Hausnummer gefunden.";
     for (const match of matches) {
       const row=document.createElement("li"),option=document.createElement("button");
@@ -1720,8 +1724,8 @@ addressSearch.onclick=async()=>{
     else showManualAddress(addressNotFound);
   } catch {
     if (revision!==addressRevision || !bookingDialog.open) return;
-    addressStatus.textContent="Die Adresssuche ist gerade nicht erreichbar.";
-    showManualAddress("Suche nicht verfügbar. Manuelle Adresse verwenden.");
+    addressStatus.textContent="Der Adressdienst antwortet gerade nicht. Du kannst mit der eingegebenen Adresse fortfahren.";
+    showManualAddress("Eingegebene Adresse manuell bestätigen.");
   } finally {
     if (revision===addressRevision) addressSearch.disabled=false;
   }
