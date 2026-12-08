@@ -39,7 +39,7 @@ Deno.serve(async request => {
   let body;
   try {
     const raw = await request.text();
-    if (raw.length>4096) return reply({error:"Anfrage zu groß."},413);
+    if (raw.length>8192) return reply({error:"Anfrage zu groß."},413);
     body = JSON.parse(raw);
   } catch { return reply({error:"Ungültige Anfrage."},400); }
   if (typeof body?.token!=="string" || !/^[a-f0-9]{64}$/.test(body.token)) return reply({error:"Bitte melde dich an."},401);
@@ -139,6 +139,23 @@ Deno.serve(async request => {
       });
       if (error) throw error;
       return reply(data);
+    }
+    if (body.action==="copy_selected" || body.action==="delete_selected") {
+      const {entries,targetMonday} = body;
+      const copying = body.action==="copy_selected";
+      const target = copying ? readDay(targetMonday) : null;
+      if (!Array.isArray(entries) || entries.length<1 || entries.length>100 ||
+          entries.some(entry=>typeof entry?.id!=="string" || !uuid.test(entry.id) ||
+            !Number.isInteger(entry.revision) || entry.revision<1 || entry.revision>2147483647) ||
+          new Set(entries.map(entry=>entry.id)).size!==entries.length || (copying && target?.getUTCDay()!==1)) {
+        return reply({error:"Prüfe die markierten Einträge und die Zielwoche."},400);
+      }
+      const {data,error} = await db.rpc("portal_change_selected_work_entries",{
+        selected_entries:entries.map(({id,revision})=>({id,revision})),
+        target_monday:copying ? targetMonday : null,
+      });
+      if (error) throw error;
+      return reply(data,data.error ? 409 : 200);
     }
     if (body.action==="delete_entry") {
       const {id,revision} = body;

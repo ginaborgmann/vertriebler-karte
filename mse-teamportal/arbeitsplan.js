@@ -26,6 +26,9 @@ const shiftPresets = new Map([
   ["samstagsschicht",["10:00","16:00"]],
 ]);
 let copiedWeek = null;
+const markedEntries = new Map();
+let marking = false;
+let bulkSaving = false;
 let activeWeekMenu = null;
 let pastingWeek = false;
 let loadedMonth = "";
@@ -96,7 +99,7 @@ function controls() {
   byId("manage").textContent = adminToken ? "Admin abmelden" : "Admin";
   byId("add-shift").hidden = !adminToken;
   byId("people-admin").hidden = !adminToken;
-  byId("drag-hint").hidden = !adminToken;
+  byId("drag-hint").hidden = !adminToken || marking;
   byId("person-calendar-field").hidden = !adminToken;
   if (!adminToken) selectedPerson = "";
   syncPersonColor();
@@ -104,7 +107,12 @@ function controls() {
   byId("days").classList.toggle("with-week-actions",Boolean(adminToken));
   byId("weekdays").classList.toggle("with-week-actions",Boolean(adminToken));
   if (!adminToken) copiedWeek = null;
-  if (!adminToken) byId("people-admin").open = false;
+  if (!adminToken) {
+    byId("people-admin").open = false;
+    marking = false;
+    markedEntries.clear();
+  }
+  syncMarkControls();
 }
 function firstName(person) {
   const first = person.name.trim().toLocaleLowerCase("de").match(/^[\p{L}\p{M}]+/u)?.[0] || "";
@@ -206,6 +214,108 @@ function emptyPlanMessage() {
   return selectedPerson ? "Für diese Person gibt es in diesem Monat noch keine Einträge." :
     "Für diesen Monat gibt es noch keine Einträge.";
 }
+function markedWeek(entries) {
+  const first = entries[0];
+  if (!first || entries.some(entry=>entry.kind!=="shift")) return "";
+  const monday = entry=>isoDay(mondayOf(new Date(entry.work_day+"T00:00:00Z")));
+  const source = monday(first);
+  return entries.every(entry=>monday(entry)===source) ? source : "";
+}
+function chosenTargetWeek() {
+  const date = byId("marked-target").valueAsDate;
+  return date ? isoDay(mondayOf(date)) : "";
+}
+function syncMarkControls() {
+  const button = byId("mark-entries");
+  button.hidden = !adminToken;
+  button.textContent = marking ? "Markieren beenden" : "Einträge markieren";
+  button.setAttribute("aria-pressed",String(marking));
+  button.disabled = bulkSaving;
+  byId("mark-actions").hidden = !adminToken || !marking;
+  const entries = Array.from(markedEntries.values());
+  const source = markedWeek(entries);
+  const target = chosenTargetWeek();
+  const copy = byId("copy-marked");
+  byId("marked-count").textContent = entries.length+" "+(entries.length===1 ? "Eintrag markiert" : "Einträge markiert");
+  byId("marked-target").disabled = bulkSaving || !source;
+  byId("marked-week").textContent = source && target ? "Woche ab "+exportDate.format(new Date(target+"T00:00:00Z")) : "";
+  copy.disabled = bulkSaving || !source || !target || target===source;
+  byId("delete-marked").disabled = bulkSaving || !entries.length;
+  byId("clear-marked").disabled = bulkSaving || !entries.length;
+}
+function resetMarkedEntries() {
+  markedEntries.clear();
+  byId("marked-target").value = "";
+  byId("marked-status").textContent = "";
+  syncMarkControls();
+}
+function toggleMarkedEntry(entry,item) {
+  if (bulkSaving) return;
+  if (markedEntries.has(entry.id)) {
+    markedEntries.delete(entry.id);
+  } else {
+    if (markedEntries.size>=100) {
+      byId("marked-status").textContent = "Bis zu 100 Einträge können auf einmal markiert werden.";
+      return;
+    }
+    markedEntries.set(entry.id,entry);
+  }
+  if (!byId("marked-target").value && markedEntries.size) {
+    const source = mondayOf(new Date(entry.work_day+"T00:00:00Z"));
+    byId("marked-target").value = isoDay(addDays(source,7));
+  }
+  item.setAttribute("aria-pressed",String(markedEntries.has(entry.id)));
+  byId("marked-status").textContent = "";
+  syncMarkControls();
+}
+async function applyMarkedEntries(copying) {
+  const entries = Array.from(markedEntries.values());
+  if (!adminToken || !marking || bulkSaving || !entries.length) return;
+  const source = markedWeek(entries);
+  const targetMonday = chosenTargetWeek();
+  if (copying && (!source || !targetMonday || targetMonday===source)) return;
+  if (!copying && !window.confirm(entries.length===1 ? "Den markierten Eintrag löschen?" : entries.length+" markierte Einträge löschen?")) return;
+  const status = byId("marked-status");
+  const session = adminToken;
+  bulkSaving = true;
+  syncMarkControls();
+  status.textContent = copying ? "Schichten werden kopiert …" : "Einträge werden gelöscht …";
+  try {
+    const {count} = await planRequest(copying ? "copy_selected" : "delete_selected",{
+      entries:entries.map(({id,revision})=>({id,revision})),
+      ...(copying ? {targetMonday} : {}),
+    });
+    if (session!==adminToken) return;
+    resetMarkedEntries();
+    const result = copying ? (count===1 ? "1 Schicht kopiert." : count+" Schichten kopiert.") :
+      (count===1 ? "1 Eintrag gelöscht." : count+" Einträge gelöscht.");
+    status.textContent = result;
+    savedMessage = result;
+    if (copying) {
+      const firstDay = entries.map(entry=>entry.work_day).sort()[0];
+      const offset = (Date.parse(firstDay)-Date.parse(source))/86400000;
+      month = isoDay(addDays(new Date(targetMonday+"T00:00:00Z"),offset)).slice(0,7);
+    }
+    await loadPlan();
+  } catch (error) {
+    if (session===adminToken) status.textContent = error.message || "Die Aktion konnte nicht gespeichert werden.";
+  } finally {
+    bulkSaving = false;
+    syncMarkControls();
+  }
+}
+byId("mark-entries").onclick = () => {
+  if (!adminToken || bulkSaving) return;
+  marking = !marking;
+  if (!marking) resetMarkedEntries();
+  else clearDrag();
+  controls();
+  drawVisibleEntries();
+};
+byId("marked-target").onchange = syncMarkControls;
+byId("clear-marked").onclick = () => { resetMarkedEntries(); drawVisibleEntries(); };
+byId("copy-marked").onclick = () => applyMarkedEntries(true);
+byId("delete-marked").onclick = () => applyMarkedEntries(false);
 function rangeText(start,end) {
   const from = start.slice(0,5), to = end?.slice(0,5);
   return to ? from+"–"+to+(to<from ? " (+1 Tag)" : "") : "ab "+from;
@@ -334,11 +444,12 @@ function drawCalendar(entries) {
       }
       if (adminToken) {
         item.type = "button";
-        item.title = "Eintrag bearbeiten";
-        item.onclick = () => openEditor(iso,entry);
+        item.title = marking ? "Eintrag markieren oder abwählen" : "Eintrag bearbeiten";
+        item.onclick = marking ? () => toggleMarkedEntry(entry,item) : () => openEditor(iso,entry);
+        if (marking) item.setAttribute("aria-pressed",String(markedEntries.has(entry.id)));
         item.dataset.entryId = entry.id;
         dropEntries.set(entry.id,entry);
-        if (canDrag(entry)) {
+        if (!marking && canDrag(entry)) {
           item.draggable = true;
           item.ondragstart = event => {
             if (dragSaving) { event.preventDefault(); return; }

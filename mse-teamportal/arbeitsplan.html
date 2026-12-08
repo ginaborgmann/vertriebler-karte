@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Arbeitsplan · My Solar Express</title>
-  <link rel="stylesheet" href="arbeitsplan.css?v=15">
+  <link rel="stylesheet" href="arbeitsplan.css?v=16">
   <script src="config.js?v=50" defer></script>
-  <script src="arbeitsplan.js?v=11" defer></script>
+  <script src="arbeitsplan.js?v=12" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 </head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header class="top">
   <nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="pause.html">Pausentool</a></nav>
-  <div class="actions"><button id="manage" class="secondary" type="button">Admin</button><button id="logout" class="secondary" type="button" hidden>Abmelden</button></div>
+  <div class="actions"><button id="manage" class="secondary" type="button">Admin</button><button id="mark-entries" class="secondary" type="button" aria-controls="mark-actions" aria-pressed="false" hidden>Einträge markieren</button><button id="logout" class="secondary" type="button" hidden>Abmelden</button></div>
 </header>
 <main>
   <h1>Arbeitsplan</h1>
@@ -66,6 +66,18 @@
       </div>
     </div>
     <p id="drag-hint" hidden>Schicht auf einen Tag ziehen zum Verschieben. Auf eine andere Schicht ziehen zum Tauschen.</p>
+    <section id="mark-actions" class="mark-actions" aria-label="Markierte Einträge" hidden>
+      <strong id="marked-count" aria-live="polite"></strong>
+      <p>Wähle die Einträge im Kalender aus. Zum Kopieren markiere Schichten aus einer Woche.</p>
+      <div class="actions">
+        <label>Zielwoche <input id="marked-target" type="date" aria-describedby="marked-week"></label>
+        <span id="marked-week"></span>
+        <button id="copy-marked" type="button" disabled>In Zielwoche kopieren</button>
+        <button id="delete-marked" class="danger" type="button" disabled>Markierte löschen</button>
+        <button id="clear-marked" class="secondary" type="button" disabled>Auswahl leeren</button>
+      </div>
+      <p id="marked-status" role="status"></p>
+    </section>
     <p id="plan-status" role="status"></p>
     <div class="weekdays" id="weekdays" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
     <div id="time-balances" class="time-balances" hidden></div>

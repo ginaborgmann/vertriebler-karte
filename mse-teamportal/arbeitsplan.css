@@ -132,3 +132,13 @@ button:hover:not(:disabled){filter:brightness(1.16)}
 #person-color-status:empty{display:none}
 
 @media print{body::before{display:none}}
+
+.mark-actions{margin:.75rem 0;padding:.75rem;border:1px solid var(--gold);border-radius:.7rem;background:#231b11ed}
+.mark-actions p{margin:.3rem 0}.mark-actions .actions{align-items:end;flex-wrap:wrap;margin:.6rem 0 0}
+.mark-actions label{display:grid;gap:.22rem}.mark-actions input{min-width:9rem;color-scheme:dark}
+#marked-week{align-self:center;color:var(--gold)}
+#marked-week:empty,#marked-status:empty{display:none}
+#mark-entries[aria-pressed=true]{color:#23180c;background:var(--gold);border-color:var(--gold)}
+.shift[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:-2px;box-shadow:inset 0 0 0 3px #f4cb8130}
+.shift[aria-pressed=true] .shift-name::after{content:" ✓";color:var(--gold)}
+@media print{.mark-actions,#mark-entries{display:none!important}.shift[aria-pressed=true]{outline:0;box-shadow:none}.shift[aria-pressed=true] .shift-name::after{content:none}}
