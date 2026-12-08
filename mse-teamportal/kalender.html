@@ -11,7 +11,7 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=59" defer></script>
+<script src="kalender.js?v=60" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -57,6 +57,8 @@
 <label>Telefonnummer des Kunden (optional)<input name="customerPhone" type="tel" autocomplete="tel" value="+49 " maxlength="60"></label>
 </div>
 <datalist id="confirmation-signers"></datalist>
+<div class="actions"><button id="confirmation-save-sender" class="secondary" type="button">Name fürs Team speichern</button></div>
+<p id="confirmation-sender-status" role="status"></p>
 <datalist id="confirmation-advisers"></datalist>
 </section>
 <section class="confirmation-card" aria-labelledby="message-heading">
@@ -101,7 +103,7 @@
 <div id="workspace" class="calendar-layout" hidden>
   <aside class="panel advisers" aria-labelledby="advisers-title">
     <h2 id="advisers-title">Berater und Kalender</h2>
-    <details id="pending-confirmations"><summary>Offene Bestätigungen <span id="pending-count"></span></summary><p id="pending-status" role="status"></p><ul id="pending-list"></ul></details>
+    <details id="pending-confirmations"><summary>Offene Bestätigungen im Team <span id="pending-count"></span></summary><p id="pending-status" role="status"></p><ul id="pending-list"></ul></details>
     <label class="adviser-search">Berater suchen<input id="filter" type="search" autocomplete="off"></label>
     <div id="calendars" aria-label="Beraterkalender"></div>
   </aside>

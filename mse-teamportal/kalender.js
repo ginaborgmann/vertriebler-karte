@@ -1310,13 +1310,44 @@ bookingForm.elements.customer.addEventListener("input",syncBookingTitle);
 bookingForm.elements.postal.addEventListener("input",syncBookingTitle);
 const schedulerStorageKey="mse.booking.schedulerNames";
 let savedSchedulers=[];
+let schedulerOperation=Promise.resolve();
+let legacySchedulers=[];
 try {
   const stored=JSON.parse(localStorage.getItem(schedulerStorageKey) || "[]");
-  if (Array.isArray(stored)) savedSchedulers=stored.filter(name=>typeof name==="string" && name.trim()).slice(0,100);
+  if (Array.isArray(stored)) legacySchedulers=stored.filter(name=>typeof name==="string" && name.trim() && name.trim().length<=120).slice(0,100);
 } catch {}
 function schedulerNames() {
   const names=[ownConfirmationSignature?.name,...confirmationSignatures.map(item=>item.name),...savedSchedulers].filter(Boolean);
   return [...new Map(names.map(name=>[name.toLocaleLowerCase("de"),name])).values()].sort((a,b)=>a.localeCompare(b,"de"));
+}
+function syncTeamSchedulers(names=[]) {
+  const request=schedulerOperation.then(async()=>{
+    const importing=legacySchedulers.length>0;
+    const result=await window.portalPeople("team_scheduler_names",{names:[...new Set([...names,...legacySchedulers])].slice(0,100)});
+    if (result.error || !Array.isArray(result.names)) throw Error(result.error?.message || "Die Teamnamen konnten nicht geladen werden.");
+    const changed=JSON.stringify(savedSchedulers)!==JSON.stringify(result.names);
+    savedSchedulers=result.names;
+    if (importing) {
+      // If the request was capped, keep any names that still need to be migrated.
+      const keys=new Set(result.names.map(name=>name.toLocaleLowerCase("de")));
+      legacySchedulers=legacySchedulers.filter(name=>!keys.has(name.trim().toLocaleLowerCase("de")));
+      try {
+        if (legacySchedulers.length) localStorage.setItem(schedulerStorageKey,JSON.stringify(legacySchedulers));
+        else localStorage.removeItem(schedulerStorageKey);
+      } catch {}
+    }
+    if (changed) {
+      syncBookingSchedulers();
+      syncConfirmationSigners();
+    }
+  });
+  schedulerOperation=request.catch(()=>{});
+  return request;
+}
+function loadTeamSchedulers() {
+  return syncTeamSchedulers().catch(error=>{
+    if (!byId("booking-scheduler-editor").hidden) byId("booking-scheduler-status").textContent=error.message;
+  });
 }
 function syncBookingSchedulers(preferred="") {
   const select=byId("booking-scheduler");
@@ -1337,22 +1368,21 @@ function setBookingSchedulerEditor(open) {
   if (open) byId("booking-scheduler-name").focus();
 }
 byId("booking-scheduler-settings").onclick=()=>setBookingSchedulerEditor(byId("booking-scheduler-editor").hidden);
-function addBookingScheduler() {
+async function addBookingScheduler() {
   const name=byId("booking-scheduler-name").value.trim();
-  if (!name) {byId("booking-scheduler-status").textContent="Gib einen Namen ein.";return;}
-  if (!schedulerNames().some(item=>item.toLocaleLowerCase("de")===name.toLocaleLowerCase("de"))) {
-    if (savedSchedulers.length>=100) {byId("booking-scheduler-status").textContent="Die Liste enthält bereits 100 eigene Namen.";return;}
-    const next=[...savedSchedulers,name];
-    try {localStorage.setItem(schedulerStorageKey,JSON.stringify(next));}
-    catch {byId("booking-scheduler-status").textContent="Der Browser konnte den Namen nicht speichern.";return;}
-    savedSchedulers=next;
-  }
-  byId("booking-scheduler").value="";
-  syncBookingSchedulers(name);
-  syncConfirmationSigners();
-  setBookingSchedulerEditor(false);
-  byId("booking-scheduler").focus();
-  showBookingPreview();
+  const status=byId("booking-scheduler-status");
+  const button=byId("booking-scheduler-add");
+  if (!name) {status.textContent="Gib einen Namen ein.";return;}
+  if (button.disabled) return;
+  button.disabled=true;
+  try {
+    await syncTeamSchedulers([name]);
+    syncBookingSchedulers(name);
+    setBookingSchedulerEditor(false);
+    byId("booking-scheduler").focus();
+    showBookingPreview();
+  } catch(error) {status.textContent=error.message;}
+  finally {button.disabled=false;}
 }
 byId("booking-scheduler-add").onclick=addBookingScheduler;
 byId("booking-scheduler-name").onkeydown=event=>{
@@ -1475,9 +1505,10 @@ function bookingToken() {
 function syncBooking() {
   const valid = Boolean(bookingToken()),table = Boolean(bookingSheetToken());
   byId("booking-permission").hidden = valid || Boolean(bookingDraft?.saved);
-  byId("booking-sheet-permission").hidden = table;
-  byId("booking-save").disabled = bookingSaving || (!valid && !bookingDraft?.saved) || !table;
-  byId("booking-save").textContent=bookingDraft?.saved ? "Tabelleneintrag erneut versuchen" : "Termin speichern";
+  byId("booking-sheet-permission").hidden = table || Boolean(bookingDraft?.sheetRecorded);
+  byId("booking-save").disabled = bookingSaving || (!valid && !bookingDraft?.saved) || (!table && !bookingDraft?.sheetRecorded);
+  byId("booking-save").textContent=bookingDraft?.sheetRecorded ? "Offene Bestätigung speichern" :
+    bookingDraft?.saved ? "Tabelleneintrag erneut versuchen" : "Termin speichern";
   byId("booking-save").formNoValidate=Boolean(bookingDraft?.saved);
   byId("booking-cancel").disabled = bookingSaving;
 }
@@ -1536,7 +1567,8 @@ byId("book-proposal").onclick=()=>{
   bookingCacheStatus.textContent="";
   syncBookingSchedulers(ownConfirmationSignature?.name || "");
   setBookingSchedulerEditor(false);
-  loadConfirmationSignatures();
+  loadConfirmationSignatures(true);
+  loadTeamSchedulers();
   bookingForm.elements.postal.value=bookingDraft.postal;
   syncBookingTitle();
   const colors=byId("booking-color");
@@ -1856,7 +1888,7 @@ bookingForm.onsubmit=async event=>{
   if (bookingSaving || !bookingDraft) return;
   const draft=bookingDraft;
   const tableToken=bookingSheetToken();
-  if (!tableToken) {syncBooking();bookingStatus("Verbinde zuerst die Terminierungstabelle.");return;}
+  if (!tableToken && !draft.sheetRecorded) {syncBooking();bookingStatus("Verbinde zuerst die Terminierungstabelle.");return;}
   if (draft.saved) {await finishBookingSheet(draft,tableToken);return;}
   const accessToken=bookingToken();
   if (!accessToken) {syncBooking();bookingStatus("Bitte erteile den Kalender-Schreibzugriff erneut.");return;}
@@ -1922,8 +1954,11 @@ async function finishBookingSheet(draft,tableToken) {
   syncBooking();
   const {data,values}=draft.saved;
   try {
-    bookingStatus("Termin im Kalender gespeichert. Die Tabellenzeile wird eingetragen …");
-    await appendBookingSheetRow(tableToken,draft.id,values);
+    if (!draft.sheetRecorded) {
+      bookingStatus("Termin im Kalender gespeichert. Die Tabellenzeile wird eingetragen …");
+      await appendBookingSheetRow(tableToken,draft.id,values);
+      draft.sheetRecorded=true;
+    }
   } catch(error) {
     bookingStatus("Der Kalendertermin ist gespeichert. "+bookingSheetProblem(error)+" Wiederhole hier nur den Tabelleneintrag.");
     return;
@@ -1933,7 +1968,10 @@ async function finishBookingSheet(draft,tableToken) {
   try {
     byId("booking-success").textContent="Termin im Beraterkalender und in der Terminierungstabelle gespeichert.";
     try {await pendingRequest("save",draft.id,data);}
-    catch {byId("pending-status").textContent="Die offene Bestätigung konnte nicht gespeichert werden.";}
+    catch {
+      bookingStatus("Termin und Tabelle sind gespeichert. Die offene Bestätigung konnte nicht gespeichert werden. Versuche es hier erneut.");
+      return;
+    }
     prepareSavedBooking=()=>openConfirmationData(data,draft.id);
     bookingDialog.close();
     bookingConfirmationPrompt.returnValue="skip";
@@ -1961,36 +1999,66 @@ function renderPendingBoard() {
     const name=document.createElement("strong");
     name.textContent=data.customer || "Termin";
     const date=document.createElement("span");
-    date.textContent=[String(data.date || "").split("-").reverse().join("."),data.time,data.adviser].filter(Boolean).join(" · ");
+    date.textContent=[String(data.date || "").split("-").reverse().join("."),data.time,data.adviser,data.sender].filter(Boolean).join(" · ");
     const open=Object.assign(document.createElement("button"),{type:"button",textContent:"Bestätigung vorbereiten"});
     open.onclick=()=>openConfirmationData(data,id);
     const remove=Object.assign(document.createElement("button"),{type:"button",textContent:"Aus Liste entfernen",className:"secondary"});
     remove.onclick=async()=>{
+      if (!window.confirm("Diese Bestätigung aus der gemeinsamen Liste entfernen?")) return;
       remove.disabled=true;
       try {await pendingRequest("remove",id);}
-      catch {byId("pending-status").textContent="Eintrag konnte nicht entfernt werden.";remove.disabled=false;}
+      catch(error) {byId("pending-status").textContent=error.message;remove.disabled=false;}
     };
     row.append(name,date,open,remove);
     return row;
   }));
 }
-function pendingRequest(operation,id,entry) {
+function pendingRequest(operation,id,entry,claimId) {
   const request=pendingOperation.then(async()=>{
-    const result=await window.portalPeople("pending_confirmations",{operation,id,entry});
-    if (result.error || !Array.isArray(result.entries)) throw Error("Offene Bestätigungen sind gerade nicht verfügbar.");
-    pendingEntries=result.entries;
-    renderPendingBoard();
+    const result=await window.portalPeople("pending_confirmations",{operation,id,entry,claimId});
+    if (result.error || !Array.isArray(result.entries)) throw Error(result.error?.message || "Offene Bestätigungen sind gerade nicht verfügbar.");
+    if (operation!=="list" || JSON.stringify(pendingEntries)!==JSON.stringify(result.entries) || !byId("pending-status").textContent) {
+      pendingEntries=result.entries;
+      renderPendingBoard();
+    }
+    if (result.outcome==="unavailable") throw Error("Die Bestätigung ist bereits erledigt oder wird gerade von jemand anderem bearbeitet.");
+    return result.outcome;
   });
   pendingOperation=request.catch(()=>{});
   return request;
 }
+let pendingReload;
 function loadPendingBoard() {
-  pendingRequest("list").catch(error=>{byId("pending-status").textContent=error.message;});
+  if (pendingReload) return pendingReload;
+  pendingReload=pendingRequest("list").catch(error=>{byId("pending-status").textContent=error.message;})
+    .finally(()=>{pendingReload=null;});
+  return pendingReload;
 }
-document.addEventListener("DOMContentLoaded",loadPendingBoard);
+document.addEventListener("DOMContentLoaded",()=>{loadPendingBoard();loadTeamSchedulers();});
 byId("pending-confirmations").addEventListener("toggle",()=>{
   if (byId("pending-confirmations").open) loadPendingBoard();
 });
+function refreshTeamConfirmations() {
+  if (document.hidden) return;
+  if (confirmationOpen || !byId("workspace").hidden) loadPendingBoard();
+  if (confirmationOpen || bookingDialog.open) loadTeamSchedulers();
+}
+window.addEventListener("focus",refreshTeamConfirmations);
+document.addEventListener("visibilitychange",refreshTeamConfirmations);
+setInterval(refreshTeamConfirmations,30000);
+byId("confirmation-save-sender").onclick=async()=>{
+  const sender=confirmationForm.elements.sender;
+  const name=sender.value.trim();
+  const button=byId("confirmation-save-sender");
+  const status=byId("confirmation-sender-status");
+  if (!name) {status.textContent="Gib zuerst einen Namen ein.";sender.focus();return;}
+  button.disabled=true;
+  try {
+    await syncTeamSchedulers([name]);
+    status.textContent="Der Name wurde für das Team gespeichert.";
+  } catch(error) {status.textContent=error.message;}
+  finally {button.disabled=false;}
+};
 let ownConfirmationSignature = null;
 let confirmationSignatures = [];
 let signaturesLoaded = false;
@@ -2028,24 +2096,25 @@ function syncSignatureEditor() {
     !signaturesLoaded ? "" : saved ? "Gespeichert" : "Noch keine Signatur";
   byId("signature-preview-text").textContent=draft || defaultConfirmationSignature(ownConfirmationSignature?.name);
 }
-function applySignatures(result) {
+function applySignatures(result,keepDraft=false) {
   ownConfirmationSignature=result.self;
   confirmationSignatures=result.signatures;
   signaturesLoaded=true;
   syncConfirmationSigners();
-  syncBookingSchedulers(result.self.name);
-  signatureInput.value=result.self.signature || "";
+  syncBookingSchedulers(byId("booking-scheduler").value || result.self.name);
+  if (!keepDraft) signatureInput.value=result.self.signature || "";
   const form=confirmationForm.elements;
   if (!form.sender.value) form.sender.value=result.self.name;
   if (!form.message.value || form.message.value===lastConfirmationMessage) refreshConfirmationTemplate();
   syncSignatureEditor();
 }
-async function loadConfirmationSignatures() {
-  if (signatureLoading || signaturesLoaded) return;
+async function loadConfirmationSignatures(refresh=false) {
+  if (signatureLoading || signatureSaving || (!refresh && signaturesLoaded)) return;
+  const keepDraft=signaturesLoaded && signatureInput.value.trim()!==(ownConfirmationSignature?.signature || "");
   signatureLoading=true;
   signatureStatus.textContent="";
   syncSignatureEditor();
-  try {applySignatures(await requestSignatures("confirmation_signatures"));}
+  try {applySignatures(await requestSignatures("confirmation_signatures"),keepDraft);}
   catch(error) {signatureStatus.textContent=error.message+" Öffne den Bereich erneut, um es noch einmal zu versuchen.";}
   finally {signatureLoading=false;syncSignatureEditor();}
 }
@@ -2100,7 +2169,7 @@ function setConfirmationMode(open) {
   byId("calendar-mode").setAttribute("aria-pressed",String(!open));
   byId("confirm-mode").setAttribute("aria-pressed",String(open));
   byId("confirmation-panel").hidden=!open;
-  if (open) { if (!confirmationForm.elements.message.value) refreshConfirmationTemplate(); syncConfirmationAdvisers(); syncConfirmationButtons(); if (!signaturesLoaded) loadConfirmationSignatures(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
+  if (open) { if (!confirmationForm.elements.message.value) refreshConfirmationTemplate(); syncConfirmationAdvisers(); syncConfirmationButtons(); loadConfirmationSignatures(true); refreshTeamConfirmations(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
 }
 byId("calendar-mode").onclick=()=>setConfirmationMode(false);
 byId("confirm-mode").onclick=()=>setConfirmationMode(true);
@@ -2292,7 +2361,7 @@ function bookingConfirmationData(saved,body,fields,calendar) {
   };
 }
 function openConfirmationData(data,pendingId) {
-  activePendingConfirmation=pendingId ? {id:pendingId,data} : null;
+  activePendingConfirmation=pendingId ? {id:pendingId,required:true} : null;
   const values=confirmationForm.elements;
   confirmationAppointment=data;
   fillConfirmationAdviser(null,data.meet);
@@ -2319,6 +2388,7 @@ function fillConfirmation() {
   const index=byId("confirmation-event").value;
   const item=index==="" ? null : confirmationEvents[Number(index)];
   if (!item) { confirmationAppointment=null; confirmationForm.elements.adviserEmail.readOnly=false; refreshConfirmationTemplate(); return; }
+  if (/^[a-f0-9]{32}$/.test(item.id || "")) activePendingConfirmation={id:item.id,required:false};
   const start=new Date(item.start.dateTime);
   confirmationAppointment={
     date:dateFormatter.format(start),time:clock.format(start),location:item.location || "",meet:item.hangoutLink || "",
@@ -2524,6 +2594,7 @@ confirmationForm.onsubmit=async event=>{
     return;
   }
   const pending=activePendingConfirmation;
+  let claimId;
   gmailBlock="";
   confirmationSending=true;
   syncConfirmationButtons();
@@ -2534,15 +2605,23 @@ confirmationForm.onsubmit=async event=>{
       try {attachment=await confirmationPdf(draft.file);}
       catch(error) {confirmationStatus(error.message || "Die PDF konnte nicht gelesen werden.");return;}
     }
+    if (pending) {
+      const proposed=crypto.randomUUID();
+      try {
+        const outcome=await pendingRequest("claim",pending.id,undefined,proposed);
+        if (outcome==="ok") claimId=proposed;
+        else if (pending.required) {confirmationStatus("Diese Bestätigung ist nicht mehr in der offenen Liste.");return;}
+      } catch(error) {confirmationStatus(error.message);return;}
+    }
     confirmationStatus("Bestätigung für den Kunden und den Berater wird gesendet …");
     await request("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
       method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
       body:JSON.stringify({raw:confirmationRaw(draft.to,draft.bcc,draft.subject,draft.message,attachment)}),
     });
     let queueProblem="";
-    if (pending) {
-      try {await pendingRequest("remove",pending.id);activePendingConfirmation=null;}
-      catch {queueProblem=" Der Eintrag konnte nicht aus der Liste entfernt werden.";}
+    if (claimId) {
+      try {await pendingRequest("complete",pending.id,undefined,claimId);activePendingConfirmation=null;}
+      catch {queueProblem=" Der Teamstatus konnte nicht aktualisiert werden. Bitte vor einem erneuten Versand den Gmail-Ordner „Gesendet“ prüfen.";}
     }
     confirmationForm.elements.recipients.value="";
     confirmationStatus("Terminbestätigung an Kunde und Berater gesendet."+queueProblem);
@@ -2550,7 +2629,11 @@ confirmationForm.onsubmit=async event=>{
     if (error.httpStatus===401) gmailWrite=null;
     const problem=gmailSendProblem(error);
     if (error.httpStatus===403) gmailBlock=problem;
-    confirmationStatus(problem);
+    if (claimId && error.httpStatus>=400 && error.httpStatus<500) {
+      await pendingRequest("release",pending.id,undefined,claimId).catch(()=>{});
+    }
+    confirmationStatus(claimId && (!error.httpStatus || error.httpStatus>=500) ?
+      problem+" Prüfe vor einem erneuten Versuch den Gmail-Ordner „Gesendet“." : problem);
   } finally {confirmationSending=false;syncConfirmationButtons();}
 };
 

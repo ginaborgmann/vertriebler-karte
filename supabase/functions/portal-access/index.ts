@@ -24,19 +24,31 @@ Deno.serve(async request=>{
       if(error)throw error;
       return data ? reply(data) : reply({error:"Bitte melde dich erneut an."},401);
     }
+    if (body.action==="team_scheduler_names") {
+      const names=body.names ?? [];
+      if(!Array.isArray(names) || names.length>100 || names.some(name=>typeof name!=="string" || !name.trim() || name.trim().length>120)) {
+        return reply({error:"Gib gültige Terminierernamen ein."},400);
+      }
+      const {data,error}=await db.rpc("portal_team_scheduler_names",{portal_token:body.token,new_names:names});
+      if(error)throw error;
+      return data ? reply({names:data}) : reply({error:"Bitte melde dich erneut an."},401);
+    }
     if (body.action==="pending_confirmations") {
-      const {operation,id,entry}=body;
-      if (!["list","save","remove"].includes(operation) ||
+      const {operation,id,entry,claimId}=body;
+      const claimOperation=["claim","release","complete"].includes(operation);
+      if (!["list","save","remove","claim","release","complete"].includes(operation) ||
           (operation!=="list" && (typeof id!=="string" || !/^[a-f0-9]{32}$/.test(id))) ||
+          (claimOperation && (typeof claimId!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(claimId))) ||
           (operation==="save" && (!entry || typeof entry!=="object" || Array.isArray(entry) ||
             new TextEncoder().encode(JSON.stringify(entry)).length>9000))) {
         return reply({error:"Ungültiger Bestätigungseintrag."},400);
       }
-      const {data,error}=await db.rpc("portal_pending_confirmations_for_account",{
+      const {data,error}=await db.rpc("portal_pending_confirmations_for_team",{
         portal_token:body.token,operation,entry_id:id ?? null,entry_data:entry ?? null,
+        operation_claim:claimOperation ? claimId : null,
       });
       if(error)throw error;
-      return data ? reply({entries:data}) : reply({error:"Bitte melde dich erneut an."},401);
+      return data ? reply(data) : reply({error:"Bitte melde dich erneut an."},401);
     }
     const table=db.from("vertriebler");
     if(body.action==="people"){
