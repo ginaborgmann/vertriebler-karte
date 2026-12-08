@@ -253,3 +253,43 @@ body>header{min-height:10.5rem}
 #booking-save:not(:disabled),#calendar-mode[aria-pressed=true],#confirm-mode[aria-pressed=true]{
   background:linear-gradient(115deg,#f3d9a8,#d9af72);border-color:#e0bb83;color:#21170d;
 }
+
+/* Metallic highlights catch the edges of the dark panels and controls. */
+:root{
+  --gold-rim:linear-gradient(127deg,#7a511c 0%,#d1a459 15%,#fff0c0 25%,#e0b56d 34%,#886026 54%,#d8ad5d 72%,#fae3aa 80%,#93672f 100%);
+  --gold-rim-soft:linear-gradient(133deg,#6e4a22,#d0a461 22%,#8d6431 45%,#634723 62%,#ca9a55 83%,#8f6130);
+  --gold-button:linear-gradient(118deg,#c29451 0%,#f4d396 24%,#fff0be 36%,#e9bf79 55%,#c9974e 100%);
+}
+.panel,#adviser-dialog,#booking-dialog,#booking-confirmation-prompt{
+  border-color:transparent;
+  background:linear-gradient(var(--panel),var(--panel)) padding-box,var(--gold-rim) border-box;
+}
+.panel{box-shadow:inset 0 1px 0 #f4cd8a20,0 .65rem 2rem #08060465}
+.booking-section,.booking-options,.confirmation-card,#pending-confirmations{
+  border-color:transparent;
+  background:linear-gradient(var(--section),var(--section)) padding-box,var(--gold-rim-soft) border-box;
+}
+#signature-panel,.plan-adviser{
+  border-color:transparent;
+  background:linear-gradient(145deg,#2c2319,#181512 78%) padding-box,var(--gold-rim-soft) border-box;
+}
+.booking-address-check{
+  border-color:transparent;
+  background:linear-gradient(#211b15,#211b15) padding-box,var(--gold-rim-soft) border-box;
+}
+:is(#booking-form,#confirmation-form,#adviser-dialog,.route-search,.adviser-search) :is(input,textarea,select):not([type=checkbox],[type=radio],[type=file],[type=hidden]),
+button.secondary:not([aria-pressed=true]){
+  border-color:transparent;
+  background:linear-gradient(var(--field),var(--field)) padding-box,var(--gold-rim-soft) border-box;
+}
+:is(#booking-form,#confirmation-form,#adviser-dialog,.route-search,.adviser-search) :is(input,textarea,select):not([type=checkbox],[type=radio],[type=file],[type=hidden]):focus,
+button.secondary:not([aria-pressed=true]):hover:not(:disabled){
+  background:linear-gradient(var(--field),var(--field)) padding-box,var(--gold-rim) border-box;
+}
+button:not(.secondary,.day-pick,.timeline-block,.week-fit),#booking-save:not(:disabled),
+#calendar-mode[aria-pressed=true],#confirm-mode[aria-pressed=true]{
+  background:var(--gold-button);
+  border-color:#f0d195;
+  color:#21170d;
+  box-shadow:inset 0 1px 0 #fff0c4a6,0 .14rem .55rem #08060470;
+}
