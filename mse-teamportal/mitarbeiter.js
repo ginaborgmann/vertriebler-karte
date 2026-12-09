@@ -4,168 +4,221 @@
   const admin=window.portalAdmin;
   const login=byId("staff-login");
   const logout=byId("staff-logout");
-  const linkForm=byId("staff-link");
   const status=byId("staff-status");
+  const createDialog=byId("staff-create-dialog");
+  const create=byId("staff-create");
+  const editDialog=byId("staff-edit-dialog");
+  const edit=byId("staff-edit");
+  const linkDialog=byId("staff-link-dialog");
+  const linkForm=byId("staff-link");
+  const search=byId("staff-search");
+  const editModes=[...editDialog.querySelectorAll("[data-mode]")];
+  const editSubmit=byId("staff-edit-submit");
+  let staff=[];
+  let planners=[];
+  let selectedPerson;
+  let editMode="rename";
 
   function showAdmin(active) {
-    login.hidden=active;
-    logout.hidden=!active;
+    byId("staff-signin").hidden=active;
     byId("staff-controls").hidden=!active;
-    if (!active) {
-      byId("staff-list").replaceChildren();
-      byId("staff-create").reset();
-      linkForm.reset();
-    }
+    logout.hidden=!active;
+    if (active) return;
+    for (const dialog of [createDialog,editDialog,linkDialog]) if (dialog.open) dialog.close();
+    staff=[];
+    planners=[];
+    search.value="";
+    byId("staff-list").replaceChildren();
   }
 
-  function passwordReset(person,nameInput) {
-    const details=document.createElement("details");
-    details.className="staff-reset";
-    const summary=Object.assign(document.createElement("summary"),{textContent:"Passwort zurücksetzen"});
-    const hint=Object.assign(document.createElement("p"),{
-      className:"muted",textContent:"Das neue Passwort gilt für alle Portalbereiche. Das Konto wird auf allen Geräten abgemeldet.",
-    });
-    const form=document.createElement("form");
-    form.className="staff-form";
-    const label=Object.assign(document.createElement("label"),{textContent:"Neues Passwort"});
-    const password=Object.assign(document.createElement("input"),{
-      type:"password",autocomplete:"new-password",required:true,minLength:6,maxLength:72,
-    });
-    label.append(password);
-    const save=Object.assign(document.createElement("button"),{textContent:"Neues Passwort speichern",className:"secondary"});
-    const feedback=Object.assign(document.createElement("p"),{className:"muted"});
-    feedback.setAttribute("role","status");
-    form.append(label,save);
-    details.append(summary,hint,form,feedback);
-    details.ontoggle=()=>{
-      if (!details.open) {
-        form.reset();
-        feedback.textContent="";
-      }
-    };
-    form.onsubmit=event=>{
-      event.preventDefault();
-      if (new TextEncoder().encode(password.value).length>72) {
-        feedback.textContent="Das Passwort darf höchstens 72 Byte lang sein.";
-        return;
-      }
-      run(save,async()=>{
-        await admin.workforce("reset_password",{personId:person.id,password:password.value});
-        form.reset();
-        return "Neues Passwort für „"+nameInput.defaultValue+"“ gespeichert. Die bisherigen Sitzungen sind abgemeldet.";
-      },feedback);
-    };
-    return details;
-  }
-
-  function deleteAccount(person,nameInput) {
-    const button=Object.assign(document.createElement("button"),{
-      type:"button",textContent:"Konto löschen",className:"secondary staff-delete",
-    });
-    button.onclick=()=>{
-      const name=nameInput.defaultValue;
-      if (!window.confirm("Mitarbeiterkonto „"+name+"“ löschen? Der Login wird gesperrt und alle Geräte werden abgemeldet. Vorhandene Termine und Schichten bleiben erhalten.")) return;
-      run(button,async()=>{
-        await admin.workforce("delete",{personId:person.id});
-        await loadStaff();
-        return "Das Konto von „"+name+"“ wurde gelöscht.";
-      });
-    };
-    return button;
-  }
-
-  async function loadStaff() {
-    const {staff,planners}=await admin.workforce("list");
-    const rows=staff.map(person=>{
+  function showRoster() {
+    const query=search.value.trim().toLocaleLowerCase("de");
+    const matches=staff.filter(person=>person.name.toLocaleLowerCase("de").includes(query));
+    const rows=matches.map(person=>{
       const row=document.createElement("li");
-      const form=document.createElement("form");
-      form.className="staff-row";
-      const field=document.createElement("label");
-      field.textContent="Vor- und Nachname";
-      const input=Object.assign(document.createElement("input"),{
-        name:"name",defaultValue:person.name,value:person.name,required:true,maxLength:120,autocomplete:"off",
+      const words=person.name.trim().split(/\s+/);
+      const initials=words.length>1 ? words[0][0]+words.at(-1)[0] : words[0].slice(0,2);
+      const avatar=Object.assign(document.createElement("span"),{
+        className:"avatar",textContent:initials.toLocaleUpperCase("de"),
       });
-      field.append(input);
-      const save=Object.assign(document.createElement("button"),{textContent:"Name speichern",className:"secondary"});
-      const feedback=Object.assign(document.createElement("p"),{className:"muted"});
-      feedback.textContent=/\S+\s+\S+/.test(person.name.trim()) ? "" : "Vollständigen Namen ergänzen";
-      feedback.setAttribute("role","status");
-      form.append(field,save,feedback);
-      form.onsubmit=event=>{
-        event.preventDefault();
-        run(save,async()=>{
-          const {name}=await admin.workforce("rename",{personId:person.id,name:input.value});
-          input.defaultValue=name;
-          input.value=name;
-          const option=[...linkForm.elements.personId.options].find(item=>item.value===person.id);
-          if (option) option.textContent=name;
-          return "Der Name wurde als „"+name+"“ gespeichert.";
-        },feedback);
+      avatar.setAttribute("aria-hidden","true");
+      const identity=document.createElement("div");
+      identity.append(Object.assign(document.createElement("strong"),{className:"person-name",textContent:person.name}));
+      if (words.length<2) identity.append(Object.assign(document.createElement("span"),{
+        className:"person-hint",textContent:"Nachname fehlt",
+      }));
+      const manage=Object.assign(document.createElement("button"),{
+        type:"button",className:"secondary",textContent:"Verwalten",
+      });
+      manage.setAttribute("aria-label",person.name+" verwalten");
+      manage.onclick=()=>{
+        selectedPerson=person;
+        byId("staff-edit-title").textContent=person.name;
+        showMode("rename");
+        editDialog.showModal();
+        edit.elements.name.focus();
       };
-      row.append(form,passwordReset(person,input),deleteAccount(person,input));
+      row.append(avatar,identity,manage);
       return row;
     });
+    byId("staff-count").textContent=String(staff.length);
     byId("staff-list").replaceChildren(...rows);
+    const empty=byId("staff-empty");
+    empty.hidden=rows.length>0;
+    empty.textContent=query ? "Keine passenden Mitarbeiter gefunden." : "Es sind noch keine Mitarbeiterkonten angelegt.";
+  }
+
+  function renderStaff() {
+    showRoster();
     const available=staff.filter(person=>!person.linked);
     byId("staff-link-panel").hidden=!available.length || !planners.length;
     linkForm.elements.plannerId.replaceChildren(new Option("Planungsprofil auswählen",""),
       ...planners.map(person=>new Option(person.name,person.id)));
     linkForm.elements.personId.replaceChildren(new Option("Mitarbeiterkonto auswählen",""),
       ...available.map(person=>new Option(person.name,person.id)));
+  }
+
+  async function loadStaff() {
+    const token=admin.token();
+    const result=await admin.workforce("list");
+    if (token!==admin.token()) return;
+    staff=result.staff;
+    planners=result.planners;
+    renderStaff();
     showAdmin(true);
   }
 
-  async function run(button,task,target=status) {
-    button.disabled=true;
-    target.textContent="Wird verarbeitet …";
-    try {target.textContent=await task();}
+  async function run(control,feedback,task) {
+    const dialog=control.closest("dialog");
+    const controls=dialog ? [...dialog.querySelectorAll("button,input,select")].filter(element=>!element.disabled) : [control];
+    controls.forEach(element=>{element.disabled=true;});
+    if (dialog) dialog.setAttribute("aria-busy","true");
+    feedback.textContent="Wird verarbeitet …";
+    try {feedback.textContent=await task();}
     catch(error) {
-      if (!admin.token()) {
+      if (!admin.token() && dialog) {
         showAdmin(false);
         status.textContent=error.message;
-      } else target.textContent=error.message;
-    } finally {button.disabled=false;}
+      } else {
+        feedback.textContent=error.message;
+        if (dialog) feedback.focus();
+      }
+    } finally {
+      if (dialog) dialog.removeAttribute("aria-busy");
+      controls.forEach(element=>{element.disabled=false;});
+    }
+  }
+
+  async function refreshAfterChange(message) {
+    try {await loadStaff();}
+    catch(error) {
+      if (!admin.token()) showAdmin(false);
+      return message+" Die Liste konnte gerade nicht aktualisiert werden. "+error.message;
+    }
+    return message;
+  }
+
+  function showMode(mode) {
+    editMode=mode;
+    const rename=mode==="rename";
+    const reset=mode==="reset_password";
+    editModes.forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.mode===mode)));
+    edit.reset();
+    edit.elements.name.value=selectedPerson.name;
+    edit.elements.name.disabled=!rename;
+    edit.elements.name.required=rename;
+    edit.elements.password.disabled=!reset;
+    edit.elements.password.required=reset;
+    byId("staff-edit-name").hidden=!rename;
+    byId("staff-edit-password").hidden=!reset;
+    const hint=byId("staff-edit-hint");
+    hint.hidden=rename;
+    hint.textContent=reset ? "Das neue Passwort gilt für alle Portalbereiche. Das Konto wird auf allen Geräten abgemeldet." :
+      "Der Portalzugang wird gesperrt. Vorhandene Schichten, Termine und Provisionsbuchungen bleiben erhalten.";
+    editSubmit.classList.toggle("danger",mode==="delete");
+    editSubmit.textContent=rename ? "Name speichern" : reset ? "Neues Passwort speichern" : "Konto endgültig sperren";
+    byId("staff-edit-status").textContent="";
+  }
+
+  for (const dialog of [createDialog,editDialog,linkDialog]) {
+    dialog.querySelectorAll("[data-close]").forEach(button=>{button.onclick=()=>dialog.close();});
+    dialog.addEventListener("cancel",event=>{if(dialog.hasAttribute("aria-busy"))event.preventDefault();});
+    dialog.querySelector(".feedback").tabIndex=-1;
+    dialog.addEventListener("close",()=>dialog.querySelector("form").reset());
   }
 
   login.onsubmit=event=>{
     event.preventDefault();
-    run(login.querySelector("button"),async()=>{
+    run(login.querySelector("button"),status,async()=>{
       await admin.login(login.elements.password.value);
       login.reset();
       await loadStaff();
-      return "Admin angemeldet.";
+      byId("staff-roster-title").focus();
+      return "";
     });
   };
-  logout.onclick=()=>run(logout,async()=>{
+  logout.onclick=()=>run(logout,status,async()=>{
     showAdmin(false);
     await admin.logout();
+    login.elements.password.focus();
     return "Admin abgemeldet.";
   });
-  const create=byId("staff-create");
+  search.oninput=showRoster;
+
+  byId("staff-create-open").onclick=()=>{
+    byId("staff-create-status").textContent="";
+    createDialog.showModal();
+    create.elements.name.focus();
+  };
   create.onsubmit=event=>{
     event.preventDefault();
-    run(create.querySelector("button"),async()=>{
-      const values=Object.fromEntries(new FormData(create));
+    const values=Object.fromEntries(new FormData(create));
+    run(create.querySelector(".primary"),byId("staff-create-status"),async()=>{
       const {name}=await admin.workforce("create",values);
-      create.reset();
-      await loadStaff();
-      return "Zugang für „"+name+"“ angelegt. Die Person kann sich mit diesem Namen und dem vergebenen Passwort anmelden.";
+      createDialog.close();
+      status.textContent=await refreshAfterChange("Zugang für „"+name+"“ angelegt.");
+      return "";
     });
+  };
+
+  editModes.forEach(button=>{button.onclick=()=>showMode(button.dataset.mode);});
+  edit.onsubmit=event=>{
+    event.preventDefault();
+    const {id,name}=selectedPerson;
+    const mode=editMode;
+    const values={personId:id,...Object.fromEntries(new FormData(edit))};
+    const feedback=byId("staff-edit-status");
+    run(editSubmit,feedback,async()=>{
+      const result=await admin.workforce(mode,values);
+      if (mode==="reset_password") {
+        edit.elements.password.value="";
+        return "Neues Passwort gespeichert. Die bisherigen Sitzungen sind abgemeldet.";
+      }
+      editDialog.close();
+      const message=mode==="delete" ? "Das Konto von „"+name+"“ wurde gelöscht." : "„"+result.name+"“ gespeichert.";
+      status.textContent=await refreshAfterChange(message);
+      byId("staff-roster-title").focus();
+      return "";
+    });
+  };
+
+  byId("staff-link-open").onclick=()=>{
+    byId("staff-link-status").textContent="";
+    linkDialog.showModal();
+    linkForm.elements.plannerId.focus();
   };
   linkForm.onsubmit=event=>{
     event.preventDefault();
     const values=Object.fromEntries(new FormData(linkForm));
-    const planner=linkForm.elements.plannerId.selectedOptions[0].textContent;
-    const person=linkForm.elements.personId.selectedOptions[0].textContent;
-    if (!window.confirm("Alle Schichten von „"+planner+"“ dem Konto „"+person+"“ zuordnen?")) return;
-    run(linkForm.querySelector("button"),async()=>{
+    run(linkForm.querySelector(".primary"),byId("staff-link-status"),async()=>{
       const {count}=await admin.workforce("link",values);
-      await loadStaff();
-      return count===1 ? "Eine Schicht wurde zugeordnet." : count+" Schichten wurden zugeordnet.";
+      linkDialog.close();
+      status.textContent=await refreshAfterChange(count===1 ? "Eine Schicht wurde zugeordnet." : count+" Schichten wurden zugeordnet.");
+      return "";
     });
   };
-  if (admin.token()) run(login.querySelector("button"),async()=>{
+  if (admin.token()) run(login.querySelector("button"),status,async()=>{
     await loadStaff();
-    return "Admin angemeldet.";
+    return "";
   });
 })();

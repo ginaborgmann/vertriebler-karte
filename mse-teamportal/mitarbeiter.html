@@ -4,52 +4,83 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mitarbeiterverwaltung · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=34">
-<style>
-[hidden]{display:none!important}.staff-layout{max-width:70rem;margin:2rem auto;padding:0 1rem}
-.staff-layout .panel{margin-bottom:1rem}.staff-form,.staff-row{display:flex;gap:.8rem;flex-wrap:wrap;align-items:end}
-.staff-form label,.staff-row label{flex:1 1 13rem}.staff-list{padding:0;list-style:none}
-.staff-list li{padding:.75rem 0;border-bottom:1px solid #d5bc884d}.staff-row .muted{margin:.4rem 0}.staff-reset{margin-top:.65rem}.staff-reset summary{cursor:pointer;width:fit-content}.staff-reset p{margin:.55rem 0}.staff-delete{margin-top:.65rem;color:#ffe2dc}.staff-delete:hover,.staff-delete:focus-visible{border-color:#f59e91}
-.staff-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-</style>
+<link rel="stylesheet" href="mitarbeiter.css?v=1">
 <script src="portal-access.js?v=3" defer></script>
-<script src="mitarbeiter.js?v=3" defer></script>
+<script src="mitarbeiter.js?v=4" defer></script>
 </head>
 <body>
-<header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="arbeitsplan.html">Arbeitsplan</a><a href="provision.html">Provision</a><a href="pause.html">Pausentool</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a></nav></header>
+<header class="staff-nav">
+  <a href="index.html">← Startseite</a>
+  <nav aria-label="Portal"><a href="arbeitsplan.html">Arbeitsplan</a><a href="provision.html">Provision</a><a href="pause.html">Pausentool</a><a href="kalender.html">Kalender</a></nav>
+  <button id="staff-logout" class="quiet" type="button" hidden>Admin abmelden</button>
+</header>
 <main class="staff-layout">
-<section class="panel">
-  <div class="staff-heading"><h1>Mitarbeiterverwaltung</h1><button id="staff-logout" class="secondary" type="button" hidden>Admin abmelden</button></div>
-  <form id="staff-login" class="staff-form">
-    <label>Admin-Passwort<input type="password" name="password" autocomplete="current-password" required></label>
-    <button>Als Admin anmelden</button>
-  </form>
-  <p id="staff-status" role="status" aria-live="polite"></p>
-</section>
-<div id="staff-controls" hidden>
-  <section class="panel">
-    <h2>Mitarbeiterkonto anlegen</h2>
-    <p>Der vollständige Name gilt für das Pausentool, den Arbeitsplan, die Provision und „Termin vereinbart von“ im Google-Kalender und in der Bestätigung. Gib der Person den Namen und das Passwort für ihren gemeinsamen Portal-Login.</p>
-    <form id="staff-create" class="staff-form">
-      <label>Vor- und Nachname<input name="name" autocomplete="off" maxlength="120" required></label>
-      <label>Passwort<input type="password" name="password" autocomplete="new-password" minlength="6" maxlength="72" required></label>
-      <button>Zugang anlegen</button>
+  <div class="page-heading">
+    <h1>Mitarbeiterverwaltung</h1>
+    <p>Verwalte die Zugänge für das Team an einem Ort.</p>
+  </div>
+  <p id="staff-status" class="feedback" role="status"></p>
+  <section id="staff-signin" class="surface login-card" aria-labelledby="staff-signin-title">
+    <h2 id="staff-signin-title">Admin-Anmeldung</h2>
+    <form id="staff-login">
+      <label>Admin-Passwort<input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="primary">Anmelden</button>
     </form>
   </section>
-  <section class="panel">
-    <h2>Aktive Mitarbeiterkonten</h2>
+  <section id="staff-controls" class="surface roster" aria-labelledby="staff-roster-title" hidden>
+    <div class="roster-head">
+      <div>
+        <h2 id="staff-roster-title" tabindex="-1">Mitarbeiterkonten <span id="staff-count" class="count"></span></h2>
+      </div>
+      <button id="staff-create-open" class="primary" type="button"><span aria-hidden="true">+</span> Konto anlegen</button>
+    </div>
+    <div class="roster-search">
+      <input id="staff-search" type="search" aria-label="Mitarbeiter suchen" placeholder="Mitarbeiter suchen …" autocomplete="off">
+    </div>
     <ul class="staff-list" id="staff-list"></ul>
+    <p id="staff-empty" class="empty" role="status" hidden></p>
+    <div class="roster-footer" id="staff-link-panel" hidden>
+      <button type="button" class="quiet" id="staff-link-open">Schichten einem Konto zuordnen <span aria-hidden="true">→</span></button>
+    </div>
   </section>
-  <section class="panel" id="staff-link-panel" hidden>
-    <h2>Schichten aus einem Planungsprofil übernehmen</h2>
-    <p>Wähle die beiden Profile derselben Person aus. Die Schichten werden dem Mitarbeiterkonto zugeordnet. Bei doppelten Einträgen am selben Tag kannst du sie zuerst im Arbeitsplan abgleichen.</p>
-    <form id="staff-link" class="staff-form">
-      <label>Profil aus dem Arbeitsplan<select name="plannerId" required></select></label>
-      <label>Mitarbeiterkonto<select name="personId" required></select></label>
-      <button>Schichten zuordnen</button>
-    </form>
-  </section>
-</div>
 </main>
+
+<dialog id="staff-create-dialog" aria-labelledby="staff-create-title">
+  <div class="dialog-heading"><h2 id="staff-create-title">Konto anlegen</h2><button class="icon" type="button" data-close aria-label="Schließen">×</button></div>
+  <p class="hint">Name und Passwort gelten für alle Portalbereiche.</p>
+  <form id="staff-create" class="dialog-form">
+    <label>Vor- und Nachname<input name="name" autocomplete="off" maxlength="120" required autofocus></label>
+    <label>Passwort<input type="password" name="password" autocomplete="new-password" minlength="6" maxlength="72" required></label>
+    <p id="staff-create-status" class="feedback" role="status"></p>
+    <div class="form-actions"><button type="button" class="secondary" data-close>Abbrechen</button><button class="primary">Konto anlegen</button></div>
+  </form>
+</dialog>
+
+<dialog id="staff-edit-dialog" aria-labelledby="staff-edit-title">
+  <div class="dialog-heading"><h2 id="staff-edit-title"></h2><button class="icon" type="button" data-close aria-label="Schließen">×</button></div>
+  <div class="staff-modes" role="group" aria-label="Konto verwalten">
+    <button class="secondary" type="button" data-mode="rename" aria-pressed="true">Name ändern</button>
+    <button class="secondary" type="button" data-mode="reset_password" aria-pressed="false">Passwort zurücksetzen</button>
+    <button class="secondary danger" type="button" data-mode="delete" aria-pressed="false">Konto löschen</button>
+  </div>
+  <form id="staff-edit" class="dialog-form">
+    <label id="staff-edit-name">Vor- und Nachname<input name="name" maxlength="120" autocomplete="off"></label>
+    <label id="staff-edit-password" hidden>Neues Passwort<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="72"></label>
+    <p id="staff-edit-hint" class="hint" hidden></p>
+    <p id="staff-edit-status" class="feedback" role="status"></p>
+    <div class="form-actions"><button type="button" class="secondary" data-close>Abbrechen</button><button id="staff-edit-submit" class="primary">Speichern</button></div>
+  </form>
+</dialog>
+
+<dialog id="staff-link-dialog" aria-labelledby="staff-link-title">
+  <div class="dialog-heading"><h2 id="staff-link-title">Schichten zuordnen</h2><button class="icon" type="button" data-close aria-label="Schließen">×</button></div>
+  <p class="hint">Wähle die beiden Profile derselben Person. Die vorhandenen Schichten werden dem Mitarbeiterkonto zugeordnet.</p>
+  <form id="staff-link" class="dialog-form">
+    <label>Profil aus dem Arbeitsplan<select name="plannerId" required></select></label>
+    <label>Mitarbeiterkonto<select name="personId" required></select></label>
+    <p id="staff-link-status" class="feedback" role="status"></p>
+    <div class="form-actions"><button type="button" class="secondary" data-close>Abbrechen</button><button class="primary">Schichten zuordnen</button></div>
+  </form>
+</dialog>
 </body>
 </html>
