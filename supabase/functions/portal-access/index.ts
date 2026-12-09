@@ -12,6 +12,50 @@ Deno.serve(async request=>{
   try{
     const {data:role,error:authError}=await db.rpc("academy_portal_role",{session_token:body.token});
     if(authError)throw authError;
+    if(body.action==="commission"){
+      const {operation,name,month,calendarId,eventId,googleToken}=body;
+      if(role!=="employee" && !(role==="admin" && operation==="list")) return reply({error:"Melde dich für die Provision erneut an."},401);
+      if(!["profile","list","reserve","record"].includes(operation) ||
+         (operation==="profile" && name!=null && (typeof name!=="string" || !name.trim() || name.trim().length>120)) ||
+         (operation==="list" && (typeof month!=="string" || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))) ||
+         (operation==="reserve" && (typeof calendarId!=="string" || !calendarId.trim() || calendarId.length>400 || calendarId==="primary")) ||
+         (operation==="record" && (typeof eventId!=="string" || !/^[a-f0-9]{32}$/.test(eventId) ||
+           typeof googleToken!=="string" || !googleToken.trim() || googleToken.length>4096))) {
+        return reply({error:"Ungültige Provisionsanfrage."},400);
+      }
+      async function commission(subOperation: string, values = {}) {
+        const {data,error}=await db.rpc("portal_commission",{portal_token:body.token,operation:subOperation,...values});
+        if(error)throw error;
+        return data;
+      }
+      if(operation==="record"){
+        const booking=await commission("lookup",{booking_event_id:eventId});
+        if(!booking || booking.missing)return reply({error:"Dieser Termin ist deinem Portal-Konto nicht zugeordnet."},404);
+        if(booking.recorded)return reply({recorded:true});
+        const endpoint="https://www.googleapis.com/calendar/v3/calendars/"+encodeURIComponent(booking.calendarId)+"/events/"+eventId;
+        const fields="id,status,created,extendedProperties(private)";
+        let response;
+        try{
+          response=await fetch(endpoint+"?fields="+encodeURIComponent(fields),{
+            headers:{Authorization:"Bearer "+googleToken},signal:AbortSignal.timeout(8000),
+          });
+        }catch{return reply({error:"Google hat die Prüfung nicht rechtzeitig beantwortet. Versuche die Erfassung erneut."},503);}
+        if(response.status===401 || response.status===403) return reply({error:"Google-Kalenderzugriff erneut erlauben und die Erfassung wiederholen.",renewGoogle:true},403);
+        if(response.status===404) return reply({error:"Google hat den gespeicherten Termin noch nicht bestätigt. Versuche die Erfassung erneut."},409);
+        if(!response.ok) return reply({error:"Der gespeicherte Termin konnte bei Google gerade nicht geprüft werden."},503);
+        const event=await response.json();
+        if(event.id!==eventId || event.status==="cancelled" || !Number.isFinite(Date.parse(event.created)) ||
+           event.extendedProperties?.private?.mseBookedBy!==booking.name){
+          return reply({error:"Google bestätigt diesen Termin nicht als provisionsfähige Buchung."},409);
+        }
+        const data=await commission("record",{booking_event_id:eventId,verified_booked_at:event.created});
+        return data?.recorded ? reply(data) : reply({error:"Die Buchung konnte dem Provisionsmonat nicht zugeordnet werden."},409);
+      }
+      const values=operation==="list" ? {month_start:month+"-01"} :
+        operation==="reserve" ? {booking_calendar_id:calendarId} : {profile_name:name?.trim() ?? null};
+      const data=await commission(operation,values);
+      return data ? reply(data) : reply({error:"Deine Portal-Anmeldung ist abgelaufen."},401);
+    }
     if(role!=="employee")return reply({error:"Bitte melde dich mit deinem persönlichen Portal-Konto an."},401);
     if(body.action==="check")return reply({authorized:true});
     if (body.action==="confirmation_signatures" || body.action==="save_confirmation_signature") {

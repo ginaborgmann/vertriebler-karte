@@ -1317,7 +1317,7 @@ try {
   if (Array.isArray(stored)) legacySchedulers=stored.filter(name=>typeof name==="string" && name.trim() && name.trim().length<=120).slice(0,100);
 } catch {}
 function schedulerNames() {
-  const names=[ownConfirmationSignature?.name,...confirmationSignatures.map(item=>item.name),...savedSchedulers].filter(Boolean);
+  const names=[commissionIdentity?.name,ownConfirmationSignature?.name,...confirmationSignatures.map(item=>item.name),...savedSchedulers].filter(Boolean);
   return [...new Map(names.map(name=>[name.toLocaleLowerCase("de"),name])).values()].sort((a,b)=>a.localeCompare(b,"de"));
 }
 function syncTeamSchedulers(names=[]) {
@@ -1337,7 +1337,6 @@ function syncTeamSchedulers(names=[]) {
       } catch {}
     }
     if (changed) {
-      syncBookingSchedulers();
       syncConfirmationSigners();
     }
   });
@@ -1345,49 +1344,11 @@ function syncTeamSchedulers(names=[]) {
   return request;
 }
 function loadTeamSchedulers() {
-  return syncTeamSchedulers().catch(error=>{
-    if (!byId("booking-scheduler-editor").hidden) byId("booking-scheduler-status").textContent=error.message;
-  });
-}
-function syncBookingSchedulers(preferred="") {
-  const select=byId("booking-scheduler");
-  const prior=select.value || preferred;
-  select.replaceChildren(new Option("Terminierer auswählen",""),...schedulerNames().map(name=>new Option(name,name)));
-  const match=schedulerNames().find(name=>name.toLocaleLowerCase("de")===prior.toLocaleLowerCase("de"));
-  if (!match && prior) select.add(new Option(prior,prior));
-  select.value=match || prior;
+  return syncTeamSchedulers().catch(()=>{});
 }
 function syncConfirmationSigners() {
   byId("confirmation-signers").replaceChildren(...schedulerNames().map(name=>new Option(name,name)));
 }
-function setBookingSchedulerEditor(open) {
-  byId("booking-scheduler-editor").hidden=!open;
-  byId("booking-scheduler-settings").setAttribute("aria-expanded",String(open));
-  byId("booking-scheduler-name").value="";
-  byId("booking-scheduler-status").textContent="";
-  if (open) byId("booking-scheduler-name").focus();
-}
-byId("booking-scheduler-settings").onclick=()=>setBookingSchedulerEditor(byId("booking-scheduler-editor").hidden);
-async function addBookingScheduler() {
-  const name=byId("booking-scheduler-name").value.trim();
-  const status=byId("booking-scheduler-status");
-  const button=byId("booking-scheduler-add");
-  if (!name) {status.textContent="Gib einen Namen ein.";return;}
-  if (button.disabled) return;
-  button.disabled=true;
-  try {
-    await syncTeamSchedulers([name]);
-    syncBookingSchedulers(name);
-    setBookingSchedulerEditor(false);
-    byId("booking-scheduler").focus();
-    showBookingPreview();
-  } catch(error) {status.textContent=error.message;}
-  finally {button.disabled=false;}
-}
-byId("booking-scheduler-add").onclick=addBookingScheduler;
-byId("booking-scheduler-name").onkeydown=event=>{
-  if (event.key==="Enter") {event.preventDefault();addBookingScheduler();}
-};
 const bookingConfirmationPrompt=byId("booking-confirmation-prompt");
 let prepareSavedBooking=null;
 bookingConfirmationPrompt.onclose=()=>{
@@ -1397,7 +1358,7 @@ bookingConfirmationPrompt.onclose=()=>{
   else byId("pending-confirmations").open=true;
 };
 const bookingCacheKey="mse.booking.customerDraft";
-const bookingCacheFields=["customer","salutation","postal","location","city","customerEmail","customerPhone","sender","leadSource","notes"];
+const bookingCacheFields=["customer","salutation","postal","location","city","customerEmail","customerPhone","leadSource","notes"];
 const bookingCacheStatus=byId("booking-draft-status");
 function setBookingDraftMenu(open) {
   byId("booking-draft-options").hidden=!open;
@@ -1438,9 +1399,6 @@ byId("booking-draft-restore").onclick=async()=>{
     for (const name of bookingCacheFields) {
       if (typeof fields[name]!=="string") continue;
       const input=bookingForm.elements[name];
-      if (name==="sender" && fields[name] && ![...input.options].some(option=>option.value===fields[name])) {
-        input.add(new Option(fields[name],fields[name]));
-      }
       input.value=fields[name];
     }
     resetAddressCheck();
@@ -1504,10 +1462,12 @@ function bookingToken() {
 }
 function syncBooking() {
   const valid = Boolean(bookingToken()),table = Boolean(bookingSheetToken());
-  byId("booking-permission").hidden = valid || Boolean(bookingDraft?.saved);
+  const commissionDone=Boolean(bookingDraft?.commissionRecorded);
+  byId("booking-permission").hidden = valid || commissionDone;
   byId("booking-sheet-permission").hidden = table || Boolean(bookingDraft?.sheetRecorded);
-  byId("booking-save").disabled = bookingSaving || (!valid && !bookingDraft?.saved) || (!table && !bookingDraft?.sheetRecorded);
-  byId("booking-save").textContent=bookingDraft?.sheetRecorded ? "Offene Bestätigung speichern" :
+  byId("booking-save").disabled = bookingSaving || (!valid && !commissionDone) || (!table && !bookingDraft?.sheetRecorded);
+  byId("booking-save").textContent=bookingDraft?.sheetRecorded ?
+    commissionDone ? "Offene Bestätigung speichern" : "Provision und Bestätigung erfassen" :
     bookingDraft?.saved ? "Tabelleneintrag erneut versuchen" : "Termin speichern";
   byId("booking-save").formNoValidate=Boolean(bookingDraft?.saved);
   byId("booking-cancel").disabled = bookingSaving;
@@ -1560,15 +1520,20 @@ byId("book-proposal").onclick=()=>{
     byId("booking-success").textContent="Dieser Vorschlag ist abgelaufen. Wähle ein aktuelles Zeitfenster oder prüfe die Woche erneut.";
     return;
   }
-  bookingDraft={...bookingOffer,id:crypto.randomUUID().replaceAll("-","")};
+  bookingDraft={...bookingOffer};
+  const draft=bookingDraft;
   bookingForm.reset();
   resetAddressCheck();
   setBookingDraftMenu(false);
   bookingCacheStatus.textContent="";
-  syncBookingSchedulers(ownConfirmationSignature?.name || "");
-  setBookingSchedulerEditor(false);
+  bookingForm.elements.sender.value=commissionIdentity?.name || ownConfirmationSignature?.name || "";
+  loadCommissionIdentity().then(profile=>{
+    if (draft===bookingDraft && bookingDialog.open && !draft.id) {
+      bookingForm.elements.sender.value=profile.name;
+      showBookingPreview();
+    }
+  }).catch(()=>{});
   loadConfirmationSignatures(true);
-  loadTeamSchedulers();
   bookingForm.elements.postal.value=bookingDraft.postal;
   syncBookingTitle();
   const colors=byId("booking-color");
@@ -1893,9 +1858,9 @@ bookingForm.onsubmit=async event=>{
   const draft=bookingDraft;
   const tableToken=bookingSheetToken();
   if (!tableToken && !draft.sheetRecorded) {syncBooking();bookingStatus("Verbinde zuerst die Terminierungstabelle.");return;}
-  if (draft.saved) {await finishBookingSheet(draft,tableToken);return;}
   const accessToken=bookingToken();
-  if (!accessToken) {syncBooking();bookingStatus("Bitte erteile den Kalender-Schreibzugriff erneut.");return;}
+  if (!accessToken && !draft.commissionRecorded) {syncBooking();bookingStatus("Bitte erteile den Kalender-Schreibzugriff erneut.");return;}
+  if (draft.saved) {await finishBookingSheet(draft,tableToken,accessToken);return;}
   const fields=new FormData(bookingForm);
   if (!bookingSheetLeadSources.includes(fields.get("leadSource"))) {bookingStatus("Wähle die Leadquelle aus.");return;}
   if (verifiedAddress!==addressKey(fields) && !(fields.get("manualAddress") && !manualAddressLabel.hidden)) {
@@ -1909,8 +1874,9 @@ bookingForm.onsubmit=async event=>{
   if (fields.get("inviteCustomer") && !/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(String(fields.get("customerEmail")).trim())) {
     bookingStatus("Gib für die Google-Einladung genau eine gültige Kunden-E-Mail ein.");return;
   }
-  const body=eventPayload(draft,fields,start,end);
-  if (!body.summary) { bookingStatus("Bitte prüfe den Kundennamen und die fünfstellige PLZ.");return; }
+  if (!measurementTitle(fields.get("customer"),fields.get("postal"))) {
+    bookingStatus("Bitte prüfe den Kundennamen und die fünfstellige PLZ.");return;
+  }
   const headers={Authorization:"Bearer "+accessToken};
   const url=calendarBase+"calendars/"+encodeURIComponent(draft.calendar.id)+"/events";
   bookingSaving=true;
@@ -1919,6 +1885,20 @@ bookingForm.onsubmit=async event=>{
   try {
     try {await inspectBookingSheet(tableToken);}
     catch(error) {bookingStatus(bookingSheetProblem(error));return;}
+    if (!draft.id) {
+      try {
+        const reservation=await commissionRequest("reserve",{calendarId:draft.calendar.id});
+        draft.id=reservation.id;
+        draft.schedulerName=reservation.name;
+      } catch(error) {
+        bookingStatus("Der Termin konnte deinem Provisionsprofil nicht zugeordnet werden. "+error.message);
+        return;
+      }
+    }
+    fields.set("sender",draft.schedulerName);
+    bookingForm.elements.sender.value=draft.schedulerName;
+    showBookingPreview();
+    const body=eventPayload(draft,fields,start,end);
     let saved=draft.attempted ? await alreadyBooked(url,draft.id,headers) : null;
     if (!saved) {
       const events=normalizeEvents(await calendarEvents(draft.calendar,draft.day,shiftDay(draft.day,1),accessToken));
@@ -1942,7 +1922,7 @@ bookingForm.onsubmit=async event=>{
     weekCache.clear();
     pendingWeeks.clear();
     if (selectedCalendar?.id===draft.calendar.id) loadWeek();
-    await finishBookingSheet(draft,tableToken);
+    await finishBookingSheet(draft,tableToken,accessToken);
   } catch(error) {
     if (error.httpStatus===401) {
       bookingWrite=null;
@@ -1953,7 +1933,7 @@ bookingForm.onsubmit=async event=>{
 };
 
 
-async function finishBookingSheet(draft,tableToken) {
+async function finishBookingSheet(draft,tableToken,accessToken) {
   bookingSaving=true;
   syncBooking();
   const {data,values}=draft.saved;
@@ -1970,7 +1950,18 @@ async function finishBookingSheet(draft,tableToken) {
   bookingSaving=true;
   syncBooking();
   try {
-    byId("booking-success").textContent="Termin im Beraterkalender und in der Terminierungstabelle gespeichert.";
+    if (!draft.commissionRecorded) {
+      bookingStatus("Der gespeicherte Termin wird für die Provision erfasst …");
+      try {
+        await commissionRequest("record",{eventId:draft.id,googleToken:accessToken});
+        draft.commissionRecorded=true;
+      } catch(error) {
+        if (error.status===403) bookingWrite=null;
+        bookingStatus("Kalender und Tabelle sind gespeichert. Die Erfassung für die Provision ist noch offen. "+error.message);
+        return;
+      }
+    }
+    byId("booking-success").textContent="Termin im Beraterkalender, in der Tabelle und für die Provision gespeichert.";
     try {await pendingRequest("save",draft.id,data);}
     catch {
       bookingStatus("Termin und Tabelle sind gespeichert. Die offene Bestätigung konnte nicht gespeichert werden. Versuche es hier erneut.");
@@ -2105,7 +2096,6 @@ function applySignatures(result,keepDraft=false) {
   confirmationSignatures=result.signatures;
   signaturesLoaded=true;
   syncConfirmationSigners();
-  syncBookingSchedulers(byId("booking-scheduler").value || result.self.name);
   if (!keepDraft) signatureInput.value=result.self.signature || "";
   const form=confirmationForm.elements;
   if (!form.sender.value) form.sender.value=result.self.name;
@@ -2168,6 +2158,9 @@ function syncConfirmationButtons() {
   byId("confirmation-draft").disabled = confirmationSending;
 }
 function setConfirmationMode(open) {
+  byId("commission-panel").hidden=true;
+  byId("commission-mode").setAttribute("aria-pressed","false");
+  document.querySelector("main").removeAttribute("data-commission-mode");
   confirmationOpen=open;
   document.querySelector("main").toggleAttribute("data-confirmation-mode",open);
   byId("calendar-mode").setAttribute("aria-pressed",String(!open));
@@ -2175,6 +2168,167 @@ function setConfirmationMode(open) {
   byId("confirmation-panel").hidden=!open;
   if (open) { if (!confirmationForm.elements.message.value) refreshConfirmationTemplate(); syncConfirmationAdvisers(); syncConfirmationButtons(); loadConfirmationSignatures(true); refreshTeamConfirmations(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
 }
+
+let commissionIdentity = null;
+let commissionIdentityRequest;
+let commissionRevision = 0;
+let commissionAdmin = "";
+const commissionApiBase = new URL("./",sharedEndpoint).href;
+const commissionMoney = new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
+function commissionTier(count) {
+  return count<100 ? {amount:0,next:100} : {
+    amount:250+Math.floor((count-100)/20)*50,
+    next:100+(Math.floor((count-100)/20)+1)*20,
+  };
+}
+async function commissionPost(functionName,payload) {
+  const response=await fetch(commissionApiBase+functionName,{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),
+    signal:AbortSignal.timeout(14000),
+  });
+  const result=await response.json();
+  if (!response.ok || result.error) {
+    const error=new Error(result.error || "Die Provision ist gerade nicht erreichbar.");
+    error.status=response.status;
+    throw error;
+  }
+  return result;
+}
+async function commissionRequest(operation,fields={},admin="") {
+  if (admin) return commissionPost("portal-access",{action:"commission",operation,token:admin,...fields});
+  const result=await window.portalPeople("commission",{operation,...fields});
+  if (result.error) throw result.error;
+  return result;
+}
+function applyCommissionIdentity(profile,replaceField=false) {
+  commissionIdentity=profile;
+  const input=byId("commission-name");
+  if (replaceField || !input.value) input.value=profile.name;
+  if (!confirmationForm.elements.sender.value) confirmationForm.elements.sender.value=profile.name;
+  syncConfirmationSigners();
+}
+function loadCommissionIdentity() {
+  if (commissionIdentityRequest) return commissionIdentityRequest;
+  commissionIdentityRequest=commissionRequest("profile").then(profile=>{
+    applyCommissionIdentity(profile);
+    return profile;
+  }).finally(()=>{commissionIdentityRequest=null;});
+  return commissionIdentityRequest;
+}
+function renderCommissionRows(result,admin) {
+  const own=result.rows[0];
+  const metrics=byId("commission-metrics");
+  const team=byId("commission-team");
+  metrics.hidden=admin;
+  team.hidden=!admin;
+  if (admin) {
+    byId("commission-rows").replaceChildren(...result.rows.map(({name,count})=>{
+      const row=document.createElement("tr");
+      const heading=document.createElement("th");
+      heading.scope="row";
+      heading.textContent=name;
+      const total=document.createElement("td");
+      total.textContent=String(count);
+      const bonus=document.createElement("td");
+      bonus.textContent=commissionMoney.format(commissionTier(count).amount);
+      row.append(heading,total,bonus);
+      return row;
+    }));
+    return;
+  }
+  const count=own?.count || 0;
+  const {amount,next}=commissionTier(count);
+  byId("commission-count").textContent=String(count);
+  byId("commission-amount").textContent=commissionMoney.format(amount);
+  byId("commission-next").textContent="Noch "+(next-count)+" bis "+commissionMoney.format(commissionTier(next).amount);
+  const progress=byId("commission-progress");
+  progress.max=next;
+  progress.value=count;
+}
+async function loadCommissionDashboard() {
+  const month=byId("commission-month").value;
+  const revision=++commissionRevision;
+  const admin=commissionAdmin;
+  const status=byId("commission-status");
+  byId("commission-metrics").hidden=true;
+  byId("commission-team").hidden=true;
+  if (!month) {status.textContent="Wähle einen Monat aus.";return;}
+  status.textContent="Provision wird geladen …";
+  try {
+    const result=await commissionRequest("list",{month},admin);
+    if (revision!==commissionRevision) return;
+    if (!admin && result.name) applyCommissionIdentity({name:result.name});
+    renderCommissionRows(result,Boolean(admin));
+    status.textContent="";
+  } catch(error) {
+    if (revision!==commissionRevision) return;
+    if (admin && error.status===401) {
+      commissionAdmin="";
+      syncCommissionAdmin();
+    }
+    status.textContent=error.message;
+  }
+}
+function syncCommissionAdmin() {
+  byId("commission-admin-login").hidden=Boolean(commissionAdmin);
+  byId("commission-admin-logout").hidden=!commissionAdmin;
+}
+byId("commission-mode").onclick=()=>{
+  setConfirmationMode(false);
+  document.querySelector("main").setAttribute("data-commission-mode","");
+  byId("calendar-mode").setAttribute("aria-pressed","false");
+  byId("commission-mode").setAttribute("aria-pressed","true");
+  byId("commission-panel").hidden=false;
+  if (!byId("commission-month").value) byId("commission-month").value=dateFormatter.format(new Date()).slice(0,7);
+  loadCommissionDashboard();
+};
+byId("commission-month").onchange=loadCommissionDashboard;
+byId("commission-reload").onclick=loadCommissionDashboard;
+byId("commission-profile").onsubmit=async event=>{
+  event.preventDefault();
+  const button=byId("commission-save-name");
+  const status=byId("commission-name-status");
+  button.disabled=true;
+  status.textContent="Name wird gespeichert …";
+  try {
+    const profile=await commissionRequest("profile",{name:byId("commission-name").value.trim()});
+    const oldName=commissionIdentity?.name;
+    applyCommissionIdentity(profile,true);
+    if (!activePendingConfirmation && !confirmationAppointment && confirmationForm.elements.sender.value===oldName) {
+      confirmationForm.elements.sender.value=profile.name;
+      refreshConfirmationTemplate();
+    }
+    status.textContent="Dein Terminierername ist gespeichert.";
+    loadCommissionDashboard();
+  } catch(error) {status.textContent=error.message;}
+  finally {button.disabled=false;}
+};
+byId("commission-admin-login").onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  const status=byId("commission-admin-status");
+  const button=form.querySelector("button");
+  button.disabled=true;
+  status.textContent="Admin-Zugang wird geprüft …";
+  try {
+    const auth=await commissionPost("pausemanager",{action:"admin_login",password:form.elements.password.value});
+    commissionAdmin=auth.token;
+    form.reset();
+    syncCommissionAdmin();
+    status.textContent="Teamübersicht aktiv.";
+    await loadCommissionDashboard();
+  } catch(error) {status.textContent=error.message;}
+  finally {button.disabled=false;}
+};
+byId("commission-admin-logout").onclick=()=>{
+  const admin=commissionAdmin;
+  commissionAdmin="";
+  syncCommissionAdmin();
+  byId("commission-admin-status").textContent="";
+  loadCommissionDashboard();
+  commissionPost("pausemanager",{action:"logout",token:admin}).catch(()=>{});
+};
+window.addEventListener("focus",()=>{if (!byId("commission-panel").hidden) loadCommissionDashboard();});
 byId("calendar-mode").onclick=()=>setConfirmationMode(false);
 byId("confirm-mode").onclick=()=>setConfirmationMode(true);
 function showConfirmationCalendars() {
