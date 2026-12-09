@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Olgas Work · My Solar Express</title>
+<link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=1">
+<script src="portal-access.js?v=6" defer></script>
+<script src="portal-inline-login.js?v=1" defer></script>
+<script src="olgas-work.js?v=1" defer></script>
+</head>
+<body class="feedback-page">
+<header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="terminliste.html">Terminliste</a></nav></header>
+<main>
+<section class="panel">
+  <h1>Olgas Work</h1>
+  <p class="muted">Absagen und Rückmeldungen der Vertriebler prüfen.</p>
+  <p id="feedback-status" role="status"></p>
+  <section id="inline-account" class="confirmation-card" hidden>
+      <button id="inline-login-open" class="secondary" type="button" aria-controls="inline-login" aria-expanded="false">Mit dem Mitarbeiterkonto anmelden</button>
+      <form id="inline-login" class="fields inline-login" hidden>
+        <label>Name <input name="name" autocomplete="username" maxlength="120" required></label>
+        <label>Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Anmelden</button>
+        <p id="inline-login-status" role="status"></p>
+      </form>
+    </section>
+  <details id="feedback-admin" class="confirmation-card">
+    <summary>Admin anmelden</summary>
+    <form id="feedback-admin-form" class="fields">
+      <label>Admin-Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Anmelden</button>
+    </form>
+  </details>
+  <div id="feedback-inbox" hidden>
+    <div class="feedback-heading"><h2>Offene Meldungen <span id="feedback-total"></span></h2><button id="feedback-reload" class="secondary" type="button">Aktualisieren</button></div>
+    <details id="feedback-links" class="confirmation-card" hidden>
+      <summary>Meldelinks für Vertriebler</summary>
+      <form id="feedback-link-form" class="fields">
+        <label>Vertriebler <input name="adviser" maxlength="120" required></label><button>Link erstellen</button>
+      </form>
+      <div id="feedback-generated" hidden>
+        <label>Link zum Weitergeben <input id="feedback-link" readonly></label>
+        <button id="feedback-copy" class="secondary" type="button">Link kopieren</button>
+      </div>
+      <ul id="feedback-link-list" class="feedback-list"></ul>
+    </details>
+    <ul class="feedback-list" id="feedback-reports"></ul>
+    <div id="feedback-pagination" class="actions" hidden><button id="feedback-prev" class="secondary" type="button">Zurück</button><button id="feedback-next" class="secondary" type="button">Weiter</button></div>
+  </div>
+</section>
+</main>
+<dialog id="feedback-review" aria-labelledby="feedback-review-title">
+  <div class="feedback-heading"><h2 id="feedback-review-title">Meldung prüfen</h2><button type="button" class="secondary" id="feedback-close">Schließen</button></div>
+  <p id="feedback-review-summary"></p><p id="feedback-review-note" class="note-text"></p>
+  <form id="feedback-search-form" class="fields">
+    <label>Termin suchen <input name="search" type="search" maxlength="120"></label><button type="submit" class="secondary">Suchen</button>
+  </form>
+  <form id="feedback-review-form">
+    <fieldset id="feedback-suggestions"><legend>Passende Termine</legend><div id="feedback-matches"></div></fieldset>
+    <label>Ergebnis <select name="status" required><option>Abgesagt</option><option>Nicht erschienen</option><option>Verschoben</option></select></label>
+    <p id="feedback-review-status" role="status"></p>
+    <div class="actions"><button id="feedback-unmatched" class="secondary" type="button">Ohne Zuordnung ablegen</button><button id="feedback-approve" type="submit">Ergebnis übernehmen</button></div>
+  </form>
+</dialog>
+</body>
+</html>

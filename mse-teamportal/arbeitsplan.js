@@ -46,7 +46,7 @@ function shiftMonth(value,delta) {
   return date.toISOString().slice(0,7);
 }
 function storedToken() {
-  try { return localStorage.getItem(employeeKey) || ""; } catch { return ""; }
+  try { return window.portalSession?.generalToken() || localStorage.getItem(employeeKey) || ""; } catch { return ""; }
 }
 function node(tag,text,className) {
   const element = document.createElement(tag);
@@ -95,7 +95,7 @@ function holidaysForMonth(value) {
 function controls() {
   const employee = Boolean(storedToken());
   byId("login-panel").hidden = employee || Boolean(adminToken);
-  byId("logout").hidden = !employee;
+  byId("logout").hidden = !employee || Boolean(window.portalSession?.team());
   byId("manage").textContent = adminToken ? "Admin abmelden" : "Admin";
   byId("add-shift").hidden = !adminToken;
   byId("people-admin").hidden = true;

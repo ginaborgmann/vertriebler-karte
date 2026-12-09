@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminliste · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
-<link rel="stylesheet" href="terminliste.css?v=3">
-<script src="portal-access.js?v=5" defer></script>
+<link rel="stylesheet" href="terminliste.css?v=4">
+<script src="portal-access.js?v=6" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
-<script src="terminliste-sheets.js?v=2" defer></script>
-<script src="terminliste.js?v=4" defer></script>
+<script src="terminliste-sheets.js?v=3" defer></script>
+<script src="terminliste.js?v=5" defer></script>
 </head>
 <body>
-<header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a><a href="provision.html">Meine Provision</a></nav></header>
+<header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a><a href="provision.html">Meine Provision</a><a href="olgas-work.html">Olgas Work</a></nav></header>
 <main class="appointment-list">
 <section class="panel">
   <div class="appointment-head">
@@ -83,6 +83,10 @@
     </section>
     <div class="appointment-toolbar">
       <label>Buchungsmonat <input id="appointments-month" type="month"></label>
+      <label>Kunden und Termine suchen <input id="appointments-search" type="search" maxlength="120" placeholder="Name, PLZ, E-Mail, Telefon"></label>
+      <label>Status <select id="appointments-filter-status"><option value="">Alle Status</option><option>Offen</option><option>Bestätigt</option><option>Stattgefunden</option><option>Abgesagt</option><option>Verschoben</option><option>Nicht erschienen</option></select></label>
+      <label>Leadquelle <select id="appointments-filter-lead"><option value="">Alle Leadquellen</option><option>Website</option><option>DAA</option><option>Wattfox</option><option>Betterbusiness</option><option>Interlead</option><option>Leadnodes</option><option>Aroundhome</option><option>Sonstige</option></select></label>
+      <label class="appointment-all-months"><input id="appointments-all-months" type="checkbox"> Alle Monate</label>
       <button id="appointments-reload" class="secondary" type="button">Aktualisieren</button>
     </div>
     <div class="appointment-metrics" aria-label="Terminübersicht">

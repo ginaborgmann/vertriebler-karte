@@ -1,0 +1,17 @@
+.feedback-page::before{content:none}
+.feedback-page>header,.feedback-page>main{width:min(100%,68rem)}
+.feedback-page>header{min-height:0}
+.feedback-page>.report-funnel{width:min(calc(100% - 1rem),46rem);margin:clamp(1rem,7vw,5rem) auto}
+.feedback-page h1{margin-top:0}
+.feedback-heading,.feedback-row{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.feedback-list{list-style:none;padding:0}
+.feedback-list li{border:1px solid var(--line);border-radius:.65rem;margin:.5rem 0;padding:.65rem .85rem}
+.feedback-row strong,.feedback-row small{display:block}
+.feedback-row small,.note-text{color:var(--muted)}
+.feedback-page textarea{display:block;width:100%;resize:vertical}
+.feedback-page dialog{width:min(94vw,48rem);max-height:90vh}
+.feedback-match{display:flex;align-items:start;gap:.6rem;padding:.45rem 0}
+.feedback-match input{width:auto;margin-top:.32rem}
+.feedback-match small{display:block;color:var(--muted)}
+.note-text{white-space:pre-wrap;overflow-wrap:anywhere}
+#feedback-review-form>.actions{margin-top:.7rem}

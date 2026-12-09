@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Termin melden · My Solar Express</title>
+<link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=1">
+<script src="terminmeldung.js?v=1" defer></script>
+</head>
+<body class="feedback-page">
+<main class="report-funnel">
+  <section class="panel">
+    <h1>Termin melden</h1>
+    <p class="muted">Teile der Terminierung mit, wenn ein Kunde abgesagt hat, nicht erschienen ist oder der Termin verschoben wurde.</p>
+    <form id="report-form" hidden>
+      <div class="fields">
+        <label>Vor- und Nachname des Kunden <input name="customer" autocomplete="off" maxlength="120" required></label>
+        <label>Grund <select name="reason" required><option value="">Bitte auswählen</option><option>Abgesagt</option><option>Nicht erschienen</option><option>Verschoben</option><option>Sonstiges</option></select></label>
+        <label>PLZ (optional) <input name="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
+        <label>Termin am (optional) <input name="day" type="date"></label>
+      </div>
+      <label>Notiz (optional) <textarea name="note" rows="3" maxlength="1000"></textarea></label>
+      <p><button>Abschicken</button></p>
+    </form>
+    <p id="report-status" role="status"></p>
+    <button id="report-again" class="secondary" type="button" hidden>Weiteren Termin melden</button>
+  </section>
+</main>
+</body>
+</html>

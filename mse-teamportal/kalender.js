@@ -1316,7 +1316,8 @@ bookingForm.elements.postal.addEventListener("input",syncBookingTitle);
 let staffNames=new Map();
 let staffDirectoryRequest;
 function staffName(id,previous="") {
-  return staffNames.get(id) || previous || commissionIdentity?.name || ownConfirmationSignature?.name || "";
+  return staffNames.get(id) || previous || commissionIdentity?.name ||
+    (window.portalSession.team() && !window.portalSession.token() ? "" : ownConfirmationSignature?.name) || "";
 }
 function syncConfirmationSender() {
   const values=confirmationForm.elements;
@@ -1333,6 +1334,7 @@ function loadStaffDirectory() {
     const updated=new Map(result.staff.map(person=>[person.id,person.name]));
     const changed=updated.size!==staffNames.size || result.staff.some(person=>staffNames.get(person.id)!==person.name);
     staffNames=updated;
+    if(changed)syncTeamScheduler();
     if (changed) {
       if (commissionIdentity?.employeeId && staffNames.has(commissionIdentity.employeeId)) {
         commissionIdentity.name=staffNames.get(commissionIdentity.employeeId);
@@ -1363,10 +1365,10 @@ function setBookingDraftMenu(open) {
   byId("booking-draft-menu").setAttribute("aria-expanded",String(open));
 }
 async function bookingCacheOwner() {
-  const credential=localStorage.getItem("employee_portal_session");
+  const credential=(window.portalSession?.generalToken() || localStorage.getItem("employee_portal_session"));
   if (!credential) return "";
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(credential));
-  if (localStorage.getItem("employee_portal_session")!==credential) return "";
+  if ((window.portalSession?.generalToken() || localStorage.getItem("employee_portal_session"))!==credential) return "";
   return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
 }
 function readBookingCache(owner) {
@@ -1511,6 +1513,11 @@ function bookingTimeProblem(day,slot,start,end,now=Date.now()) {
 const bookingDefaultColor="5";
 byId("book-proposal").onclick=()=>{
   if (!bookingOffer) return;
+  if(window.portalSession.team() && !window.portalSession.token() && !window.portalSession.scheduler()){
+    byId("team-scheduler").focus();
+    byId("booking-success").textContent="Wähle zuerst oben den Terminierer aus.";
+    return;
+  }
   if (bookingOffer.proposal.recommended<floorMinute(Date.now())) {
     const day=bookingOffer.day;
     openJourney(day,undefined,false);
@@ -1910,7 +1917,35 @@ function loadPendingBoard() {
     .finally(()=>{pendingReload=null;});
   return pendingReload;
 }
-document.addEventListener("DOMContentLoaded",()=>{loadPendingBoard();loadStaffDirectory();});
+function syncTeamScheduler() {
+  const panel=byId("team-scheduler-control");
+  panel.hidden=!window.portalSession.team() || Boolean(window.portalSession.token());
+  if(panel.hidden)return;
+  const select=byId("team-scheduler");
+  const selected=window.portalSession.scheduler();
+  select.replaceChildren(new Option("Bitte auswählen",""),...Array.from(staffNames)
+    .filter(([,name])=>/\S+\s+\S+/.test(name.trim())).sort((a,b)=>a[1].localeCompare(b[1],"de"))
+    .map(([id,name])=>new Option(name,id)));
+  select.value=selected;
+  if(!select.value)window.portalSession.chooseScheduler("");
+}
+byId("team-scheduler").onchange=event=>{
+  window.portalSession.chooseScheduler(event.target.value);
+  commissionIdentity=null;
+  if(!confirmationAppointment){
+    confirmationForm.elements.sender.value="";
+    if(!confirmationForm.elements.message.value || confirmationForm.elements.message.value===lastConfirmationMessage)refreshConfirmationTemplate();
+  }
+  loadCommissionIdentity().catch(()=>{});
+};
+document.addEventListener("DOMContentLoaded",async()=>{
+  if(!await window.portalReady)return;
+  syncTeamScheduler();
+  loadPendingBoard();
+  await loadStaffDirectory();
+  if(window.portalSession.scheduler())loadCommissionIdentity().catch(()=>{});
+  window.portalAppointmentSheet.flush();
+});
 byId("pending-confirmations").addEventListener("toggle",()=>{
   if (byId("pending-confirmations").open) loadPendingBoard();
 });
@@ -2519,6 +2554,11 @@ confirmationForm.onsubmit=async event=>{
     return;
   }
   const pending=activePendingConfirmation;
+  if(window.portalSession.team() && !window.portalSession.token() && !window.portalSession.scheduler() && !pending){
+    confirmationStatus("Wähle zuerst oben den Terminierer aus.");
+    byId("team-scheduler").focus();
+    return;
+  }
   let claimId;
   gmailBlock="";
   confirmationSending=true;

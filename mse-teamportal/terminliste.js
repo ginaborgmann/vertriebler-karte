@@ -9,7 +9,12 @@
   const status=byId("appointments-status");
   const dialog=byId("appointments-dialog");
   const form=byId("appointments-form");
-  const staffLogin=()=>window.portalSession.token();
+  const staffLogin=()=>window.portalSession.generalToken();
+  const search=byId("appointments-search");
+  const allMonths=byId("appointments-all-months");
+  const statusFilter=byId("appointments-filter-status");
+  const leadFilter=byId("appointments-filter-lead");
+  let searchTimer;
   const api=(operation,entry,admin=asAdmin)=>window.portalAppointments(operation,entry,admin);
   const stages=["Offen","Bestätigt","Stattgefunden","Abgesagt","Verschoben","Nicht erschienen"];
   let asAdmin=Boolean(window.portalAdmin.token() && !staffLogin());
@@ -57,10 +62,12 @@
     if(!showScope()){setStatus("");return;}
     refreshTracker();
     sheets.flush(scope);
-    if(!month.value){setStatus("Wähle einen Buchungsmonat.");return;}
+    month.disabled=allMonths.checked;
+    if(!allMonths.checked && !month.value){setStatus("Wähle einen Buchungsmonat.");return;}
     setStatus("Termine werden geladen …");
     try {
-      const data=await api("list",{month:month.value+"-01",offset},scope);
+      const data=await api("list",{month:allMonths.checked ? "" : month.value+"-01",offset,
+        search:search.value.trim(),status:statusFilter.value,lead:leadFilter.value},scope);
       if(current!==revision || (scope ? window.portalAdmin.token() : staffLogin())!==owner)return;
       if(data.admin!==scope)throw Error("Die Ansicht konnte nicht eindeutig geladen werden.");
       result=data;
@@ -75,12 +82,17 @@
       byId("appointments-page").textContent=(offset+1)+"–"+Math.min(offset+100,count)+" von "+count;
       byId("appointments-previous").disabled=offset===0;
       byId("appointments-next").disabled=offset+100>=count;
-      setStatus(count ? "" : "In diesem Buchungsmonat sind noch keine Termine eingetragen.");
+      setStatus(count ? "" : "Keine Termine für diese Auswahl gefunden.");
     } catch(error) {
       if(current!==revision)return;
       if(error.status===401){
         if(scope)window.portalAdmin.clear(owner);
-        else if(staffLogin()===owner)localStorage.removeItem("employee_portal_session");
+        else if(staffLogin()===owner){
+          localStorage.removeItem(window.portalSession.team()===owner ? window.portalSession.sessionKey : "employee_portal_session");
+          if(staffLogin())return load();
+          location.replace("anmelden.html?next=terminliste.html");
+          return;
+        }
         asAdmin=false;
         showScope();
       }
@@ -219,11 +231,13 @@
     if(!result)return;
     form.reset();
     draftId=crypto.randomUUID().replaceAll("-","");
-    byId("appointments-owner").hidden=!asAdmin;
-    form.elements.employeeId.disabled=!asAdmin;
-    form.elements.employeeId.required=asAdmin;
+    const chooseOwner=asAdmin || result.shared;
+    byId("appointments-owner").hidden=!chooseOwner;
+    form.elements.employeeId.disabled=!chooseOwner;
+    form.elements.employeeId.required=chooseOwner;
     form.elements.employeeId.replaceChildren(new Option("Mitarbeiter auswählen",""),
       ...result.staff.map(person=>new Option(person.name,person.id)));
+    if(result.shared)form.elements.employeeId.value=window.portalSession.scheduler();
     byId("appointments-form-status").textContent="";
     dialog.showModal();
   };
@@ -281,11 +295,16 @@
     finally{button.disabled=false;}
   };
   byId("appointments-reload").onclick=load;
-  month.onchange=()=>{offset=0;load();};
+  const changeFilter=()=>{clearTimeout(searchTimer);offset=0;load();};
+  for(const field of [month,allMonths,statusFilter,leadFilter])field.onchange=changeFilter;
+  search.oninput=()=>{
+    clearTimeout(searchTimer);
+    searchTimer=setTimeout(changeFilter,320);
+  };
   byId("appointments-previous").onclick=()=>{offset=Math.max(0,offset-100);load();};
   byId("appointments-next").onclick=()=>{offset+=100;load();};
   window.addEventListener("portal-signin",()=>switchScope(false));
-  window.addEventListener("storage",event=>{if(event.key==="employee_portal_session")load();});
+  window.addEventListener("storage",event=>{if(["employee_portal_session",window.portalSession.sessionKey].includes(event.key))load();});
   window.addEventListener("pageshow",event=>{if(event.persisted)load();});
   const refreshVisible=()=>{
     if(document.hidden)return;

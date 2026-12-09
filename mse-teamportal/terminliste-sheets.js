@@ -6,7 +6,7 @@
   const key="mse.appointment.sheet";
   const marker="mse_portal_booking_id";
   const scope="https://www.googleapis.com/auth/spreadsheets";
-  const credential=admin=>admin ? window.portalAdmin.token() : window.portalSession.token();
+  const credential=admin=>admin ? window.portalAdmin.token() : (window.portalSession.token() || window.portalSession.team());
   const header=["Terminiert von","Terminiert für","Name des Kunden","PLZ","Telefonnummer","Leadquelle",
     "Wurde gelegt am 📅","Soll stattfinden am 📅","Uhrzeit","Notiz","Status"];
   function remember(access,seconds,admin=false) {

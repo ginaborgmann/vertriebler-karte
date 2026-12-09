@@ -43,7 +43,7 @@ async function post(endpoint, payload) {
   return data;
 }
 function employeeToken() {
-  try { return localStorage.getItem(employeeKey) || ""; } catch { return ""; }
+  try { return window.portalSession?.generalToken() || localStorage.getItem(employeeKey) || ""; } catch { return ""; }
 }
 function academy(action, params = {}) {
   return post(academyEndpoint,{action,token:adminToken || employeeToken(),...params});
@@ -238,7 +238,7 @@ async function loadLibrary() {
   list.replaceChildren();
   byId("employee-login").hidden = true;
   const signedIn = Boolean(employeeToken());
-  byId("employee-logout").hidden = !signedIn;
+  byId("employee-logout").hidden = !signedIn || Boolean(window.portalSession?.team());
   byId("folder-library").hidden = !activeCategory;
   if (!activeCategory) return;
   setIconLabel(byId("library-title"),categoryNames[activeCategory]+" · Schulungsvideos",categoryIcons[activeCategory]);

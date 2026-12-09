@@ -82,7 +82,7 @@ Deno.serve(async request => {
       const accounts = [];
       const size = 250;
       for(let offset=0;;offset+=size) {
-        const {data,error} = await db.from("pausemanager_employees").select("id,display_name,login").is("deleted_at",null)
+        const {data,error} = await db.from("pausemanager_employees").select("id,display_name,login").is("deleted_at",null).neq("login","mse-shared-team")
           .order("display_name").order("id").range(offset,offset+size-1);
         if (error) throw error;
         accounts.push(...data.map(row=>({id:row.id,source:"account",name:row.display_name || row.login})));

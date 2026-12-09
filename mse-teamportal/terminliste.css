@@ -43,3 +43,7 @@
 .tracker-settings-people{display:flex;flex-wrap:wrap;gap:.45rem}
 .tracker-settings-people label{display:flex;align-items:center;gap:.4rem;padding:.24rem .55rem;border:1px solid var(--line);border-radius:.5rem}
 .tracker-settings-people input[type=checkbox]{margin:0}
+
+.appointment-toolbar label:has(input[type=search]){width:min(100%,17rem)}
+.appointment-toolbar .appointment-all-months{display:flex;align-items:center;width:auto;gap:.45rem;min-height:2.7rem}
+.appointment-toolbar .appointment-all-months input{width:auto;margin:0}

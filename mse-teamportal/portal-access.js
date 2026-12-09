@@ -1,9 +1,13 @@
 "use strict";
 (() => {
   const key="employee_portal_session";
+  const teamKey="mse_team_portal_session";
+  const schedulerKey="mse_team_scheduler";
+  const team=()=>localStorage.getItem(teamKey) || "";
+  const generalToken=()=>team() || token();
   const adminKey="employee_portal_admin_session";
   const api="https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/";
-  const pages=new Set(["index.html","vertrieblerkarte.html","route.html","kalender.html","pause.html","akademie.html","arbeitsplan.html","provision.html","mitarbeiter.html","terminliste.html"]);
+  const pages=new Set(["index.html","vertrieblerkarte.html","route.html","kalender.html","pause.html","akademie.html","arbeitsplan.html","provision.html","mitarbeiter.html","terminliste.html","olgas-work.html"]);
   const token=()=>localStorage.getItem(key) || "";
   const adminToken=()=>sessionStorage.getItem(adminKey) || "";
   const clearAdmin=(expected=adminToken())=>{if(expected===adminToken())sessionStorage.removeItem(adminKey);};
@@ -21,7 +25,7 @@
     }
     return result;
   }
-  const inlineSignIn=page==="provision.html" || page==="terminliste.html";
+  const inlineSignIn=page==="provision.html";
   function loginRedirect() {
     if(inlineSignIn)return;
     location.replace("anmelden.html?next="+encodeURIComponent(page));
@@ -37,6 +41,14 @@
         if(error.status===401 && token()===current)localStorage.removeItem(key);
       }
     }
+    const shared=team();
+    if(shared){
+      try {await post("portal-access",{action:"check",token:shared});return ready();}
+      catch(error){
+        if(error.status===401 && team()===shared)localStorage.removeItem(teamKey);
+        else if(!admin){document.documentElement.dataset.portalError="true";return false;}
+      }
+    }
     if (admin) {
       try {await post("portal-access",{action:"admin_check",token:admin});return ready();}
       catch(error) {
@@ -49,8 +61,8 @@
     return false;
   }
   window.portalPeople=async (action,fields={})=>{
-    if (!await window.portalReady || !token()) return {error:{message:"Melde dich für diese Funktion mit deinem Mitarbeiterkonto an."}};
-    try { return await post("portal-access",{action,token:token(),...fields}); }
+    if (!await window.portalReady || !(token() || team())) return {error:{message:"Melde dich für diese Funktion im Portal an."}};
+    try { return await post("portal-access",{action,token:token() || team(),...fields}); }
     catch(error) {
       if(error.status===401 && !adminToken())loginRedirect();
       return {error};
@@ -78,6 +90,8 @@
   window.portalCommission={
     async request(operation,fields={},credential="") {
       if(credential)return post("portal-access",{action:"commission",operation,token:credential,...fields});
+      if (operation==="list" && !token())throw Error("Melde dich mit deinem persönlichen Mitarbeiterkonto an.");
+      if(!token() && team()) fields={personId:sessionStorage.getItem(schedulerKey) || "",...fields};
       const result=await window.portalPeople("commission",{operation,...fields});
       if(result.error)throw result.error;
       return result;
@@ -86,7 +100,9 @@
     adminLogout:window.portalAdmin.logout,
   };
   window.portalSession={
-    token,
+    token,team,generalToken,sessionKey:teamKey,
+    scheduler:()=>sessionStorage.getItem(schedulerKey) || "",
+    chooseScheduler(id){if(id)sessionStorage.setItem(schedulerKey,id);else sessionStorage.removeItem(schedulerKey);},
     async login(fields){
       const {token:session}=await post("pausemanager",{action:"login",...fields});
       localStorage.setItem(key,session);
@@ -94,9 +110,14 @@
     },
   };
   window.portalAppointments=(operation,entry={},asAdmin=false)=>{
-    const session=asAdmin ? adminToken() : token();
-    return post("portal-access",{action:"appointments",token:session,operation,entry});
+    const session=asAdmin ? adminToken() : page==="terminliste.html" ? generalToken() : token() || team();
+    const isTeam=Boolean(session && session===team());
+    return post("portal-access",{action:"appointments",token:session,operation,
+      entry:isTeam ? {employeeId:window.portalSession.scheduler(),...entry} : entry});
   };
+  window.portalFeedback=(operation,entry={},asAdmin=false)=>post("portal-access",{
+    action:"feedback_inbox",token:asAdmin ? adminToken() : token(),operation,entry,
+  });
   const form=document.getElementById("portal-login");
   if (form) {
     form.onsubmit=async event=>{
@@ -106,7 +127,11 @@
       button.disabled=true;
       status.textContent="Anmeldung wird geprüft …";
       try {
-        await window.portalSession.login(Object.fromEntries(new FormData(form)));
+        const fields=Object.fromEntries(new FormData(form));
+        if (fields.name.trim().toLocaleLowerCase("de")==="gina portal") {
+          const {token:session}=await post("portal-access",{action:"team_login",...fields});
+          localStorage.setItem(teamKey,session);
+        } else await window.portalSession.login(fields);
         location.replace(next+(next==="provision.html" && params.get("view")==="personal" ? "#persoenlich" : ""));
       } catch(error) {status.textContent=error.message||"Anmeldung fehlgeschlagen.";}
       finally {button.disabled=false;}
@@ -120,7 +145,7 @@
     delete document.documentElement.dataset.portalError;
     window.portalReady=check();
   });
-  window.addEventListener("storage",event=>{if(event.key===key&&!event.newValue&&!adminToken())loginRedirect();});
+  window.addEventListener("storage",event=>{if([key,teamKey].includes(event.key)&&!event.newValue&&!generalToken()&&!adminToken())loginRedirect();});
   const logout=document.getElementById("portal-logout");
   if(logout)logout.onclick=async ()=>{
     logout.disabled=true;
@@ -128,9 +153,13 @@
       const current=token();
       const tasks=[];
       if(current)tasks.push(post("pausemanager",{action:"logout",token:current}));
+      const shared=team();
+      if(shared)tasks.push(post("pausemanager",{action:"logout",token:shared}));
       if(adminToken())tasks.push(window.portalAdmin.logout());
       await Promise.all(tasks);
       if(token()===current)localStorage.removeItem(key);
+      if(team()===shared)localStorage.removeItem(teamKey);
+      sessionStorage.removeItem(schedulerKey);
       location.replace("anmelden.html");
     } catch(error) { document.getElementById("portal-logout-status").textContent=error.message; }
     finally {logout.disabled=false;}

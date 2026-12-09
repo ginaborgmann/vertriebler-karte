@@ -11,13 +11,16 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="terminliste-sheets.js?v=2" defer></script>
-<script src="kalender.js?v=67" defer></script>
-<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=5" defer></script>
+<script src="terminliste-sheets.js?v=3" defer></script>
+<script src="kalender.js?v=68" defer></script>
+<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=6" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="terminliste.html">Terminliste</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
 <main>
+<label class="confirmation-card" id="team-scheduler-control" hidden>Terminierer auswählen
+  <select id="team-scheduler" aria-label="Terminierer auswählen"><option value="">Bitte auswählen</option></select>
+</label>
 <nav aria-label="Kalenderfunktionen" class="fields"><button id="calendar-mode" type="button" aria-pressed="true">Kalender und Fahrzeiten</button><button id="confirm-mode" type="button" class="secondary" aria-pressed="false">Terminbestätigung senden</button></nav>
 <section class="panel" id="calendar-connection">
   <button id="connect" type="button">Google-Kalender verbinden</button>

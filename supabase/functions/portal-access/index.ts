@@ -8,10 +8,46 @@ Deno.serve(async request=>{
   let body;
   try {const raw=await request.text();if(raw.length>150000)return reply({error:"Anfrage zu groß."},413);body=JSON.parse(raw);}
   catch{return reply({error:"Ungültige Anfrage."},400);}
+  if(body?.action==="team_login" || body?.action==="feedback_submit"){
+    try {
+      if(body.action==="team_login"){
+        if(typeof body.name!=="string" || body.name.length>120 || typeof body.password!=="string" || body.password.length>120)
+          return reply({error:"Name oder Passwort stimmt nicht."},400);
+        const {data,error}=await db.rpc("portal_team_login",{team_name:body.name,attempt:body.password});
+        if(error)throw error;
+        return reply(data,data?.error ? 401 : 200);
+      }
+      if(typeof body.linkToken!=="string" || !/^[a-f0-9]{64}$/.test(body.linkToken) ||
+        !body.entry || typeof body.entry!=="object" || Array.isArray(body.entry))
+        return reply({error:"Dieser Meldelink ist ungültig."},400);
+      const {data,error}=await db.rpc("portal_feedback_submit",{link_token:body.linkToken,payload:body.entry});
+      if(error)throw error;
+      return data ? reply(data,data.error ? 409 : 200) : reply({error:"Dieser Meldelink ist ungültig oder deaktiviert."},404);
+    } catch {return reply({error:"Die Anfrage konnte gerade nicht verarbeitet werden."},503);}
+  }
   if(typeof body?.token!=="string"||! /^[a-f0-9]{64}$/.test(body.token))return reply({error:"Bitte melde dich an."},401);
   try{
     const {data:role,error:authError}=await db.rpc("academy_portal_role",{session_token:body.token});
     if(authError)throw authError;
+    const {data:isShared,error:sharedError}=role==="employee" ?
+      await db.rpc("portal_is_team_session",{portal_token:body.token}) : {data:false,error:null};
+    if(sharedError)throw sharedError;
+    if(body.action==="feedback_inbox"){
+      const {operation,entry}=body;
+      if(role!=="admin" && role!=="employee")return reply({error:"Melde dich für das Postfach an."},401);
+      if(!["access","list","create_link","revoke_link","suggest","review"].includes(operation) ||
+          !entry || typeof entry!=="object" || Array.isArray(entry) ||
+          (operation==="list" && (!Number.isInteger(entry.offset ?? 0) || entry.offset<0 || entry.offset>100000)) ||
+          (["revoke_link","suggest","review"].includes(operation) && (typeof entry.id!=="string" ||
+            !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(entry.id))) ||
+          (operation==="suggest" && entry.search!=null && (typeof entry.search!=="string" || entry.search.length>120)) ||
+          (operation==="review" && entry.appointmentId!=null && (!/^[a-f0-9]{32}$/.test(entry.appointmentId) || !Number.isInteger(entry.revision)))){
+        return reply({error:"Ungültige Meldungsanfrage."},400);
+      }
+      const {data,error}=await db.rpc("portal_feedback_inbox",{portal_token:body.token,op:operation,payload:entry});
+      if(error)throw error;
+      return data ? reply(data,data.error ? 409 : 200) : reply({error:"Für Olgas Postfach fehlt der Zugriff."},403);
+    }
     if(body.action==="appointments"){
       const {operation,entry}=body;
       if(role!=="employee" && role!=="admin")return reply({error:"Melde dich für die Terminliste an."},401);
@@ -27,7 +63,8 @@ Deno.serve(async request=>{
         return data ? reply(data,data.error ? 409 : 200) : reply({error:"Für diese Auswertung fehlt der Zugriff."},403);
       }
       if(!["list","save","confirm","get","status","sheet","tracker","backup_queue"].includes(operation) || !entry || typeof entry!=="object" || Array.isArray(entry) ||
-        (operation==="list" && (typeof entry.month!=="string" || !/^20[0-9]{2}-(0[1-9]|1[0-2])-01$/.test(entry.month) ||
+        (operation==="list" && (typeof entry.month!=="string" || (entry.month!=="" && !/^20[0-9]{2}-(0[1-9]|1[0-2])-01$/.test(entry.month)) ||
+          ["search","status","lead"].some(key=>entry[key]!=null && (typeof entry[key]!=="string" || entry[key].length>120)) ||
           !Number.isInteger(entry.offset ?? 0) || (entry.offset ?? 0)<0 || (entry.offset ?? 0)>100000)) ||
         (!["list","tracker","backup_queue"].includes(operation) && (typeof entry.id!=="string" || !/^[0-9a-f]{32}$/.test(entry.id))) ||
         (["sheet","status"].includes(operation) && (!Number.isInteger(entry.revision)||entry.revision<1)) ||
@@ -86,11 +123,13 @@ Deno.serve(async request=>{
         planner_id:operation==="link" ? plannerId : null,
       });
       if(error)throw error;
+      if(Array.isArray(data?.staff))data.staff=data.staff.filter((person:{name:string})=>person.name!=="Gina Portal");
       return data ? reply(data,data.error ? 409 : 200) : reply({error:"Bitte melde dich erneut an."},401);
     }
     if(body.action==="commission"){
-      const {operation,name,month,calendarId,eventId,googleToken}=body;
-      if(role!=="employee") return reply({error:"Melde dich mit deinem persönlichen Portal-Konto an, um deine Provision zu sehen."},401);
+      const {operation,name,month,calendarId,eventId,googleToken,personId}=body;
+      if(role!=="employee" || (isShared && operation==="list")) return reply({error:"Melde dich mit deinem persönlichen Portal-Konto an, um deine Provision zu sehen."},401);
+      if(isShared && (typeof personId!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(personId)))return reply({error:"Wähle zuerst den Terminierer aus."},409);
       if(operation==="profile" && name!=null) return reply({error:"Namen werden in der Mitarbeiterverwaltung geändert."},403);
       if(!["profile","list","reserve","record"].includes(operation) ||
          (operation==="list" && (typeof month!=="string" || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))) ||
@@ -99,8 +138,11 @@ Deno.serve(async request=>{
            typeof googleToken!=="string" || !googleToken.trim() || googleToken.length>4096))) {
         return reply({error:"Ungültige Provisionsanfrage."},400);
       }
-      async function commission(subOperation: string, values = {}) {
-        const {data,error}=await db.rpc("portal_commission",{portal_token:body.token,operation:subOperation,...values});
+      async function commission(subOperation: string, values: {booking_calendar_id?:string,booking_event_id?:string,verified_booked_at?:string,month_start?:string,profile_name?:string|null} = {}) {
+        const {data,error}=isShared ? await db.rpc("portal_shared_commission",{
+          portal_token:body.token,op:subOperation,employee:personId,
+          calendar_id:values.booking_calendar_id ?? null,event_id:values.booking_event_id ?? null,verified_at:values.verified_booked_at ?? null,
+        }) : await db.rpc("portal_commission",{portal_token:body.token,operation:subOperation,...values});
         if(error)throw error;
         return data;
       }
@@ -140,10 +182,11 @@ Deno.serve(async request=>{
       return data ? reply(data) : reply({error:"Deine Portal-Anmeldung ist abgelaufen."},401);
     }
     if(role!=="employee")return reply({error:"Bitte melde dich mit deinem persönlichen Portal-Konto an."},401);
-    if(body.action==="check")return reply({authorized:true});
+    if(body.action==="check")return reply({authorized:true,shared:isShared});
     if (body.action==="confirmation_signatures" || body.action==="save_confirmation_signature") {
       const signature=typeof body.signature==="string" ? body.signature.trim() : "";
       const saving=body.action==="save_confirmation_signature";
+      if(saving && isShared)return reply({error:"Signaturen sind an ein persönliches Mitarbeiterkonto gebunden."},403);
       if (saving && (!signature || signature.length>1500)) return reply({error:"Gib eine Signatur mit bis zu 1500 Zeichen ein."},400);
       const {data,error}=await db.rpc("portal_confirmation_signatures",{
         portal_token:body.token,new_signature:saving ? signature : null,
