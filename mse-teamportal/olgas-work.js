@@ -198,7 +198,7 @@
     finally{save.disabled=false;}
   };
   function setShareLink(token) {
-    const url=new URL("terminmeldung.html",location.href);
+    const url=new URL("https://terminmeldungen.github.io/");
     url.hash=token;
     byId("feedback-link").value=url.href;
     byId("feedback-generated").hidden=false;
