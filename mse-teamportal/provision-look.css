@@ -1,0 +1,48 @@
+.provision-page {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 70% 0%, #312012, #100c09 60%, #0d0b09 100%);
+}
+.provision-page .commission-panel {
+  padding: 0;
+  overflow: hidden;
+  border-color: #78542b;
+  box-shadow: 0 1.4rem 4rem #0008;
+}
+.commission-cover {
+  max-width: none;
+  margin: 0;
+  display: flex;
+  align-items: flex-end;
+  min-height: clamp(14rem, 32vw, 29rem);
+  padding: clamp(1.15rem, 4vw, 3.2rem);
+  border-bottom: 1px solid #ba8747;
+  background-color: #26160a;
+  background-image:
+    linear-gradient(90deg, #130b04b8, #130b041c 62%, transparent),
+    linear-gradient(0deg, #1a1008cc, transparent 53%),
+    url("provision-schatzkammer.webp");
+  background-position: center, center, center 66%;
+  background-size: cover;
+}
+.commission-cover h1 {
+  margin: 0;
+  color: #fff0cf;
+  font: 500 clamp(2.15rem, 6vw, 4.7rem)/1.06 Georgia, serif;
+  text-shadow: 0 2px 18px #1a0d05, 0 3px 4px #1a0d05;
+}
+.commission-content {
+  padding: clamp(1rem, 3.3vw, 2rem);
+  background: linear-gradient(160deg, #201710, #15110e 52%);
+}
+.commission-content .confirmation-card {
+  background: #211a14;
+  border-color: #77542f;
+}
+.commission-content .commission-heading { justify-content: flex-start; }
+.commission-content .commission-month label { color: #ffebcb; }
+@media (max-width: 39rem) {
+  .commission-cover {
+    min-height: 15rem;
+    background-position: center, center, 72% 62%;
+  }
+}

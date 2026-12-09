@@ -5,18 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Provision · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
+<link rel="stylesheet" href="provision-look.css?v=1">
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style>
 <script src="portal-access.js?v=5" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
 <script src="provision.js?v=5" defer></script>
 </head>
-<body>
+<body class="provision-page">
 <p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="terminliste.html">Terminliste</a><a href="arbeitsplan.html">Arbeitsplan</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a></nav></header>
 <main>
 <section id="commission-panel" class="panel commission-panel" aria-labelledby="commission-title">
-  <div class="commission-heading">
+  <header class="commission-cover">
     <h1 id="commission-title">Meine Provision</h1>
+  </header>
+  <div class="commission-content">
+  <div class="commission-heading">
     <div class="commission-month">
       <label>Monat <input id="commission-month" type="month"></label>
       <button id="commission-reload" class="secondary" type="button">Aktualisieren</button>
@@ -62,6 +66,7 @@
       </dl>
       <p class="muted">Danach je 20 weitere Termine 50 € mehr. Es gilt der Betrag der höchsten erreichten Stufe.</p>
     </details>
+  </div>
   </div>
 </section>
 </main>
