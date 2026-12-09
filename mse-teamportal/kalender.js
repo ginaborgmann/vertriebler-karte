@@ -1458,10 +1458,12 @@ function syncBooking() {
   const commissionDone=Boolean(bookingDraft?.commissionRecorded);
   byId("booking-permission").hidden = valid || commissionDone;
   byId("booking-sheet-permission").hidden = table || Boolean(bookingDraft?.sheetRecorded);
-  byId("booking-save").disabled = bookingSaving || (!valid && !commissionDone) || (!table && !bookingDraft?.sheetRecorded);
-  byId("booking-save").textContent=bookingDraft?.sheetRecorded ?
-    commissionDone ? "Offene Bestätigung speichern" : "Provision und Bestätigung erfassen" :
-    bookingDraft?.saved ? "Tabelleneintrag erneut versuchen" : "Termin speichern";
+  const saved=Boolean(bookingDraft?.saved);
+  const sheetDone=Boolean(bookingDraft?.sheetRecorded);
+  const canContinue=saved ? (!commissionDone && valid) || (!sheetDone && table) || (commissionDone && sheetDone) : valid && table;
+  byId("booking-save").disabled = bookingSaving || !canContinue;
+  byId("booking-save").textContent=saved ?
+    commissionDone && sheetDone ? "Offene Bestätigung speichern" : "Offene Einträge erneut versuchen" : "Termin speichern";
   byId("booking-save").formNoValidate=Boolean(bookingDraft?.saved);
   byId("booking-cancel").disabled = bookingSaving;
 }
@@ -1850,10 +1852,10 @@ bookingForm.onsubmit=async event=>{
   if (bookingSaving || !bookingDraft) return;
   const draft=bookingDraft;
   const tableToken=bookingSheetToken();
-  if (!tableToken && !draft.sheetRecorded) {syncBooking();bookingStatus("Verbinde zuerst die Terminierungstabelle.");return;}
   const accessToken=bookingToken();
-  if (!accessToken && !draft.commissionRecorded) {syncBooking();bookingStatus("Bitte erteile den Kalender-Schreibzugriff erneut.");return;}
-  if (draft.saved) {await finishBookingSheet(draft,tableToken,accessToken);return;}
+  if (draft.saved) {await finishBooking(draft,tableToken,accessToken);return;}
+  if (!tableToken) {syncBooking();bookingStatus("Verbinde zuerst die Terminierungstabelle.");return;}
+  if (!accessToken) {syncBooking();bookingStatus("Bitte erteile den Kalender-Schreibzugriff erneut.");return;}
   const fields=new FormData(bookingForm);
   if (!bookingSheetLeadSources.includes(fields.get("leadSource"))) {bookingStatus("Wähle die Leadquelle aus.");return;}
   if (verifiedAddress!==addressKey(fields) && !(fields.get("manualAddress") && !manualAddressLabel.hidden)) {
@@ -1917,7 +1919,7 @@ bookingForm.onsubmit=async event=>{
     weekCache.clear();
     pendingWeeks.clear();
     if (selectedCalendar?.id===draft.calendar.id) loadWeek();
-    await finishBookingSheet(draft,tableToken,accessToken);
+    await finishBooking(draft,tableToken,accessToken);
   } catch(error) {
     if (error.httpStatus===401) {
       bookingWrite=null;
@@ -1928,38 +1930,45 @@ bookingForm.onsubmit=async event=>{
 };
 
 
-async function finishBookingSheet(draft,tableToken,accessToken) {
+async function finishBooking(draft,tableToken,accessToken) {
   bookingSaving=true;
   syncBooking();
+  bookingStatus("Termin im Kalender gespeichert. Provision und Tabelle werden abgeglichen …");
   const {data,values}=draft.saved;
   try {
-    if (!draft.sheetRecorded) {
-      bookingStatus("Termin im Kalender gespeichert. Die Tabellenzeile wird eingetragen …");
-      await appendBookingSheetRow(tableToken,draft.id,values);
-      draft.sheetRecorded=true;
-    }
-  } catch(error) {
-    bookingStatus("Der Kalendertermin ist gespeichert. "+bookingSheetProblem(error)+" Wiederhole hier nur den Tabelleneintrag.");
-    return;
-  } finally {bookingSaving=false;syncBooking();}
-  bookingSaving=true;
-  syncBooking();
-  try {
+    let commissionProblem="";
+    let sheetProblem="";
     if (!draft.commissionRecorded) {
-      bookingStatus("Der gespeicherte Termin wird für die Provision erfasst …");
-      try {
-        await window.portalCommission.request("record",{eventId:draft.id,googleToken:accessToken});
-        draft.commissionRecorded=true;
-      } catch(error) {
-        if (error.status===403) bookingWrite=null;
-        bookingStatus("Kalender und Tabelle sind gespeichert. Die Erfassung für die Provision ist noch offen. "+error.message);
-        return;
+      if (!accessToken) commissionProblem="Kalenderzugriff für die Provision erneut erlauben.";
+      else {
+        try {
+          await window.portalCommission.request("record",{eventId:draft.id,googleToken:accessToken});
+          draft.commissionRecorded=true;
+        } catch(error) {
+          if (error.status===403) bookingWrite=null;
+          commissionProblem="Provision noch offen. "+error.message;
+        }
       }
+    }
+    if (draft.commissionRecorded) byId("booking-success").textContent="Termin im Beraterkalender und für die Provision gespeichert.";
+    if (!draft.sheetRecorded) {
+      if (!tableToken) sheetProblem="Terminierungstabelle erneut verbinden.";
+      else {
+        try {
+          await appendBookingSheetRow(tableToken,draft.id,values);
+          draft.sheetRecorded=true;
+        } catch(error) { sheetProblem="Tabelleneintrag noch offen. "+bookingSheetProblem(error); }
+      }
+    }
+    if (commissionProblem || sheetProblem) {
+      bookingStatus((draft.commissionRecorded ? "Kalendertermin ist gespeichert und zählt für die Provision. " : "Kalendertermin ist gespeichert. ")+
+        [commissionProblem,sheetProblem].filter(Boolean).join(" ")+" Offene Einträge kannst du hier erneut versuchen.");
+      return;
     }
     byId("booking-success").textContent="Termin im Beraterkalender, in der Tabelle und für die Provision gespeichert.";
     try {await pendingRequest("save",draft.id,data);}
     catch {
-      bookingStatus("Termin und Tabelle sind gespeichert. Die offene Bestätigung konnte nicht gespeichert werden. Versuche es hier erneut.");
+      bookingStatus("Termin, Tabelle und Provision sind gespeichert. Die offene Bestätigung konnte nicht gespeichert werden. Versuche es hier erneut.");
       return;
     }
     prepareSavedBooking=()=>openConfirmationData(data,draft.id);

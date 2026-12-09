@@ -21,12 +21,21 @@ Deno.serve(async request=>{
       if(role!=="admin" && !(role==="employee" && operation==="directory")){
         return reply({error:"Melde dich für die Mitarbeiterverwaltung als Admin an."},401);
       }
-      if(!["list","directory","create","rename","link","reset_password"].includes(operation) ||
+      if(!["list","directory","create","rename","link","reset_password","delete"].includes(operation) ||
          (["create","rename"].includes(operation) && (typeof name!=="string" || name.trim().length>120 || !/\S+\s+\S+/.test(name.trim()))) ||
          (["create","reset_password"].includes(operation) && (typeof password!=="string" || password.length<6 || new TextEncoder().encode(password).length>72)) ||
-         (["rename","link","reset_password"].includes(operation) && (typeof personId!=="string" || !uuid.test(personId))) ||
+         (["rename","link","reset_password","delete"].includes(operation) && (typeof personId!=="string" || !uuid.test(personId))) ||
          (operation==="link" && (typeof plannerId!=="string" || !uuid.test(plannerId)))){
         return reply({error:"Prüfe Vor- und Nachnamen, Passwort oder Personenzuordnung."},400);
+      }
+      if(operation==="delete"){
+        const {data,error}=await db.rpc("employee_portal_request",{
+          request:{action:"admin_delete",token:body.token,employeeId:personId},
+        });
+        if(error)throw error;
+        if(data?.unauthorized)return reply({error:"Bitte melde dich erneut als Admin an."},401);
+        if(data?.error)return reply(data,409);
+        return reply({deleted:true});
       }
       if(operation==="reset_password"){
         const {data,error}=await db.rpc("portal_reset_employee_password",{
@@ -83,6 +92,13 @@ Deno.serve(async request=>{
         }
         const data=await commission("record",{booking_event_id:eventId,verified_booked_at:event.created});
         return data?.recorded ? reply(data) : reply({error:"Die Buchung konnte dem Provisionsmonat nicht zugeordnet werden."},409);
+      }
+      if(operation==="reserve"){
+        const profile=await commission("profile");
+        if(!profile)return reply({error:"Deine Portal-Anmeldung ist abgelaufen."},401);
+        if(!/\S+\s+\S+/.test(profile.name?.trim() ?? "")){
+          return reply({error:"Für die Terminbuchung muss ein Vor- und Nachname in der Mitarbeiterverwaltung hinterlegt sein."},409);
+        }
       }
       const values=operation==="list" ? {month_start:month+"-01"} :
         operation==="reserve" ? {booking_calendar_id:calendarId} : {profile_name:name?.trim() ?? null};

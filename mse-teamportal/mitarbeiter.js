@@ -58,6 +58,22 @@
     return details;
   }
 
+  function deleteAccount(person,nameInput) {
+    const button=Object.assign(document.createElement("button"),{
+      type:"button",textContent:"Konto löschen",className:"secondary staff-delete",
+    });
+    button.onclick=()=>{
+      const name=nameInput.defaultValue;
+      if (!window.confirm("Mitarbeiterkonto „"+name+"“ löschen? Der Login wird gesperrt und alle Geräte werden abgemeldet. Vorhandene Termine und Schichten bleiben erhalten.")) return;
+      run(button,async()=>{
+        await admin.workforce("delete",{personId:person.id});
+        await loadStaff();
+        return "Das Konto von „"+name+"“ wurde gelöscht.";
+      });
+    };
+    return button;
+  }
+
   async function loadStaff() {
     const {staff,planners}=await admin.workforce("list");
     const rows=staff.map(person=>{
@@ -86,7 +102,7 @@
           return "Der Name wurde als „"+name+"“ gespeichert.";
         },feedback);
       };
-      row.append(form,passwordReset(person,input));
+      row.append(form,passwordReset(person,input),deleteAccount(person,input));
       return row;
     });
     byId("staff-list").replaceChildren(...rows);
