@@ -18,6 +18,46 @@
     }
   }
 
+  function passwordReset(person,nameInput) {
+    const details=document.createElement("details");
+    details.className="staff-reset";
+    const summary=Object.assign(document.createElement("summary"),{textContent:"Passwort zurücksetzen"});
+    const hint=Object.assign(document.createElement("p"),{
+      className:"muted",textContent:"Das neue Passwort gilt für alle Portalbereiche. Das Konto wird auf allen Geräten abgemeldet.",
+    });
+    const form=document.createElement("form");
+    form.className="staff-form";
+    const label=Object.assign(document.createElement("label"),{textContent:"Neues Passwort"});
+    const password=Object.assign(document.createElement("input"),{
+      type:"password",autocomplete:"new-password",required:true,minLength:6,maxLength:72,
+    });
+    label.append(password);
+    const save=Object.assign(document.createElement("button"),{textContent:"Neues Passwort speichern",className:"secondary"});
+    const feedback=Object.assign(document.createElement("p"),{className:"muted"});
+    feedback.setAttribute("role","status");
+    form.append(label,save);
+    details.append(summary,hint,form,feedback);
+    details.ontoggle=()=>{
+      if (!details.open) {
+        form.reset();
+        feedback.textContent="";
+      }
+    };
+    form.onsubmit=event=>{
+      event.preventDefault();
+      if (new TextEncoder().encode(password.value).length>72) {
+        feedback.textContent="Das Passwort darf höchstens 72 Byte lang sein.";
+        return;
+      }
+      run(save,async()=>{
+        await admin.workforce("reset_password",{personId:person.id,password:password.value});
+        form.reset();
+        return "Neues Passwort für „"+nameInput.defaultValue+"“ gespeichert. Die bisherigen Sitzungen sind abgemeldet.";
+      },feedback);
+    };
+    return details;
+  }
+
   async function loadStaff() {
     const {staff,planners}=await admin.workforce("list");
     const rows=staff.map(person=>{
@@ -27,7 +67,7 @@
       const field=document.createElement("label");
       field.textContent="Vor- und Nachname";
       const input=Object.assign(document.createElement("input"),{
-        name:"name",value:person.name,required:true,maxLength:120,autocomplete:"off",
+        name:"name",defaultValue:person.name,value:person.name,required:true,maxLength:120,autocomplete:"off",
       });
       field.append(input);
       const save=Object.assign(document.createElement("button"),{textContent:"Name speichern",className:"secondary"});
@@ -39,13 +79,14 @@
         event.preventDefault();
         run(save,async()=>{
           const {name}=await admin.workforce("rename",{personId:person.id,name:input.value});
+          input.defaultValue=name;
           input.value=name;
           const option=[...linkForm.elements.personId.options].find(item=>item.value===person.id);
           if (option) option.textContent=name;
           return "Der Name wurde als „"+name+"“ gespeichert.";
         },feedback);
       };
-      row.append(form);
+      row.append(form,passwordReset(person,input));
       return row;
     });
     byId("staff-list").replaceChildren(...rows);

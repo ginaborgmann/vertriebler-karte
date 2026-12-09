@@ -21,12 +21,19 @@ Deno.serve(async request=>{
       if(role!=="admin" && !(role==="employee" && operation==="directory")){
         return reply({error:"Melde dich für die Mitarbeiterverwaltung als Admin an."},401);
       }
-      if(!["list","directory","create","rename","link"].includes(operation) ||
+      if(!["list","directory","create","rename","link","reset_password"].includes(operation) ||
          (["create","rename"].includes(operation) && (typeof name!=="string" || name.trim().length>120 || !/\S+\s+\S+/.test(name.trim()))) ||
-         (operation==="create" && (typeof password!=="string" || password.length<6 || new TextEncoder().encode(password).length>72)) ||
-         (["rename","link"].includes(operation) && (typeof personId!=="string" || !uuid.test(personId))) ||
+         (["create","reset_password"].includes(operation) && (typeof password!=="string" || password.length<6 || new TextEncoder().encode(password).length>72)) ||
+         (["rename","link","reset_password"].includes(operation) && (typeof personId!=="string" || !uuid.test(personId))) ||
          (operation==="link" && (typeof plannerId!=="string" || !uuid.test(plannerId)))){
         return reply({error:"Prüfe Vor- und Nachnamen, Passwort oder Personenzuordnung."},400);
+      }
+      if(operation==="reset_password"){
+        const {data,error}=await db.rpc("portal_reset_employee_password",{
+          portal_token:body.token,person_id:personId,new_password:password,
+        });
+        if(error)throw error;
+        return data ? reply(data,data.error ? 409 : 200) : reply({error:"Bitte melde dich erneut als Admin an."},401);
       }
       const {data,error}=await db.rpc("portal_workforce",{
         portal_token:body.token,operation,

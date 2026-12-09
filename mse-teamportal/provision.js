@@ -4,6 +4,8 @@ const byId=id=>document.getElementById(id);
 const dateFormatter=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"});
 let commissionRevision = 0;
 let commissionAdmin = window.portalAdmin.token();
+const employeeSignedIn=()=>Boolean(localStorage.getItem("employee_portal_session"));
+const personalView=()=>location.hash==="#persoenlich";
 const decimal=new Intl.NumberFormat("de-DE",{maximumFractionDigits:2});
 function rate(count,minutes) {return minutes>0 ? decimal.format(count*60/minutes) : "—";}
 function missingHours(count) {return count===1 ? "Bei einer Schicht fehlt eine Ist-Zeit." : "Bei "+count+" Schichten fehlen Ist-Zeiten.";}
@@ -57,11 +59,15 @@ function renderCommissionRows(result,admin) {
 async function loadCommissionDashboard() {
   const month=byId("commission-month").value;
   const revision=++commissionRevision;
-  const admin=commissionAdmin;
+  const admin=personalView() ? "" : commissionAdmin;
   const status=byId("commission-status");
   byId("commission-metrics").hidden=true;
   byId("commission-team").hidden=true;
   byId("commission-profile").hidden=true;
+  if (personalView() && !employeeSignedIn()) {
+    status.textContent="Melde dich mit deinem persönlichen Portal-Konto an, um deine Provision zu sehen.";
+    return;
+  }
   if (!month) {status.textContent="Wähle einen Monat aus.";return;}
   status.textContent="Provision wird geladen …";
   try {
@@ -87,6 +93,13 @@ async function loadCommissionDashboard() {
 function syncCommissionAdmin() {
   byId("commission-admin-login").hidden=Boolean(commissionAdmin);
   byId("commission-admin-logout").hidden=!commissionAdmin;
+  const personal=byId("commission-personal");
+  const signIn=!employeeSignedIn();
+  personal.href=signIn ? "anmelden.html?next=provision.html&view=personal" : "#persoenlich";
+  personal.textContent=signIn ? "Als Terminierer anmelden" : "Meine Provision";
+  personal.hidden=!commissionAdmin && !signIn || personalView() && !signIn;
+  byId("commission-team-view").hidden=!commissionAdmin || !personalView();
+  byId("commission-view").hidden=personal.hidden && byId("commission-team-view").hidden;
 }
 byId("commission-month").onchange=loadCommissionDashboard;
 byId("commission-reload").onclick=loadCommissionDashboard;
@@ -100,6 +113,7 @@ byId("commission-admin-login").onsubmit=async event=>{
   try {
     const auth=await window.portalCommission.adminLogin(form.elements.password.value);
     commissionAdmin=auth.token;
+    if (personalView()) history.replaceState(null,"",location.pathname+location.search);
     form.reset();
     syncCommissionAdmin();
     status.textContent="Teamübersicht aktiv.";
@@ -118,10 +132,12 @@ byId("commission-admin-logout").onclick=()=>{
 
 byId("commission-month").value=dateFormatter.format(new Date()).slice(0,7);
 syncCommissionAdmin();
-window.portalReady.then(ready=>{if(ready)loadCommissionDashboard();});
-window.addEventListener("focus",()=>{
+window.portalReady.then(ready=>{if(ready)refreshCommissionView();});
+function refreshCommissionView(){
   commissionAdmin=window.portalAdmin.token();
   syncCommissionAdmin();
   loadCommissionDashboard();
-});
+}
+window.addEventListener("focus",refreshCommissionView);
+window.addEventListener("hashchange",refreshCommissionView);
 })();

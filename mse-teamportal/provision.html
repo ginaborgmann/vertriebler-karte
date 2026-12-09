@@ -6,8 +6,8 @@
 <title>Provision · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style>
-<script src="portal-access.js?v=3" defer></script>
-<script src="provision.js?v=2" defer></script>
+<script src="portal-access.js?v=4" defer></script>
+<script src="provision.js?v=3" defer></script>
 </head>
 <body>
 <p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -24,6 +24,10 @@
   <p class="muted">Es zählen die über das Portal in diesem Monat angelegten Termine. Maßgeblich ist der Buchungstag, auch wenn der Termin später stattfindet.</p>
   <p class="muted">Die Quote teilt gebuchte Termine durch die erfassten Ist-Stunden aus dem Arbeitsplan. Es zählen Schichten mit Ist-Beginn und Ist-Ende. Angezeigte Stunden sind ohne Pausenabzug.</p>
   <p id="commission-status" role="status"></p>
+  <div id="commission-view" class="actions" hidden>
+    <a id="commission-personal" href="anmelden.html?next=provision.html&amp;view=personal">Als Terminierer anmelden</a>
+    <a id="commission-team-view" href="#">Zur Teamübersicht</a>
+  </div>
   <div id="commission-metrics" hidden>
     <div class="commission-cards">
       <article class="confirmation-card"><span>Gebuchte Termine</span><strong id="commission-count"></strong></article>
@@ -45,7 +49,7 @@
     <section id="commission-profile" class="confirmation-card" hidden>
       <h3>Mein Terminierername</h3>
       <p><strong id="commission-name"></strong></p>
-      <p class="muted">Der Name kommt aus deinem Mitarbeiterkonto.</p>
+      <p class="muted">Du bist mit deinem Portal-Konto angemeldet. Dieser Name wird bei neuen Terminen automatisch übernommen.</p>
     </section>
     <details class="confirmation-card">
       <summary>Provisionsstaffel</summary>

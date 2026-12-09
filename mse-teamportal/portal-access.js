@@ -7,7 +7,8 @@
   const token=()=>localStorage.getItem(key) || "";
   const adminToken=()=>sessionStorage.getItem(adminKey) || "";
   const clearAdmin=(expected=adminToken())=>{if(expected===adminToken())sessionStorage.removeItem(adminKey);};
-  const requested=new URLSearchParams(location.search).get("next");
+  const params=new URLSearchParams(location.search);
+  const requested=params.get("next");
   const next=pages.has(requested) ? requested : "index.html";
   const page=location.pathname.split("/").pop() || "index.html";
   async function post(name, body) {
@@ -93,7 +94,7 @@
       try {
         const {token:session}=await post("pausemanager",{action:"login",...Object.fromEntries(new FormData(form))});
         localStorage.setItem(key,session);
-        location.replace(next);
+        location.replace(next+(next==="provision.html" && params.get("view")==="personal" ? "#persoenlich" : ""));
       } catch(error) {status.textContent=error.message||"Anmeldung fehlgeschlagen.";}
       finally {button.disabled=false;}
     };
