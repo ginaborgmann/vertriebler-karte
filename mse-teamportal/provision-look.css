@@ -2,6 +2,12 @@
   min-height: 100vh;
   background: radial-gradient(ellipse at 70% 0%, #312012, #100c09 60%, #0d0b09 100%);
 }
+.provision-page::before { content: none; }
+.provision-page > header {
+  max-width: 76rem;
+  min-height: 0;
+  padding: 1.1rem 1rem .25rem;
+}
 .provision-page .commission-panel {
   padding: 0;
   overflow: hidden;
