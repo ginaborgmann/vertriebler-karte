@@ -15,10 +15,10 @@ Deno.serve(async request=>{
     if(body.action==="appointments"){
       const {operation,entry}=body;
       if(role!=="employee" && role!=="admin")return reply({error:"Melde dich für die Terminliste an."},401);
-      if(!["list","save","confirm","get","status","sheet"].includes(operation) || !entry || typeof entry!=="object" || Array.isArray(entry) ||
+      if(!["list","save","confirm","get","status","sheet","tracker","backup_queue"].includes(operation) || !entry || typeof entry!=="object" || Array.isArray(entry) ||
         (operation==="list" && (typeof entry.month!=="string" || !/^20[0-9]{2}-(0[1-9]|1[0-2])-01$/.test(entry.month) ||
           !Number.isInteger(entry.offset ?? 0) || (entry.offset ?? 0)<0 || (entry.offset ?? 0)>100000)) ||
-        (operation!=="list" && (typeof entry.id!=="string" || !/^[0-9a-f]{32}$/.test(entry.id))) ||
+        (!["list","tracker","backup_queue"].includes(operation) && (typeof entry.id!=="string" || !/^[0-9a-f]{32}$/.test(entry.id))) ||
         (["sheet","status"].includes(operation) && (!Number.isInteger(entry.revision)||entry.revision<1)) ||
         (operation==="save" && (typeof entry.day!=="string" || !/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(entry.day) ||
           typeof entry.time!=="string" || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(entry.time)))) {

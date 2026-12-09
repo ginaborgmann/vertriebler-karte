@@ -17,6 +17,7 @@
   let offset=0;
   let draftId="";
   let result;
+  let trackerRevision=0;
   const monthNow=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"}).format(new Date()).slice(0,7);
   const percent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1});
   const date=value=>value?.split("-").reverse().join(".") || "—";
@@ -38,11 +39,16 @@
     const owner=asAdmin ? window.portalAdmin.token() : staffLogin();
     const scope=asAdmin;
     byId("appointments-rows").replaceChildren();
+    byId("appointments-tracker").hidden=true;
+    byId("tracker-rows").replaceChildren();
+    trackerRevision++;
     byId("appointments-pages").hidden=true;
     workspace.hidden=true;
     result=null;
     if(!await window.portalReady || current!==revision)return;
     if(!showScope()){setStatus("");return;}
+    refreshTracker();
+    sheets.flush(scope);
     if(!month.value){setStatus("Wähle einen Buchungsmonat.");return;}
     setStatus("Termine werden geladen …");
     try {
@@ -76,11 +82,20 @@
   function buildRow(entry) {
     const row=document.createElement("tr");
     for(const text of [entry.scheduler,entry.adviser,entry.customer,entry.postal,entry.email,entry.phone,entry.lead_source,
-      date(entry.booked_day),date(entry.appointment_day),entry.appointment_time.slice(0,5),entry.note]){
+      date(entry.booked_day),date(entry.appointment_day),entry.appointment_time.slice(0,5)]){
       const cell=document.createElement("td");
       cell.textContent=text || "—";
       row.append(cell);
     }
+    const noteCell=document.createElement("td");
+    if(entry.note){
+      const details=Object.assign(document.createElement("details"),{className:"appointment-note"});
+      const summary=Object.assign(document.createElement("summary"),{textContent:"Notiz anzeigen"});
+      const content=Object.assign(document.createElement("p"),{textContent:entry.note});
+      details.append(summary,content);
+      noteCell.append(details);
+    }else noteCell.textContent="—";
+    row.append(noteCell);
     const state=document.createElement("td");
     if(asAdmin){
       const select=document.createElement("select");
@@ -95,48 +110,57 @@
       state.append(badge);
     }
     if(entry.confirmed_at)state.append(Object.assign(document.createElement("small"),{textContent:"E-Mail versendet"}));
-    const sync=document.createElement("td");
-    if(entry.sheet_revision>=entry.revision)sync.textContent="Synchronisiert";
-    else {
-      const button=Object.assign(document.createElement("button"),{type:"button",className:"secondary",textContent:"Übertragen"});
-      button.onclick=()=>syncRow(entry,button);
-      sync.append(button);
-    }
-    row.append(state,sync);
+    row.append(state);
     return row;
   }
 
-  async function syncRow(entry,button) {
+  async function refreshTracker() {
     const scope=asAdmin;
-    button.disabled=true;
+    const owner=scope ? window.portalAdmin.token() : staffLogin();
+    if(!owner)return;
+    const current=++trackerRevision;
     try {
-      if(!sheets.accessFor(scope))await sheets.authorize(scope);
-      await sheets.sync(await api("get",{id:entry.id},scope),scope);
-      await load();
-      setStatus("Termin in der November-Tabelle aktualisiert.");
-    } catch(error) {setStatus(error.message);}
-    finally {button.disabled=false;}
+      const data=await api("tracker",{},scope);
+      if(current!==trackerRevision || scope!==asAdmin || owner!==(scope ? window.portalAdmin.token() : staffLogin()))return;
+      const dateLabel=byId("tracker-date");
+      dateLabel.dateTime=data.day;
+      dateLabel.textContent=date(data.day);
+      for(const field of ["day","week","month","year"]) byId("tracker-"+field).textContent=data.totals[field] ?? "";
+      byId("tracker-year-card").hidden=!data.showYear;
+      byId("tracker-year-col").hidden=!data.showYear;
+      byId("tracker-team").hidden=!scope;
+      byId("tracker-rows").replaceChildren(...(scope ? data.rows : []).map(item=>{
+        const row=document.createElement("tr");
+        const name=document.createElement("th");
+        name.scope="row";
+        name.textContent=item.name;
+        row.append(name);
+        for(const key of (data.showYear ? ["day","week","month","year"] : ["day","week","month"])){
+          row.append(Object.assign(document.createElement("td"),{textContent:String(item[key])}));
+        }
+        return row;
+      }));
+      byId("appointments-tracker").hidden=false;
+    } catch(error) {
+      if(current===trackerRevision && [401,403].includes(error.status))byId("appointments-tracker").hidden=true;
+    }
   }
+
   async function changeStatus(entry,select) {
     const next=select.value;
     select.disabled=true;
     setStatus("Status wird gespeichert …");
-    let updated;
     try {
-      updated=await api("status",{id:entry.id,status:next,revision:entry.revision},true);
+      await api("status",{id:entry.id,status:next,revision:entry.revision},true);
     } catch(error) {
       select.value=entry.status;
       setStatus(error.message);
       select.disabled=false;
       return;
     }
-    let message="Status gespeichert.";
-    if(sheets.accessFor(true)){
-      try {await sheets.sync(updated,true);}
-      catch(error){message+=" Google-Tabelle noch offen. "+error.message;}
-    } else message+=" Der Tabellenabgleich ist noch offen.";
+    sheets.flush(true);
     await load();
-    setStatus(message);
+    setStatus("Status gespeichert.");
   }
 
   byId("appointments-add").onclick=()=>{
@@ -163,15 +187,11 @@
     try {
       await api("save",{...values,id:draftId,source:"manual"},scope);
       dialog.close();
-      let message="Termin gespeichert.";
-      if(sheets.accessFor(scope)){
-        try {await sheets.sync(await api("get",{id:draftId},scope),scope);}
-        catch(error){message+=" Google-Tabelle noch offen. "+error.message;}
-      }else message+=" Der Tabellenabgleich ist noch offen.";
+      sheets.flush(scope);
       month.value=monthNow;
       offset=0;
       await load();
-      setStatus(message);
+      setStatus("Termin gespeichert.");
     } catch(error) {feedback.textContent=error.message;}
     finally {controls.forEach(element=>{element.disabled=false;});}
   };
@@ -204,15 +224,6 @@
     } catch(error){feedback.textContent=error.message;}
     finally{button.disabled=false;}
   };
-  byId("appointments-sheet").onclick=async event=>{
-    const button=event.currentTarget;
-    button.disabled=true;
-    try {
-      await sheets.authorize(asAdmin);
-      setStatus("Google-Tabelle verbunden. Offene Zeilen können über „Übertragen“ abgeglichen werden.");
-    } catch(error){setStatus(error.message);}
-    finally{button.disabled=false;}
-  };
   byId("appointments-reload").onclick=load;
   month.onchange=()=>{offset=0;load();};
   byId("appointments-previous").onclick=()=>{offset=Math.max(0,offset-100);load();};
@@ -220,5 +231,12 @@
   window.addEventListener("portal-signin",()=>switchScope(false));
   window.addEventListener("storage",event=>{if(event.key==="employee_portal_session")load();});
   window.addEventListener("pageshow",event=>{if(event.persisted)load();});
+  const refreshVisible=()=>{
+    if(document.hidden)return;
+    refreshTracker();
+    sheets.flush(asAdmin);
+  };
+  window.addEventListener("focus",refreshVisible);
+  setInterval(refreshVisible,45000);
   load();
 })();

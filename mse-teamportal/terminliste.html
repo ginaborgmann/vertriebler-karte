@@ -5,13 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminliste · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
-<link rel="stylesheet" href="terminliste.css?v=1">
-<script src="https://accounts.google.com/gsi/client" defer></script>
-<script src="kalender-config.js?v=2" defer></script>
+<link rel="stylesheet" href="terminliste.css?v=2">
 <script src="portal-access.js?v=5" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
-<script src="terminliste-sheets.js?v=1" defer></script>
-<script src="terminliste.js?v=2" defer></script>
+<script src="terminliste-sheets.js?v=2" defer></script>
+<script src="terminliste.js?v=3" defer></script>
 </head>
 <body>
 <header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a><a href="provision.html">Meine Provision</a></nav></header>
@@ -39,10 +37,24 @@
     <p id="appointments-admin-status" role="status"></p>
   </form>
   <div id="appointments-workspace" hidden>
+    <section id="appointments-tracker" class="appointments-tracker" aria-labelledby="tracker-title" hidden>
+      <div class="tracker-heading"><h2 id="tracker-title">Termin-Tracker</h2><time id="tracker-date"></time></div>
+      <div class="appointment-metrics" aria-label="Erfasste Termine nach Zeitraum">
+        <p><span>Heute gesamt</span><strong id="tracker-day"></strong></p>
+        <p><span>Diese Woche</span><strong id="tracker-week"></strong></p>
+        <p><span>Diesen Monat</span><strong id="tracker-month"></strong></p>
+        <p id="tracker-year-card" hidden><span>Dieses Jahr</span><strong id="tracker-year"></strong></p>
+      </div>
+      <div id="tracker-team" class="tracker-team" hidden>
+        <table class="appointment-table">
+          <thead><tr><th scope="col">Terminiert von</th><th scope="col">Heute</th><th scope="col">Woche</th><th scope="col">Monat</th><th scope="col" id="tracker-year-col" hidden>Jahr</th></tr></thead>
+          <tbody id="tracker-rows"></tbody>
+        </table>
+      </div>
+    </section>
     <div class="appointment-toolbar">
       <label>Buchungsmonat <input id="appointments-month" type="month"></label>
       <button id="appointments-reload" class="secondary" type="button">Aktualisieren</button>
-      <button id="appointments-sheet" class="secondary" type="button">Google-Tabelle verbinden</button>
     </div>
     <div class="appointment-metrics" aria-label="Terminübersicht">
       <p><span>Terminiert</span><strong id="appointments-total"></strong></p>
@@ -52,7 +64,7 @@
     </div>
     <div class="appointment-scroll" tabindex="0" role="region" aria-label="Termintabelle">
       <table class="appointment-table">
-        <thead><tr><th scope="col">Terminiert von</th><th scope="col">Terminiert für</th><th scope="col">Name des Kunden</th><th scope="col">PLZ</th><th scope="col">E-Mail</th><th scope="col">Telefonnummer</th><th scope="col">Leadquelle</th><th scope="col">Wurde gelegt am</th><th scope="col">Soll stattfinden am</th><th scope="col">Uhrzeit</th><th scope="col">Notiz</th><th scope="col">Status</th><th scope="col">Google-Tabelle</th></tr></thead>
+        <thead><tr><th scope="col">Terminiert von</th><th scope="col">Terminiert für</th><th scope="col">Name des Kunden</th><th scope="col">PLZ</th><th scope="col">E-Mail</th><th scope="col">Telefonnummer</th><th scope="col">Leadquelle</th><th scope="col">Wurde gelegt am</th><th scope="col">Soll stattfinden am</th><th scope="col">Uhrzeit</th><th scope="col">Notiz</th><th scope="col">Status</th></tr></thead>
         <tbody id="appointments-rows"></tbody>
       </table>
     </div>

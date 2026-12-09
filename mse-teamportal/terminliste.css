@@ -22,3 +22,14 @@
 .inline-login{align-items:end}.inline-login button{align-self:end}
 #appointments-dialog{width:min(90vw,44rem);max-height:90vh}
 #appointments-dialog textarea{display:block;width:100%;resize:vertical}
+
+.appointment-table td:nth-child(11){min-width:8rem;white-space:normal}
+.appointment-note summary{width:max-content;color:var(--gold);cursor:pointer}
+.appointment-note p{white-space:pre-wrap;overflow-wrap:anywhere;max-width:20rem;margin:.5rem 0 0}
+.appointment-note:not([open]){width:max-content}
+.appointments-tracker{margin-top:1rem;padding:clamp(.65rem,2vw,1.15rem);border:1px solid #80613d77;border-radius:.85rem;background:#1f1810d9}
+.tracker-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.45rem;flex-wrap:wrap;margin-bottom:.65rem}
+.tracker-heading h2{margin:0}.tracker-heading time{color:var(--muted);font-size:.87rem}
+.tracker-team{overflow-x:auto;border:1px solid var(--line);border-radius:.65rem}
+.tracker-team .appointment-table td{min-width:4rem}
+.tracker-team .appointment-table :is(td,th):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}

@@ -15,7 +15,8 @@
   function accessFor(admin) {
     try {
       const session=JSON.parse(sessionStorage.getItem(key));
-      return session?.owner===credential(admin) && session.expires>Date.now()+5000 ? session.access : "";
+      const allowed=session?.owner && (session.owner===credential(admin) || (admin && window.portalAdmin.token() && session.owner===credential(false)));
+      return allowed && session.expires>Date.now()+5000 ? session.access : "";
     } catch {return "";}
   }
   async function google(path,access,body) {
@@ -117,22 +118,27 @@
     await write();
     await window.portalAppointments("sheet",{id:entry.id,revision:entry.revision},admin);
   }
-  function authorize(admin=false) {
-    if(!window.google?.accounts?.oauth2 || !window.calendarPlannerConfig?.clientId) {
-      return Promise.reject(Error("Google-Anmeldung konnte nicht geladen werden."));
-    }
-    return new Promise((resolve,reject)=>{
-      const client=window.google.accounts.oauth2.initTokenClient({
-        client_id:window.calendarPlannerConfig.clientId,scope,include_granted_scopes:false,
-        error_callback:()=>reject(Error("Google-Freigabe wurde abgebrochen.")),
-        callback:response=>{
-          if(!response.access_token){reject(Error("Google hat keinen Tabellenzugriff erteilt."));return;}
-          remember(response.access_token,response.expires_in,admin);
-          resolve();
-        },
-      });
-      client.requestAccessToken({prompt:"select_account"});
-    });
+  const pending=new Map();
+  function flush(admin=false) {
+    const access=accessFor(admin);
+    if(!access)return Promise.resolve();
+    if(pending.has(admin))return pending.get(admin);
+    const owner=credential(admin);
+    const work=(async()=>{
+      try {
+        const {rows}=await window.portalAppointments("backup_queue",{},admin);
+        for(const entry of rows){
+          if(owner!==credential(admin) || access!==accessFor(admin))break;
+          try {await sync(entry,admin,access);}
+          catch(error){if([401,403,429].includes(error.status))break;}
+        }
+      } catch {}
+    })().finally(()=>pending.delete(admin));
+    pending.set(admin,work);
+    return work;
   }
-  window.portalAppointmentSheet={remember,accessFor,sync,authorize};
+  function forget() {
+    try {if(accessFor(false))sessionStorage.removeItem(key);} catch {}
+  }
+  window.portalAppointmentSheet={scope,remember,flush,forget};
 })();
