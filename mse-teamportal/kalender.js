@@ -1460,7 +1460,7 @@ function syncBooking() {
   byId("booking-sheet-permission").hidden = table || Boolean(bookingDraft?.sheetRecorded);
   const saved=Boolean(bookingDraft?.saved);
   const sheetDone=Boolean(bookingDraft?.sheetRecorded);
-  const canContinue=saved ? (!commissionDone && valid) || (!sheetDone && table) || (commissionDone && sheetDone) : valid && table;
+  const canContinue=saved ? !bookingDraft.listSaved || (!commissionDone && valid) || (!sheetDone && table) || (commissionDone && sheetDone) : valid && table;
   byId("booking-save").disabled = bookingSaving || !canContinue;
   byId("booking-save").textContent=saved ?
     commissionDone && sheetDone ? "Offene Bestätigung speichern" : "Offene Einträge erneut versuchen" : "Termin speichern";
@@ -1724,7 +1724,6 @@ const bookingSheetId=2041443173;
 const bookingSheetBase="https://sheets.googleapis.com/v4/spreadsheets/1LPT0nyxTv8GC7clwi_Lcalu0FjL7rcTfmo-syvlRGjs";
 const bookingSheetTitle="'Terminierungstabelle ab November'";
 const bookingSheetLeadSources=["Website","DAA","Wattfox","Betterbusiness","Interlead","Leadnodes","Aroundhome","Sonstige"];
-const bookingSheetMarker="mse_portal_booking_id";
 let bookingSheetWrite=null;
 function bookingSheetToken() {
   return bookingSheetWrite && bookingSheetWrite.readToken===token && bookingSheetWrite.expires>Date.now()+5000 ? bookingSheetWrite.accessToken : "";
@@ -1778,45 +1777,6 @@ async function inspectBookingSheet(accessToken) {
   const response=await request(bookingSheetBase+"?"+params,{headers:{Authorization:"Bearer "+accessToken}});
   return nextBookingSheetRow(response.sheets?.[0]);
 }
-function sheetDateSerial(day) {
-  return Date.parse(day+"T00:00:00Z")/86400000+25569;
-}
-function sheetBookingValues(saved,body,fields,calendar) {
-  const start=new Date(saved.start?.dateTime || body.start.dateTime);
-  const created=new Date(saved.created || Date.now());
-  const [hours,minutes]=clock.format(start).split(":").map(Number);
-  const text=key=>String(fields.get(key) || "").trim();
-  return [text("sender"),adviserName(calendar),text("customer"),text("postal"),bookedCustomerPhone(text("customerPhone")),
-    text("leadSource"),sheetDateSerial(dateFormatter.format(created)),sheetDateSerial(dateFormatter.format(start)),
-    (hours*60+minutes)/1440,null,"Offen"];
-}
-async function appendBookingSheetRow(accessToken,id,values) {
-  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mse-booking:"+id));
-  const metadataId=(new DataView(digest).getUint32(0)%2147483646)+1;
-  const headers={Authorization:"Bearer "+accessToken};
-  async function alreadyWritten() {
-    try {
-      const entry=await request(bookingSheetBase+"/developerMetadata/"+metadataId,{headers});
-      if (entry.metadataKey===bookingSheetMarker && entry.metadataValue===id && entry.location?.sheetId===bookingSheetId) return true;
-      throw Error("Diese Termin-ID kollidiert mit einem anderen Tabelleneintrag.");
-    } catch(error) {
-      if (error.httpStatus===404) return false;
-      throw error;
-    }
-  }
-  if (await alreadyWritten()) return;
-  await inspectBookingSheet(accessToken);
-  const cells=values.map(value=>value===null ? {} : {userEnteredValue:typeof value==="number" ? {numberValue:value} : {stringValue:value}});
-  try {
-    await request(bookingSheetBase+":batchUpdate",{method:"POST",headers:{...headers,"Content-Type":"application/json"},
-      body:JSON.stringify({requests:[
-        {appendCells:{sheetId:bookingSheetId,rows:[{values:cells}],fields:"userEnteredValue"}},
-        {createDeveloperMetadata:{developerMetadata:{metadataId,metadataKey:bookingSheetMarker,metadataValue:id,location:{sheetId:bookingSheetId},visibility:"DOCUMENT"}}},
-      ]})});
-  } catch(error) {
-    if (!await alreadyWritten().catch(()=>false)) throw error;
-  }
-}
 byId("booking-sheet-permission").onclick=()=>{
   const readToken=token,button=byId("booking-sheet-permission");
   if (!readToken || !window.google?.accounts?.oauth2) {bookingStatus("Verbinde zuerst deinen Google-Kalender.");return;}
@@ -1837,6 +1797,7 @@ byId("booking-sheet-permission").onclick=()=>{
         await inspectBookingSheet(response.access_token);
         if (token!==readToken) {done("Die Google-Verbindung hat sich geändert. Verbinde die Tabelle erneut.");return;}
         bookingSheetWrite={readToken,accessToken:response.access_token,expires:Date.now()+Number(response.expires_in||3600)*1000};
+        window.portalAppointmentSheet.remember(response.access_token,response.expires_in);
         done("Terminierungstabelle verbunden. Du kannst den Termin speichern.");
       } catch(error) {done(bookingSheetProblem(error));}
     },
@@ -1914,7 +1875,7 @@ bookingForm.onsubmit=async event=>{
         if (!saved) throw error;
       }
     }
-    draft.saved={data:bookingConfirmationData(saved,body,fields,draft.calendar),values:sheetBookingValues(saved,body,fields,draft.calendar)};
+    draft.saved={data:bookingConfirmationData(saved,body,fields,draft.calendar)};
     byId("booking-success").textContent="Termin im Beraterkalender gespeichert.";
     weekCache.clear();
     pendingWeeks.clear();
@@ -1934,10 +1895,11 @@ async function finishBooking(draft,tableToken,accessToken) {
   bookingSaving=true;
   syncBooking();
   bookingStatus("Termin im Kalender gespeichert. Provision und Tabelle werden abgeglichen …");
-  const {data,values}=draft.saved;
+  const {data}=draft.saved;
   try {
     let commissionProblem="";
     let sheetProblem="";
+    let listProblem="";
     if (!draft.commissionRecorded) {
       if (!accessToken) commissionProblem="Kalenderzugriff für die Provision erneut erlauben.";
       else {
@@ -1950,25 +1912,32 @@ async function finishBooking(draft,tableToken,accessToken) {
         }
       }
     }
-    if (draft.commissionRecorded) byId("booking-success").textContent="Termin im Beraterkalender und für die Provision gespeichert.";
-    if (!draft.sheetRecorded) {
+    if (draft.commissionRecorded) byId("booking-success").textContent="Termin im Beraterkalender gespeichert.";
+    if (!draft.listSaved) {
+      try {
+        await window.portalAppointments("save",appointmentListEntry(draft.id,data,"calendar"));
+        draft.listSaved=true;
+      } catch(error) {listProblem="Terminliste noch offen. "+error.message;}
+    }
+    if (!draft.sheetRecorded && draft.listSaved) {
       if (!tableToken) sheetProblem="Terminierungstabelle erneut verbinden.";
       else {
         try {
-          await appendBookingSheetRow(tableToken,draft.id,values);
+          const row=await window.portalAppointments("get",{id:draft.id});
+          await window.portalAppointmentSheet.sync(row,false,tableToken);
           draft.sheetRecorded=true;
         } catch(error) { sheetProblem="Tabelleneintrag noch offen. "+bookingSheetProblem(error); }
       }
     }
-    if (commissionProblem || sheetProblem) {
-      bookingStatus((draft.commissionRecorded ? "Kalendertermin ist gespeichert und zählt für die Provision. " : "Kalendertermin ist gespeichert. ")+
-        [commissionProblem,sheetProblem].filter(Boolean).join(" ")+" Offene Einträge kannst du hier erneut versuchen.");
+    if (commissionProblem || sheetProblem || listProblem) {
+      bookingStatus((draft.listSaved ? "Kalendertermin steht in der Terminliste. " : "Kalendertermin ist gespeichert. ")+
+        [commissionProblem,listProblem,sheetProblem].filter(Boolean).join(" ")+" Offene Einträge kannst du hier erneut versuchen.");
       return;
     }
-    byId("booking-success").textContent="Termin im Beraterkalender, in der Tabelle und für die Provision gespeichert.";
+    byId("booking-success").textContent="Termin im Beraterkalender, in der Terminliste und in der November-Tabelle gespeichert.";
     try {await pendingRequest("save",draft.id,data);}
     catch {
-      bookingStatus("Termin, Tabelle und Provision sind gespeichert. Die offene Bestätigung konnte nicht gespeichert werden. Versuche es hier erneut.");
+      bookingStatus("Terminliste und November-Tabelle sind gespeichert. Die offene Bestätigung konnte nicht gespeichert werden. Versuche es hier erneut.");
       return;
     }
     prepareSavedBooking=()=>openConfirmationData(data,draft.id);
@@ -2310,7 +2279,7 @@ function fillConfirmationAdviser(calendar,meet) {
 function bookingContactProperties(fields) {
   const values = {};
   for (const [field,key] of [
-    ["salutation","mseCustomerSalutation"],["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],["schedulerId","mseSchedulerId"],["leadSource","mseLeadSource"],
+    ["salutation","mseCustomerSalutation"],["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["postal","msePostal"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],["schedulerId","mseSchedulerId"],["leadSource","mseLeadSource"],
   ]) {
     const value=String(fields.get(field) || "").trim();
     if (value) values[key]=value;
@@ -2340,8 +2309,14 @@ function eventContact(item) {
     (recipients ? guests.find(person=>person.email.toLowerCase()===recipients)?.displayName : "") || "").trim().slice(0,120);
   return {salutation:validSalutation(props.mseCustomerSalutation),customer,sender:String(props.mseBookedBy || "").trim().slice(0,120),
     senderId:String(props.mseSchedulerId || ""),
+    postal:[props.msePostal,item.location,item.summary].map(value=>String(value || "").match(/\b\d{5}\b/)?.[0]).find(Boolean) || "",
+    leadSource:String(props.mseLeadSource || ""),
     customerPhone:String(props.mseCustomerPhone || (rawPhone.replace(/\D/g,"").length>=7 ? rawPhone : "")).trim().slice(0,60),
     recipients};
+}
+function appointmentListEntry(id,data,source) {
+  return {id,source,customer:data.customer,email:data.recipients || "",phone:data.customerPhone || "",
+    adviser:data.adviser,postal:data.postal,lead:data.leadSource,day:data.date,time:data.time,note:data.note || ""};
 }
 function bookingConfirmationData(saved,body,fields,calendar) {
   const start=new Date(saved.start?.dateTime || body.start.dateTime);
@@ -2350,6 +2325,8 @@ function bookingConfirmationData(saved,body,fields,calendar) {
     customer:String(fields.get("customer") || contact.customer).trim(),
     sender:String(fields.get("sender") || contact.sender).trim(),
     senderId:String(fields.get("schedulerId") || contact.senderId || ""),
+    postal:String(fields.get("postal") || ""),leadSource:String(fields.get("leadSource") || ""),
+    note:String(fields.get("notes") || "").trim().slice(0,1000),
     customerPhone:bookedCustomerPhone(fields.get("customerPhone")) || contact.customerPhone,
     recipients:String(fields.get("customerEmail") || contact.recipients).trim(),
     date:dateFormatter.format(start),time:clock.format(start),
@@ -2371,6 +2348,8 @@ function openConfirmationData(data,pendingId) {
   const adviserCalendar=linkedConfirmationCalendar() || uniqueAdviserCalendar(data.adviser);
   setConfirmationAdviserEmail(adviserCalendar,data.adviserEmail);
   values.appointmentLocation.value=data.location || "";
+  values.postal.value=data.postal || String(data.location || "").match(/\b\d{5}\b/)?.[0] || "";
+  values.leadSource.value=data.leadSource || "";
   for (const name of ["customer","recipients","customerPhone","date","time"]) values[name].value=data[name] || values[name].defaultValue;
   values.sender.value=staffName(data.senderId,data.sender);
   byId("confirmation-event").value="";
@@ -2392,7 +2371,7 @@ function fillConfirmation() {
   const start=new Date(item.start.dateTime);
   confirmationAppointment={
     date:dateFormatter.format(start),time:clock.format(start),location:item.location || "",meet:item.hangoutLink || "",
-    calendarId:byId("confirmation-calendar").value,
+    calendarId:byId("confirmation-calendar").value,eventId:item.id,
   };
   const values=confirmationForm.elements;
   fillConfirmationAdviser(linkedConfirmationCalendar(),confirmationAppointment.meet);
@@ -2402,6 +2381,8 @@ function fillConfirmation() {
   const contact=eventContact(item);
   for (const field of ["customer","recipients","customerPhone"]) values[field].value=contact[field] || values[field].defaultValue;
   values.salutation.value=contact.salutation;
+  values.postal.value=contact.postal;
+  values.leadSource.value=contact.leadSource;
   confirmationAppointment.sender=contact.sender;
   confirmationAppointment.senderId=contact.senderId;
   values.sender.value=staffName(contact.senderId,contact.sender);
@@ -2508,6 +2489,7 @@ function confirmationRaw(to,bcc,subject,message,attachment) {
   return base64Text([...headers,...body].join("\r\n")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 }
 const confirmationFieldNames={
+  postal:"Kunden-PLZ",leadSource:"Leadquelle",
   salutation:"Anrede des Kunden",customer:"Kundenname",recipients:"E-Mail-Adresse des Kunden",date:"Datum",
   time:"Uhrzeit",sender:"Termin vereinbart von",adviser:"Berater",adviserSalutation:"Anrede des Beraters",
   adviserPhone:"Telefonnummer des Beraters",adviserEmail:"E-Mail-Adresse des Beraters",subject:"Betreff",message:"Nachricht",driveLink:"Google-Drive-Link",
@@ -2545,7 +2527,7 @@ function readConfirmation() {
   if (rawLink && !link) return confirmationFieldProblem(fields.driveLink,"Gib einen gültigen Google-Drive-Link ein.");
   const file=fields.attachment.files[0];
   const body=link && !message.includes(link) ? message+"\n\nUnterlagen: "+link : message;
-  return {to,bcc,subject,message:body,file};
+  return {to,bcc,subject,message:body,file,customerEmails:recipients.join(", ")};
 }
 function gmailSendProblem(error) {
   const status=error.httpStatus;
@@ -2579,6 +2561,45 @@ byId("confirmation-draft").onclick=()=>{
   if (draft.file) confirmationStatus("Bitte hänge die PDF im geöffneten Gmail-Entwurf manuell an.");
 };
 byId("confirmation-edit").addEventListener("invalid",()=>{byId("confirmation-edit").open=true;},true);
+const sentAppointmentUpdates=new Map();
+async function saveSentAppointment(entry) {
+  await window.portalAppointments("save",entry);
+  await window.portalAppointments("confirm",{id:entry.id,email:entry.email});
+  sentAppointmentUpdates.delete(entry.id);
+  byId("confirmation-list-retry").hidden=!sentAppointmentUpdates.size;
+  if(window.portalAppointmentSheet.accessFor(false)){
+    try {
+      const row=await window.portalAppointments("get",{id:entry.id});
+      await window.portalAppointmentSheet.sync(row);
+      return " Terminliste und November-Tabelle sind aktualisiert.";
+    } catch {return " In der Terminliste gespeichert. Der Tabellenabgleich ist noch offen.";}
+  }
+  return " In der Terminliste gespeichert. Der Tabellenabgleich ist noch offen.";
+}
+byId("confirmation-list-retry").onclick=async event=>{
+  const button=event.currentTarget;
+  button.disabled=true;
+  try {
+    let outcome="";
+    for(const entry of sentAppointmentUpdates.values())outcome=await saveSentAppointment(entry);
+    confirmationStatus("Bereits versendete Bestätigung erfasst."+outcome);
+  } catch(error){confirmationStatus("Erfassung noch offen. "+error.message);}
+  finally{button.disabled=false;}
+};
+async function sentAppointmentEntry(pending,draft) {
+  const values=confirmationForm.elements;
+  let id=pending?.id;
+  if(!id && confirmationAppointment?.eventId) {
+    const source=confirmationAppointment.calendarId+"/"+confirmationAppointment.eventId;
+    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(source));
+    id=Array.from(new Uint8Array(digest).subarray(0,16),byte=>byte.toString(16).padStart(2,"0")).join("");
+  }
+  const data={customer:values.customer.value.trim(),adviser:values.adviser.value.trim(),
+    postal:values.postal.value.trim(),leadSource:values.leadSource.value,
+    recipients:draft.customerEmails,customerPhone:bookedCustomerPhone(values.customerPhone.value),
+    date:values.date.value,time:values.time.value,note:confirmationAppointment?.note || ""};
+  return appointmentListEntry(id || crypto.randomUUID().replaceAll("-",""),data,"confirmation");
+}
 confirmationForm.onsubmit=async event=>{
   event.preventDefault();
   if (confirmationSending) return;
@@ -2615,18 +2636,26 @@ confirmationForm.onsubmit=async event=>{
         else if (pending.required) {confirmationStatus("Diese Bestätigung ist nicht mehr in der offenen Liste.");return;}
       } catch(error) {confirmationStatus(error.message);return;}
     }
+    const listEntry=await sentAppointmentEntry(pending,draft);
     confirmationStatus("Bestätigung für den Kunden und den Berater wird gesendet …");
     await request("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
       method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
       body:JSON.stringify({raw:confirmationRaw(draft.to,draft.bcc,draft.subject,draft.message,attachment)}),
     });
+    sentAppointmentUpdates.set(listEntry.id,listEntry);
+    let listMessage="";
+    try {listMessage=await saveSentAppointment(listEntry);}
+    catch {
+      listMessage=" Die Terminliste konnte nicht aktualisiert werden. Nutze „Terminliste erneut speichern“, ohne die E-Mail nochmals zu senden.";
+      byId("confirmation-list-retry").hidden=false;
+    }
     let queueProblem="";
     if (claimId) {
       try {await pendingRequest("complete",pending.id,undefined,claimId);activePendingConfirmation=null;}
       catch {queueProblem=" Der Teamstatus konnte nicht aktualisiert werden. Bitte vor einem erneuten Versand den Gmail-Ordner „Gesendet“ prüfen.";}
     }
     confirmationForm.elements.recipients.value="";
-    confirmationStatus("Terminbestätigung an Kunde und Berater gesendet."+queueProblem);
+    confirmationStatus("Terminbestätigung an Kunde und Berater gesendet."+listMessage+queueProblem);
   } catch(error) {
     if (error.httpStatus===401) gmailWrite=null;
     const problem=gmailSendProblem(error);

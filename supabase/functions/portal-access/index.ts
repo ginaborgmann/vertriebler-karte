@@ -12,6 +12,29 @@ Deno.serve(async request=>{
   try{
     const {data:role,error:authError}=await db.rpc("academy_portal_role",{session_token:body.token});
     if(authError)throw authError;
+    if(body.action==="appointments"){
+      const {operation,entry}=body;
+      if(role!=="employee" && role!=="admin")return reply({error:"Melde dich für die Terminliste an."},401);
+      if(!["list","save","confirm","get","status","sheet"].includes(operation) || !entry || typeof entry!=="object" || Array.isArray(entry) ||
+        (operation==="list" && (typeof entry.month!=="string" || !/^20[0-9]{2}-(0[1-9]|1[0-2])-01$/.test(entry.month) ||
+          !Number.isInteger(entry.offset ?? 0) || (entry.offset ?? 0)<0 || (entry.offset ?? 0)>100000)) ||
+        (operation!=="list" && (typeof entry.id!=="string" || !/^[0-9a-f]{32}$/.test(entry.id))) ||
+        (["sheet","status"].includes(operation) && (!Number.isInteger(entry.revision)||entry.revision<1)) ||
+        (operation==="save" && (typeof entry.day!=="string" || !/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(entry.day) ||
+          typeof entry.time!=="string" || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(entry.time)))) {
+        return reply({error:"Ungültige Angaben für die Terminliste."},400);
+      }
+      if(operation==="confirm" || operation==="save" && (entry.email || entry.source!=="calendar")){
+        if(typeof entry.email!=="string" || entry.email.length>400 ||
+          !entry.email.split(",").every((value:string)=>/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(value.trim()))){
+          return reply({error:"Gib eine gültige Kunden-E-Mail-Adresse ein."},400);
+        }
+      }
+      if(operation==="status" && role!=="admin")return reply({error:"Nur der Admin kann Terminergebnisse prüfen."},403);
+      const {data,error}=await db.rpc("portal_appointment_list",{portal_token:body.token,op:operation,arguments:entry});
+      if(error)throw error;
+      return data ? reply(data,data.error ? 409 : 200) : reply({error:"Für diesen Termin fehlt der Zugriff."},403);
+    }
     if(body.action==="admin_check"){
       return role==="admin" ? reply({authorized:true}) : reply({error:"Die Admin-Anmeldung ist abgelaufen."},401);
     }

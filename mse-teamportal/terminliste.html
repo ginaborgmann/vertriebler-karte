@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terminliste · My Solar Express</title>
+<link rel="stylesheet" href="kalender.css?v=34">
+<link rel="stylesheet" href="terminliste.css?v=1">
+<script src="https://accounts.google.com/gsi/client" defer></script>
+<script src="kalender-config.js?v=2" defer></script>
+<script src="portal-access.js?v=5" defer></script>
+<script src="portal-inline-login.js?v=1" defer></script>
+<script src="terminliste-sheets.js?v=1" defer></script>
+<script src="terminliste.js?v=1" defer></script>
+</head>
+<body>
+<header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a><a href="provision.html">Meine Provision</a></nav></header>
+<main class="appointment-list">
+<section class="panel">
+  <div class="appointment-head">
+    <div><h1>Terminliste</h1><p id="appointments-scope" class="muted">Deine vereinbarten Termine und ihre Ergebnisse</p></div>
+    <div class="actions">
+      <button id="appointments-add" type="button" hidden>+ Termin eintragen</button>
+      <button id="appointments-admin-toggle" type="button" class="secondary">Admin-Ansicht</button>
+    </div>
+  </div>
+  <section id="inline-account" class="confirmation-card" hidden>
+      <button id="inline-login-open" class="secondary" type="button" aria-controls="inline-login" aria-expanded="false">Mit dem Mitarbeiterkonto anmelden</button>
+      <form id="inline-login" class="fields inline-login" hidden>
+        <label>Name <input name="name" autocomplete="username" maxlength="120" required></label>
+        <label>Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Anmelden</button>
+        <p id="inline-login-status" role="status"></p>
+      </form>
+    </section>
+  <form id="appointments-admin" class="fields inline-login" hidden>
+    <label>Admin-Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Teamansicht öffnen</button>
+    <p id="appointments-admin-status" role="status"></p>
+  </form>
+  <div id="appointments-workspace" hidden>
+    <div class="appointment-toolbar">
+      <label>Buchungsmonat <input id="appointments-month" type="month"></label>
+      <button id="appointments-reload" class="secondary" type="button">Aktualisieren</button>
+      <button id="appointments-sheet" class="secondary" type="button">Google-Tabelle verbinden</button>
+    </div>
+    <div class="appointment-metrics" aria-label="Terminübersicht">
+      <p><span>Terminiert</span><strong id="appointments-total"></strong></p>
+      <p><span>Stattgefunden</span><strong id="appointments-completed"></strong></p>
+      <p><span>Noch offen</span><strong id="appointments-open"></strong></p>
+      <p><span>Quote</span><strong id="appointments-rate"></strong></p>
+    </div>
+    <div class="appointment-scroll" tabindex="0" role="region" aria-label="Termintabelle">
+      <table class="appointment-table">
+        <thead><tr><th scope="col">Terminiert von</th><th scope="col">Terminiert für</th><th scope="col">Name des Kunden</th><th scope="col">PLZ</th><th scope="col">E-Mail</th><th scope="col">Telefonnummer</th><th scope="col">Leadquelle</th><th scope="col">Wurde gelegt am</th><th scope="col">Soll stattfinden am</th><th scope="col">Uhrzeit</th><th scope="col">Notiz</th><th scope="col">Status</th><th scope="col">Google-Tabelle</th></tr></thead>
+        <tbody id="appointments-rows"></tbody>
+      </table>
+    </div>
+    <div class="appointment-pages" id="appointments-pages" hidden><button type="button" class="secondary" id="appointments-previous">Zurück</button><span id="appointments-page"></span><button type="button" class="secondary" id="appointments-next">Weiter</button></div>
+  </div>
+  <p id="appointments-status" role="status"></p>
+</section>
+</main>
+<dialog id="appointments-dialog" aria-labelledby="appointments-add-title">
+  <h2 id="appointments-add-title">Termin eintragen</h2>
+  <form id="appointments-form">
+    <div class="fields">
+      <label id="appointments-owner" hidden>Terminiert von <select name="employeeId"></select></label>
+      <label>Terminiert für <input name="adviser" maxlength="120" required></label>
+      <label>Vor- und Nachname des Kunden <input name="customer" maxlength="120" required autofocus></label>
+      <label>PLZ <input name="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
+      <label>E-Mail <input name="email" type="email" maxlength="160" required></label>
+      <label>Telefonnummer <input name="phone" type="tel" maxlength="60"></label>
+      <label>Leadquelle <select name="lead" required><option value="">Bitte auswählen</option><option>Website</option><option>DAA</option><option>Wattfox</option><option>Betterbusiness</option><option>Interlead</option><option>Leadnodes</option><option>Aroundhome</option><option>Sonstige</option></select></label>
+      <label>Soll stattfinden am <input name="day" type="date" required></label>
+      <label>Uhrzeit <input name="time" type="time" required></label>
+    </div>
+    <label>Notiz <textarea name="note" rows="3" maxlength="1000"></textarea></label>
+    <p id="appointments-form-status" role="status"></p>
+    <div class="actions"><button id="appointments-cancel" class="secondary" type="button">Abbrechen</button><button type="submit">Termin speichern</button></div>
+  </form>
+</dialog>
+</body>
+</html>

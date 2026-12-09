@@ -6,12 +6,13 @@
 <title>Provision · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style>
-<script src="portal-access.js?v=4" defer></script>
-<script src="provision.js?v=4" defer></script>
+<script src="portal-access.js?v=5" defer></script>
+<script src="portal-inline-login.js?v=1" defer></script>
+<script src="provision.js?v=5" defer></script>
 </head>
 <body>
 <p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
-<header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="arbeitsplan.html">Arbeitsplan</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a></nav></header>
+<header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="terminliste.html">Terminliste</a><a href="arbeitsplan.html">Arbeitsplan</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a></nav></header>
 <main>
 <section id="commission-panel" class="panel commission-panel" aria-labelledby="commission-title">
   <div class="commission-heading">
@@ -21,13 +22,23 @@
       <button id="commission-reload" class="secondary" type="button">Aktualisieren</button>
     </div>
   </div>
-  <p class="muted">Es zählen die über das Portal in diesem Monat angelegten Termine. Maßgeblich ist der Buchungstag, auch wenn der Termin später stattfindet.</p>
+  <p class="muted">Für die Provision zählen Termine, die in der Terminliste als „Stattgefunden“ markiert sind. Maßgeblich für den Monat ist der Buchungstag.</p>
   <p class="muted">Die Quote teilt gebuchte Termine durch die erfassten Ist-Stunden aus dem Arbeitsplan. Es zählen Schichten mit Ist-Beginn und Ist-Ende. Angezeigte Stunden sind ohne Pausenabzug.</p>
   <p id="commission-status" role="status"></p>
-  <p id="commission-login" hidden><a href="anmelden.html?next=provision.html">Mit dem Mitarbeiterkonto anmelden</a></p>
+<section id="inline-account" class="confirmation-card" hidden>
+      <button id="inline-login-open" class="secondary" type="button" aria-controls="inline-login" aria-expanded="false">Mit dem Mitarbeiterkonto anmelden</button>
+      <form id="inline-login" class="fields inline-login" hidden>
+        <label>Name <input name="name" autocomplete="username" maxlength="120" required></label>
+        <label>Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Anmelden</button>
+        <p id="inline-login-status" role="status"></p>
+      </form>
+    </section>
   <div id="commission-metrics" hidden>
     <div class="commission-cards">
       <article class="confirmation-card"><span>Gebuchte Termine</span><strong id="commission-count"></strong></article>
+      <article class="confirmation-card"><span>Stattgefunden</span><strong id="commission-completed"></strong></article>
+      <article class="confirmation-card"><span>Abschlussquote</span><strong id="commission-completion-rate"></strong></article>
       <article class="confirmation-card"><span>Erreichte Provision</span><strong id="commission-amount"></strong></article>
       <article class="confirmation-card"><span>Ist-Stunden</span><strong id="commission-hours"></strong></article>
       <article class="confirmation-card"><span>Termine je Stunde</span><strong id="commission-rate"></strong></article>

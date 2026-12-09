@@ -11,11 +11,12 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=65" defer></script>
-<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=3" defer></script>
+<script src="terminliste-sheets.js?v=1" defer></script>
+<script src="kalender.js?v=66" defer></script>
+<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=5" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
-<header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
+<header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="terminliste.html">Terminliste</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
 <main>
 <nav aria-label="Kalenderfunktionen" class="fields"><button id="calendar-mode" type="button" aria-pressed="true">Kalender und Fahrzeiten</button><button id="confirm-mode" type="button" class="secondary" aria-pressed="false">Terminbestätigung senden</button></nav>
 <section class="panel" id="calendar-connection">
@@ -45,6 +46,8 @@
 <label>Anrede<select name="salutation" required><option value="">Herr oder Frau auswählen</option><option>Herr</option><option>Frau</option></select></label>
 <label>Name des Kunden<input name="customer" maxlength="120" required></label>
 <label>E-Mail-Adresse des Kunden<input name="recipients" type="email" multiple required></label>
+<label>Kunden-PLZ<input name="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
+<label>Leadquelle<select name="leadSource" required><option value="">Bitte auswählen</option><option>Website</option><option>DAA</option><option>Wattfox</option><option>Betterbusiness</option><option>Interlead</option><option>Leadnodes</option><option>Aroundhome</option><option>Sonstige</option></select></label>
 <label>Datum<input name="date" type="date" required></label>
 <label>Uhrzeit<input name="time" type="time" required></label>
 <label>Termin vereinbart von<input name="sender" maxlength="120" readonly></label>
@@ -77,6 +80,7 @@
 <p id="confirmation-access" class="muted" aria-live="polite"></p>
 <div class="profile-actions"><button id="confirmation-authorize" type="button" class="secondary">Gmail-Versand erlauben</button><button id="confirmation-send" type="submit" disabled>Bestätigung senden</button><button id="confirmation-draft" type="button" class="secondary">Als Gmail-Entwurf öffnen</button></div>
 <p id="confirmation-status" role="status" tabindex="-1"></p>
+<button id="confirmation-list-retry" class="secondary" type="button" hidden>Terminliste erneut speichern</button>
 </section>
 </form>
 <details id="signature-panel" class="confirmation-card">

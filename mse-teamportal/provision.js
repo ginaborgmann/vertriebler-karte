@@ -16,23 +16,26 @@ function commissionTier(count) {
 }
 function renderCommission(own) {
   const count=own.count || 0;
+  const completed=own.completed || 0;
+  byId("commission-completed").textContent=String(completed);
+  byId("commission-completion-rate").textContent=count ? new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1}).format(completed/count) : "—";
   const minutes=own.workedMinutes || 0;
   const incomplete=own.missingActual || 0;
   byId("commission-hours").textContent=decimal.format(minutes/60);
   byId("commission-rate").textContent=rate(count,minutes);
   byId("commission-hours-status").textContent=incomplete ? missingHours(incomplete)+(minutes ? " Die Quote ist vorläufig." : "") :
     minutes ? "" : "Eine Quote erscheint, sobald Ist-Stunden im Arbeitsplan erfasst sind.";
-  const {amount,next}=commissionTier(count);
+  const {amount,next}=commissionTier(completed);
   byId("commission-count").textContent=String(count);
   byId("commission-amount").textContent=commissionMoney.format(amount);
-  byId("commission-next").textContent="Noch "+(next-count)+" bis "+commissionMoney.format(commissionTier(next).amount);
+  byId("commission-next").textContent="Noch "+(next-completed)+" bis "+commissionMoney.format(commissionTier(next).amount);
   const progress=byId("commission-progress");
   progress.max=next;
-  progress.value=count;
+  progress.value=completed;
 }
 const privateFields=[
   "commission-name","commission-count","commission-amount","commission-hours",
-  "commission-rate","commission-next","commission-hours-status",
+  "commission-rate","commission-next","commission-hours-status","commission-completed","commission-completion-rate",
 ];
 function hideCommission() {
   byId("commission-metrics").hidden=true;
@@ -47,7 +50,7 @@ async function loadCommissionDashboard() {
   hideCommission();
   if (!await window.portalReady || revision!==commissionRevision) return;
   const session=localStorage.getItem(sessionKey);
-  const login=byId("commission-login");
+  const login=byId("inline-account");
   const signIn=()=>{
     login.hidden=false;
     status.textContent="Melde dich an, um deine Provision zu sehen.";
@@ -78,6 +81,7 @@ byId("commission-month").value=dateFormatter.format(new Date()).slice(0,7);
 byId("commission-month").onchange=loadCommissionDashboard;
 byId("commission-reload").onclick=loadCommissionDashboard;
 window.addEventListener("focus",loadCommissionDashboard);
+window.addEventListener("portal-signin",loadCommissionDashboard);
 window.addEventListener("storage",event=>{if(event.key===sessionKey)loadCommissionDashboard();});
 window.addEventListener("pageshow",event=>{if(event.persisted)loadCommissionDashboard();});
 loadCommissionDashboard();

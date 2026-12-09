@@ -3,7 +3,7 @@
   const key="employee_portal_session";
   const adminKey="employee_portal_admin_session";
   const api="https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/";
-  const pages=new Set(["index.html","vertrieblerkarte.html","route.html","kalender.html","pause.html","akademie.html","arbeitsplan.html","provision.html","mitarbeiter.html"]);
+  const pages=new Set(["index.html","vertrieblerkarte.html","route.html","kalender.html","pause.html","akademie.html","arbeitsplan.html","provision.html","mitarbeiter.html","terminliste.html"]);
   const token=()=>localStorage.getItem(key) || "";
   const adminToken=()=>sessionStorage.getItem(adminKey) || "";
   const clearAdmin=(expected=adminToken())=>{if(expected===adminToken())sessionStorage.removeItem(adminKey);};
@@ -21,7 +21,9 @@
     }
     return result;
   }
+  const inlineSignIn=page==="provision.html" || page==="terminliste.html";
   function loginRedirect() {
+    if(inlineSignIn)return;
     location.replace("anmelden.html?next="+encodeURIComponent(page));
   }
   async function check() {
@@ -42,7 +44,7 @@
         if(error.status===401)clearAdmin(admin);
       }
     }
-    if(page==="mitarbeiter.html")return ready();
+    if(page==="mitarbeiter.html" || inlineSignIn)return ready();
     loginRedirect();
     return false;
   }
@@ -83,6 +85,18 @@
     adminLogin:window.portalAdmin.login,
     adminLogout:window.portalAdmin.logout,
   };
+  window.portalSession={
+    token,
+    async login(fields){
+      const {token:session}=await post("pausemanager",{action:"login",...fields});
+      localStorage.setItem(key,session);
+      return session;
+    },
+  };
+  window.portalAppointments=(operation,entry={},asAdmin=false)=>{
+    const session=asAdmin ? adminToken() : token();
+    return post("portal-access",{action:"appointments",token:session,operation,entry});
+  };
   const form=document.getElementById("portal-login");
   if (form) {
     form.onsubmit=async event=>{
@@ -92,8 +106,7 @@
       button.disabled=true;
       status.textContent="Anmeldung wird geprüft …";
       try {
-        const {token:session}=await post("pausemanager",{action:"login",...Object.fromEntries(new FormData(form))});
-        localStorage.setItem(key,session);
+        await window.portalSession.login(Object.fromEntries(new FormData(form)));
         location.replace(next+(next==="provision.html" && params.get("view")==="personal" ? "#persoenlich" : ""));
       } catch(error) {status.textContent=error.message||"Anmeldung fehlgeschlagen.";}
       finally {button.disabled=false;}
