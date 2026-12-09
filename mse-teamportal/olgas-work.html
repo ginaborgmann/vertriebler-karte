@@ -2,40 +2,31 @@
 <html lang="de">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Olgas Work · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=2">
-<script src="portal-access.js?v=6" defer></script>
-<script src="portal-inline-login.js?v=1" defer></script>
-<script src="olgas-work.js?v=4" defer></script>
+<title>Absagen · My Solar Express</title>
+<link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=3">
+<script src="portal-access.js?v=7" defer></script>
+<script src="olgas-work.js?v=5" defer></script>
 </head>
 <body class="feedback-page">
 <header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="terminliste.html">Terminliste</a></nav></header>
 <main>
 <section class="panel">
-  <h1>Olgas Work</h1>
+  <h1>Absagen</h1>
   <p class="muted">Absagen und Rückmeldungen der Vertriebler prüfen.</p>
   <p id="feedback-status" role="status"></p>
-  <section id="inline-account" class="confirmation-card" hidden>
-      <button id="inline-login-open" class="secondary" type="button" aria-controls="inline-login" aria-expanded="false">Mit dem Mitarbeiterkonto anmelden</button>
-      <form id="inline-login" class="fields inline-login" hidden>
-        <label>Name <input name="name" autocomplete="username" maxlength="120" required></label>
-        <label>Passwort <input name="password" type="password" autocomplete="current-password" required></label>
-        <button type="submit">Anmelden</button>
-        <p id="inline-login-status" role="status"></p>
-      </form>
-    </section>
-  <details id="feedback-admin" class="confirmation-card">
-    <summary>Admin anmelden</summary>
-    <form id="feedback-admin-form" class="fields">
-      <label>Admin-Passwort <input name="password" type="password" autocomplete="current-password" required></label>
-      <button>Anmelden</button>
-    </form>
-  </details>
+  <form id="feedback-admin-form" class="fields confirmation-card">
+    <label>Admin-Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Als Admin anmelden</button>
+  </form>
   <div id="feedback-inbox" hidden>
-    <div class="feedback-heading"><h2 id="feedback-list-title">Offene Meldungen</h2><div class="actions">
-      <label>Meldungen <select id="feedback-view"><option value="open">Offen</option><option value="unmatched">Ohne Zuordnung</option><option value="reviewed">Bearbeitet</option></select></label>
+    <div class="feedback-heading">
+      <div class="feedback-folders" role="group" aria-label="Meldungsordner">
+        <button id="feedback-folder-open" class="secondary" type="button" aria-pressed="true">Offene Meldungen</button>
+        <button id="feedback-folder-reviewed" class="secondary" type="button" aria-pressed="false">Erledigte Meldungen</button>
+      </div>
       <button id="feedback-reload" class="secondary" type="button">Aktualisieren</button>
-    </div></div>
+    </div>
+    <h2 id="feedback-list-title">Offene Meldungen</h2>
     <details id="feedback-links" class="confirmation-card" hidden>
       <summary>Meldelink für alle Vertriebler</summary>
       <p class="muted">Diesen Link kannst du an alle Vertriebler weitergeben. Er öffnet nur den Fragebogen.</p>

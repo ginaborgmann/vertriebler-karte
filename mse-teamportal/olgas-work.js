@@ -3,22 +3,21 @@
   const byId=id=>document.getElementById(id);
   const status=byId("feedback-status");
   const inbox=byId("feedback-inbox");
-  const adminPanel=byId("feedback-admin");
   const adminForm=byId("feedback-admin-form");
   const dialog=byId("feedback-review");
   const review=byId("feedback-review-form");
   const search=byId("feedback-search-form");
   const reviewStatus=byId("feedback-review-status");
   const stageSet=["Abgesagt","Nicht erschienen","Verschoben"];
-  let preferAdmin=Boolean(window.portalAdmin.token());
   let current;
   let suggestions=[];
   let offset=0;
-  const view=byId("feedback-view");
+  let view="open";
+  const folders={open:"Offene Meldungen",reviewed:"Erledigte Meldungen"};
   let busy=false;
   let version=0;
   let suggestionsVersion=0;
-  const get=(operation,entry={})=>window.portalFeedback(operation,entry,preferAdmin);
+  const get=(operation,entry={})=>window.portalFeedback(operation,entry,true);
   const date=value=>value ? value.split("T")[0].split("-").reverse().join(".") : "";
   const receivedDate=new Intl.DateTimeFormat("de-DE",{dateStyle:"short",timeStyle:"short",timeZone:"Europe/Berlin"});
   const node=(tag,text,className="")=>Object.assign(document.createElement(tag),{textContent:text,className});
@@ -27,40 +26,39 @@
   async function load() {
     const currentVersion=++version;
     inbox.hidden=true;
-    if(!await window.portalReady || currentVersion!==version)return;
-    const token=preferAdmin ? window.portalAdmin.token() : window.portalSession.token();
+    const token=window.portalAdmin.token();
     if(!token){
-      byId("inline-account").hidden=false;
-      status.textContent="Für das Postfach ist Olgas Anmeldung oder ein Admin-Zugang nötig.";
+      adminForm.hidden=false;
+      status.textContent="";
       return;
     }
     try {
-      const access=await get("access");
+      const result=await get("list",{offset,view});
       if(currentVersion!==version)return;
-      if(!access.canReview){
-        byId("inline-account").hidden=false;
-        status.textContent="Dieses Konto hat keinen Zugriff auf das Postfach.";
-        return;
+      if(offset>0 && result.reports.length===0){
+        offset=Math.max(0,offset-40);
+        return load();
       }
-      const result=await get("list",{offset,view:view.value});
-      if(currentVersion!==version)return;
-      byId("inline-account").hidden=true;
-      adminPanel.hidden=result.admin;
-      byId("feedback-links").hidden=!result.admin;
-      byId("feedback-list-title").textContent=({open:"Offene Meldungen",unmatched:"Ohne Zuordnung",reviewed:"Bearbeitete Meldungen"}[view.value])+" ("+result.total+")";
+      adminForm.hidden=true;
+      byId("feedback-links").hidden=false;
+      byId("feedback-list-title").textContent=folders[view]+" ("+result.total+")";
       byId("feedback-reports").replaceChildren(...result.reports.map(renderReport));
       byId("feedback-link-list").replaceChildren(...result.links.map(renderLink));
       byId("feedback-pagination").hidden=result.total<=40;
       byId("feedback-prev").disabled=offset===0;
       byId("feedback-next").disabled=offset+40>=result.total;
       inbox.hidden=false;
-      status.textContent=result.total ? "" : "In dieser Ansicht gibt es gerade keine Meldungen.";
+      status.textContent=result.total ? "" : "In diesem Ordner liegen gerade keine Meldungen.";
     } catch(error) {
       if(currentVersion!==version)return;
-      if(error.status===401){
-        if(preferAdmin)window.portalAdmin.clear(token);
-        preferAdmin=false;
-        byId("inline-account").hidden=false;
+      if(error.status===401 || error.status===403){
+        window.portalAdmin.clear(token);
+        adminForm.hidden=false;
+        byId("feedback-reports").replaceChildren();
+        byId("feedback-link-list").replaceChildren();
+        byId("feedback-generated").hidden=true;
+        byId("feedback-link").value="";
+        if(dialog.open)dialog.close();
       }
       status.textContent=error.message;
     }
@@ -76,7 +74,29 @@
     if(report.hasScreenshot)reason.append(node("small","Screenshot angehängt"));
     const action=node("td","");
     if(report.appointment_id)action.append(node("strong",report.outcome),button("Ansehen",()=>openReport(report)));
-    else action.append(button(report.reviewed_at ? "Erneut prüfen" : "Prüfen",()=>openReport(report)));
+    else {
+      const controls=node("div","","feedback-row-actions");
+      controls.append(button(report.reviewed_at ? "Erneut prüfen" : "Prüfen",()=>openReport(report)));
+      if(!report.reviewed_at){
+        const done=button("✓",async event=>{
+          const trigger=event.currentTarget;
+          trigger.disabled=true;
+          try {
+            await get("review",{id:report.id,appointmentId:null});
+            await load();
+            if(!inbox.hidden)status.textContent="Meldung nach „Erledigte Meldungen“ verschoben.";
+          } catch(error){
+            if(error.status===401 || error.status===403)await load();
+            else status.textContent=error.message;
+          } finally {trigger.disabled=false;}
+        });
+        done.classList.add("feedback-done");
+        done.setAttribute("aria-label","Meldung zu "+report.customer+" als erledigt markieren");
+        done.title="Als erledigt markieren";
+        controls.append(done);
+      }
+      action.append(controls);
+    }
     row.append(node("td",received),node("td",report.adviser),customer,reason,action);
     return row;
   }
@@ -172,7 +192,7 @@
         revision:item?.revision,status:item ? review.elements.status.value : null});
       dialog.close();
       await load();
-      status.textContent=item ? "Das Terminergebnis steht jetzt in der Terminliste." : "Die Meldung wurde ohne Zuordnung abgelegt.";
+      status.textContent=item ? "Das Terminergebnis steht jetzt in der Terminliste." : "Die Meldung wurde ohne Zuordnung nach „Erledigte Meldungen“ verschoben.";
     } catch(error){reviewStatus.textContent=error.message;}
     finally{busy=false;controls.forEach(control=>{control.disabled=false;});}
   }
@@ -191,7 +211,6 @@
     save.disabled=true;
     try {
       await window.portalAdmin.login(adminForm.elements.password.value);
-      preferAdmin=true;
       adminForm.reset();
       await load();
     } catch(error){status.textContent=error.message;}
@@ -220,9 +239,17 @@
     catch{field.select();status.textContent="Der Link ist zum Kopieren markiert.";}
   };
   byId("feedback-reload").onclick=load;
-  view.onchange=()=>{offset=0;load();};
+  for(const key of Object.keys(folders)){
+    byId("feedback-folder-"+key).onclick=()=>{
+      if(view===key)return;
+      view=key;
+      offset=0;
+      for(const folder of Object.keys(folders))byId("feedback-folder-"+folder).setAttribute("aria-pressed",String(folder===key));
+      load();
+    };
+  }
   byId("feedback-prev").onclick=()=>{offset=Math.max(0,offset-40);load();};
   byId("feedback-next").onclick=()=>{offset+=40;load();};
-  window.addEventListener("portal-signin",()=>{preferAdmin=false;offset=0;load();});
+  window.addEventListener("pageshow",event=>{if(event.persisted)load();});
   load();
 })();

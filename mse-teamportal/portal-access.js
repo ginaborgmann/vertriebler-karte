@@ -25,7 +25,7 @@
     }
     return result;
   }
-  const inlineSignIn=page==="provision.html";
+  const inlineSignIn=page==="provision.html" || page==="olgas-work.html";
   function loginRedirect() {
     if(inlineSignIn)return;
     location.replace("anmelden.html?next="+encodeURIComponent(page));

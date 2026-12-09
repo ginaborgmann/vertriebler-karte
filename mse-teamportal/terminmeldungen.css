@@ -24,3 +24,10 @@
 .feedback-table small{display:block;color:var(--muted)}
 #feedback-attachment{margin:.65rem 0 1rem}
 #feedback-image{display:block;max-width:100%;max-height:22rem;object-fit:contain;border:1px solid var(--line);border-radius:.45rem}
+
+.feedback-page [hidden]{display:none!important}
+.feedback-folders,.feedback-row-actions{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.feedback-folders button[aria-pressed="true"]{border-color:#f6cb86;background:#47301c;color:#fff4e6}
+.feedback-row-actions{flex-wrap:nowrap}
+.feedback-row-actions .feedback-done{min-width:2.55rem;padding:.3rem .6rem;color:#cfeebb;border-color:#637c51;font-size:1.15rem}
+.feedback-row-actions .feedback-done:hover{background:#30442d}
