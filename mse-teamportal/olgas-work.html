@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=1">
 <script src="portal-access.js?v=6" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
-<script src="olgas-work.js?v=1" defer></script>
+<script src="olgas-work.js?v=2" defer></script>
 </head>
 <body class="feedback-page">
 <header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="terminliste.html">Terminliste</a></nav></header>
@@ -32,7 +32,10 @@
     </form>
   </details>
   <div id="feedback-inbox" hidden>
-    <div class="feedback-heading"><h2>Offene Meldungen <span id="feedback-total"></span></h2><button id="feedback-reload" class="secondary" type="button">Aktualisieren</button></div>
+    <div class="feedback-heading"><h2 id="feedback-list-title">Offene Meldungen</h2><div class="actions">
+      <label>Meldungen <select id="feedback-view"><option value="open">Offen</option><option value="unmatched">Ohne Zuordnung</option></select></label>
+      <button id="feedback-reload" class="secondary" type="button">Aktualisieren</button>
+    </div></div>
     <details id="feedback-links" class="confirmation-card" hidden>
       <summary>Meldelinks für Vertriebler</summary>
       <form id="feedback-link-form" class="fields">

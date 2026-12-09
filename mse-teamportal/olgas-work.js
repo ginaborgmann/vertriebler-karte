@@ -14,6 +14,7 @@
   let current;
   let suggestions=[];
   let offset=0;
+  const view=byId("feedback-view");
   let busy=false;
   let version=0;
   let suggestionsVersion=0;
@@ -40,19 +41,19 @@
         status.textContent="Dieses Konto hat keinen Zugriff auf das Postfach.";
         return;
       }
-      const result=await get("list",{offset});
+      const result=await get("list",{offset,view:view.value});
       if(currentVersion!==version)return;
       byId("inline-account").hidden=true;
       adminPanel.hidden=result.admin;
       byId("feedback-links").hidden=!result.admin;
-      byId("feedback-total").textContent=String(result.total);
+      byId("feedback-list-title").textContent=(view.value==="open" ? "Offene Meldungen" : "Ohne Zuordnung")+" ("+result.total+")";
       byId("feedback-reports").replaceChildren(...result.reports.map(renderReport));
       byId("feedback-link-list").replaceChildren(...result.links.map(renderLink));
       byId("feedback-pagination").hidden=result.total<=40;
       byId("feedback-prev").disabled=offset===0;
       byId("feedback-next").disabled=offset+40>=result.total;
       inbox.hidden=false;
-      status.textContent=result.total ? "" : "Es gibt gerade keine offenen Meldungen.";
+      status.textContent=result.total ? "" : "In dieser Ansicht gibt es gerade keine Meldungen.";
     } catch(error) {
       if(currentVersion!==version)return;
       if(error.status===401){
@@ -180,6 +181,7 @@
     catch{field.select();status.textContent="Der Link ist zum Kopieren markiert.";}
   };
   byId("feedback-reload").onclick=load;
+  view.onchange=()=>{offset=0;load();};
   byId("feedback-prev").onclick=()=>{offset=Math.max(0,offset-40);load();};
   byId("feedback-next").onclick=()=>{offset+=40;load();};
   window.addEventListener("portal-signin",()=>{preferAdmin=false;offset=0;load();});
