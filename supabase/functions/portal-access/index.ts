@@ -15,6 +15,17 @@ Deno.serve(async request=>{
     if(body.action==="appointments"){
       const {operation,entry}=body;
       if(role!=="employee" && role!=="admin")return reply({error:"Melde dich für die Terminliste an."},401);
+      if(operation==="tracker_report" || operation==="tracker_visibility"){
+        const changing=operation==="tracker_visibility";
+        if(changing && role!=="admin")return reply({error:"Nur der Admin kann die Sichtbarkeit ändern."},403);
+        if(changing && (typeof entry?.id!=="string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(entry.id) ||
+            typeof entry.visible!=="boolean"))return reply({error:"Ungültige Auswahl für den Tracker."},400);
+        const {data,error}=await db.rpc("portal_appointment_tracker",{
+          portal_token:body.token,visibility:changing ? {id:entry.id,visible:entry.visible} : null,
+        });
+        if(error)throw error;
+        return data ? reply(data,data.error ? 409 : 200) : reply({error:"Für diese Auswertung fehlt der Zugriff."},403);
+      }
       if(!["list","save","confirm","get","status","sheet","tracker","backup_queue"].includes(operation) || !entry || typeof entry!=="object" || Array.isArray(entry) ||
         (operation==="list" && (typeof entry.month!=="string" || !/^20[0-9]{2}-(0[1-9]|1[0-2])-01$/.test(entry.month) ||
           !Number.isInteger(entry.offset ?? 0) || (entry.offset ?? 0)<0 || (entry.offset ?? 0)>100000)) ||

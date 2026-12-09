@@ -18,6 +18,10 @@
   let draftId="";
   let result;
   let trackerRevision=0;
+  let trackerData=null;
+  let settingsVersion="";
+  let savingVisibility=false;
+  const periods=["day","week","month","year"];
   const monthNow=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"}).format(new Date()).slice(0,7);
   const percent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1});
   const date=value=>value?.split("-").reverse().join(".") || "—";
@@ -40,7 +44,11 @@
     const scope=asAdmin;
     byId("appointments-rows").replaceChildren();
     byId("appointments-tracker").hidden=true;
-    byId("tracker-rows").replaceChildren();
+    for(const key of ["staff","adviser"])byId("tracker-"+key+"-rows").replaceChildren();
+    byId("tracker-settings-people").replaceChildren();
+    byId("tracker-settings").hidden=true;
+    trackerData=null;
+    settingsVersion="";
     trackerRevision++;
     byId("appointments-pages").hidden=true;
     workspace.hidden=true;
@@ -114,36 +122,80 @@
     return row;
   }
 
+  function renderGroup(key,items) {
+    const outcome=byId("tracker-"+key+"-outcome").value;
+    byId("tracker-"+key+"-hint").hidden=outcome!=="missed";
+    const count=(item,period)=>Number(item.stats[period]?.[outcome] ?? 0);
+    const sorted=[...items].sort((a,b)=>count(b,"day")-count(a,"day") || a.name.localeCompare(b.name,"de"));
+    byId("tracker-"+key+"-rows").replaceChildren(...sorted.map(item=>{
+      const row=document.createElement("tr");
+      const name=document.createElement("th");
+      name.scope="row";
+      name.textContent=item.name;
+      row.append(name);
+      for(const period of periods)row.append(Object.assign(document.createElement("td"),{textContent:String(count(item,period))}));
+      return row;
+    }));
+    byId("tracker-"+key+"-empty").hidden=sorted.length>0;
+  }
+  function renderVisibility(people,scope) {
+    const settings=byId("tracker-settings");
+    const options=byId("tracker-settings-people");
+    settings.hidden=!scope || !people.length;
+    const version=JSON.stringify(people);
+    if(version===settingsVersion || savingVisibility)return;
+    settingsVersion=version;
+    options.replaceChildren(...people.map(person=>{
+      const label=document.createElement("label");
+      const input=Object.assign(document.createElement("input"),{type:"checkbox",checked:person.visible});
+      input.onchange=async()=>{
+        const visible=input.checked;
+        const feedback=byId("tracker-settings-status");
+        const controls=[...options.querySelectorAll("input")];
+        controls.forEach(control=>{control.disabled=true;});
+        savingVisibility=true;
+        try {
+          await api("tracker_visibility",{id:person.id,visible},true);
+          feedback.textContent=person.name+" wird im Tracker "+(visible ? "angezeigt." : "ausgeblendet.");
+        } catch(error) {
+          input.checked=!visible;
+          feedback.textContent=error.message;
+        } finally {
+          savingVisibility=false;
+          controls.forEach(control=>{control.disabled=false;});
+          refreshTracker();
+        }
+      };
+      label.append(input,person.name);
+      return label;
+    }));
+  }
   async function refreshTracker() {
     const scope=asAdmin;
     const owner=scope ? window.portalAdmin.token() : staffLogin();
     if(!owner)return;
     const current=++trackerRevision;
     try {
-      const data=await api("tracker",{},scope);
+      const data=await api("tracker_report",{},scope);
       if(current!==trackerRevision || scope!==asAdmin || owner!==(scope ? window.portalAdmin.token() : staffLogin()))return;
+      trackerData=data;
       const dateLabel=byId("tracker-date");
       dateLabel.dateTime=data.day;
       dateLabel.textContent=date(data.day);
-      for(const field of ["day","week","month","year"]) byId("tracker-"+field).textContent=data.totals[field] ?? "";
+      for(const field of periods)byId("tracker-"+field).textContent=data.totals[field]?.all ?? 0;
       byId("tracker-year-card").hidden=!data.showYear;
-      byId("tracker-year-col").hidden=!data.showYear;
-      byId("tracker-team").hidden=!scope;
-      byId("tracker-rows").replaceChildren(...(scope ? data.rows : []).map(item=>{
-        const row=document.createElement("tr");
-        const name=document.createElement("th");
-        name.scope="row";
-        name.textContent=item.name;
-        row.append(name);
-        for(const key of (data.showYear ? ["day","week","month","year"] : ["day","week","month"])){
-          row.append(Object.assign(document.createElement("td"),{textContent:String(item[key])}));
-        }
-        return row;
-      }));
+      renderGroup("staff",data.staff);
+      renderGroup("adviser",data.advisers);
+      renderVisibility(data.settings,scope);
       byId("appointments-tracker").hidden=false;
     } catch(error) {
       if(current===trackerRevision && [401,403].includes(error.status))byId("appointments-tracker").hidden=true;
     }
+  }
+  for(const [key,property] of [["staff","staff"],["adviser","advisers"]]){
+    byId("tracker-"+key+"-outcome").onchange=()=>{
+      if(trackerData)renderGroup(key,trackerData[property]);
+    };
   }
 
   async function changeStatus(entry,select) {
@@ -200,6 +252,10 @@
   });
   const switchScope=admin=>{
     asAdmin=admin;
+    byId("tracker-staff").open=false;
+    byId("tracker-adviser").open=false;
+    byId("tracker-settings").open=false;
+    byId("tracker-settings-status").textContent="";
     offset=0;
     adminForm.hidden=true;
     load();

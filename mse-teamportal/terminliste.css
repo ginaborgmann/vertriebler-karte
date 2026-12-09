@@ -33,3 +33,13 @@
 .tracker-team{overflow-x:auto;border:1px solid var(--line);border-radius:.65rem}
 .tracker-team .appointment-table td{min-width:4rem}
 .tracker-team .appointment-table :is(td,th):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+
+.tracker-group{background:#18130e;border:1px solid #6b503454;border-radius:.65rem;margin-top:.5rem}
+.tracker-group>summary{cursor:pointer;padding:.65rem .82rem;color:#ffe0ae;font-weight:650}
+.tracker-group[open]>summary{border-bottom:1px solid #6b503454}
+.tracker-group-body{padding:.75rem .82rem}
+.tracker-group-body>label{display:flex;align-items:center;gap:.55rem;width:max-content;max-width:100%;margin-bottom:.65rem}
+.tracker-group-body .muted{margin:.45rem 0;font-size:.86rem}
+.tracker-settings-people{display:flex;flex-wrap:wrap;gap:.45rem}
+.tracker-settings-people label{display:flex;align-items:center;gap:.4rem;padding:.24rem .55rem;border:1px solid var(--line);border-radius:.5rem}
+.tracker-settings-people input[type=checkbox]{margin:0}
