@@ -18,7 +18,7 @@
       letter-spacing:-.045em; text-shadow:0 .15rem 1.3rem #000,0 .25rem 2.3rem #000 }
     h1 span { display:block; margin-top:.75rem; color:#ffdfaa; font:650 clamp(.78rem,2.5vw,1.2rem)/1.35 system-ui,sans-serif;
       letter-spacing:clamp(.08em,.9vw,.24em); text-transform:uppercase }
-    .menu { --menu-gap:clamp(.65rem,1.5vw,1.1rem); position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:var(--menu-gap) }
+    .menu { --menu-columns:5; --menu-gap:clamp(.65rem,1.5vw,1.1rem); position:relative; display:grid; grid-template-columns:repeat(var(--menu-columns),minmax(0,1fr)); gap:var(--menu-gap) }
     .menu-card {
       display:grid; grid-template-rows:auto minmax(2.4em,auto) 1fr; align-content:start;
       min-height:clamp(9rem,15vw,11rem); min-width:0; gap:.58rem; padding:clamp(.85rem,1.35vw,1.2rem);
@@ -39,17 +39,17 @@
       color:#ffdda7; font:700 .77rem/1 system-ui,sans-serif }
     .menu-title { align-self:center; font-size:clamp(1rem,1.8vw,1.27rem); letter-spacing:-.03em; line-height:1.16; font-weight:710; overflow-wrap:anywhere }
     .menu-description { font-size:.86rem; color:#e4e0d5; line-height:1.4; overflow-wrap:anywhere }
-    .menu-card-plan { grid-column:1 }
-    .menu-card-commission { grid-column:2 }
-    @media (min-width:54.01rem){
-      .menu-card-plan,.menu-card-commission { position:absolute; grid-column:auto; top:calc(100% + var(--menu-gap)); width:calc((100% - 4 * var(--menu-gap)) / 5) }
-      .menu-card-plan { left:0 }
-      .menu-card-commission { left:calc((100% + var(--menu-gap)) / 5) }
+    .menu-secondary{
+      grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--menu-columns),minmax(0,1fr));
+      grid-auto-rows:1fr;gap:var(--menu-gap);
     }
-    @media (max-width:54rem) { .menu { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+    @media (min-width:54.01rem){
+      .menu-secondary{position:absolute;inset-inline:0;top:calc(100% + var(--menu-gap));grid-column:auto}
+    }
+    @media (max-width:54rem) { .menu { --menu-columns:3 } }
     @media (max-width:36rem) {
       main { min-height:100svh; gap:1.8rem; padding-block:2.4rem 1.5rem }
-      .menu { grid-template-columns:repeat(2,minmax(0,1fr)) }
+      .menu { --menu-columns:2 }
       .menu-card { min-height:8.6rem; padding:.75rem }
       .menu-icon { width:2.25rem; height:2.25rem; font-size:1.2rem }
       .scene { background-position:center,56% center }
@@ -89,16 +89,18 @@
         <span class="menu-title">Terminierungs&shy;akademie</span>
         <span class="menu-description">Videos, Artikel und Lernmaterial</span>
       </a>
-      <a class="menu-card menu-card-plan" href="arbeitsplan.html">
-        <span class="menu-icon" aria-hidden="true">▤</span>
-        <span class="menu-title">Arbeitsplan</span>
-        <span class="menu-description">Monatsplan und Schichten ansehen</span>
-      </a>
-      <a class="menu-card menu-card-commission" href="provision.html">
-        <span class="menu-icon" aria-hidden="true">€</span>
-        <span class="menu-title">Provision</span>
-        <span class="menu-description">Termine und Monatsprovision ansehen</span>
-      </a>
+      <div class="menu-secondary">
+        <a class="menu-card" href="arbeitsplan.html">
+          <span class="menu-icon" aria-hidden="true">▤</span>
+          <span class="menu-title">Arbeitsplan</span>
+          <span class="menu-description">Monatsplan und Schichten ansehen</span>
+        </a>
+        <a class="menu-card" href="provision.html">
+          <span class="menu-icon" aria-hidden="true">€</span>
+          <span class="menu-title">Provision</span>
+          <span class="menu-description">Termine und Monatsprovision ansehen</span>
+        </a>
+      </div>
     </nav>
   </main>
 </body>
