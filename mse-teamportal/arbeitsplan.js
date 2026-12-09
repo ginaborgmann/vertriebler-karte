@@ -98,7 +98,8 @@ function controls() {
   byId("logout").hidden = !employee;
   byId("manage").textContent = adminToken ? "Admin abmelden" : "Admin";
   byId("add-shift").hidden = !adminToken;
-  byId("people-admin").hidden = !adminToken;
+  byId("people-admin").hidden = true;
+  if (byId("workforce-link")) byId("workforce-link").hidden = !adminToken;
   byId("drag-hint").hidden = !adminToken || marking;
   byId("person-calendar-field").hidden = !adminToken;
   if (!adminToken) selectedPerson = "";
@@ -687,10 +688,11 @@ async function submitLogin(event,admin) {
   button.disabled = true;
   status.textContent = "Anmeldung wird geprüft …";
   try {
-    const auth = await request(portal,{action:admin ? "admin_login" : "login",...Object.fromEntries(new FormData(form))});
+    const fields=Object.fromEntries(new FormData(form));
+    const auth = admin ? await window.portalAdmin.login(fields.password) : await request(portal,{action:"login",...fields});
     if (admin) {
       const data = await request(schedule,{action:"team",token:auth.token}).catch(async error=>{
-        await request(portal,{action:"logout",token:auth.token}).catch(()=>{});
+        await window.portalAdmin.logout(auth.token).catch(()=>{});
         throw error;
       });
       accounts = data.accounts.sort(comparePeople);
@@ -718,7 +720,7 @@ byId("manage").onclick = async () => {
   adminToken = "";
   accounts = [];
   if (editor.open) editor.close();
-  await Promise.all([loadPlan(),request(portal,{action:"logout",token}).catch(()=>{})]);
+  await Promise.all([loadPlan(),window.portalAdmin.logout(token).catch(()=>{})]);
 };
 byId("logout").onclick = async () => {
   const token = storedToken();
@@ -929,4 +931,15 @@ document.addEventListener("pointerdown",event=>{
 document.addEventListener("keydown",event=>{
   if (event.key==="Escape" && activeWeekMenu) { event.preventDefault(); closeWeekMenu(true); }
 });
-loadPlan();
+document.addEventListener("DOMContentLoaded",async()=>{
+  const current=window.portalAdmin.token();
+  if (current) {
+    try {
+      const data=await request(schedule,{action:"team",token:current});
+      accounts=data.accounts.sort(comparePeople);
+      adminToken=current;
+      renderPersonOptions();
+    } catch (error) {if(error.status===401)window.portalAdmin.clear(current);}
+  }
+  await loadPlan();
+});

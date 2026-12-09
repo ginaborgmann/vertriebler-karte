@@ -1308,46 +1308,39 @@ function syncBookingTitle() {
 }
 bookingForm.elements.customer.addEventListener("input",syncBookingTitle);
 bookingForm.elements.postal.addEventListener("input",syncBookingTitle);
-const schedulerStorageKey="mse.booking.schedulerNames";
-let savedSchedulers=[];
-let schedulerOperation=Promise.resolve();
-let legacySchedulers=[];
-try {
-  const stored=JSON.parse(localStorage.getItem(schedulerStorageKey) || "[]");
-  if (Array.isArray(stored)) legacySchedulers=stored.filter(name=>typeof name==="string" && name.trim() && name.trim().length<=120).slice(0,100);
-} catch {}
-function schedulerNames() {
-  const names=[commissionIdentity?.name,ownConfirmationSignature?.name,...confirmationSignatures.map(item=>item.name),...savedSchedulers].filter(Boolean);
-  return [...new Map(names.map(name=>[name.toLocaleLowerCase("de"),name])).values()].sort((a,b)=>a.localeCompare(b,"de"));
+let staffNames=new Map();
+let staffDirectoryRequest;
+function staffName(id,previous="") {
+  return staffNames.get(id) || previous || commissionIdentity?.name || ownConfirmationSignature?.name || "";
 }
-function syncTeamSchedulers(names=[]) {
-  const request=schedulerOperation.then(async()=>{
-    const importing=legacySchedulers.length>0;
-    const result=await window.portalPeople("team_scheduler_names",{names:[...new Set([...names,...legacySchedulers])].slice(0,100)});
-    if (result.error || !Array.isArray(result.names)) throw Error(result.error?.message || "Die Teamnamen konnten nicht geladen werden.");
-    const changed=JSON.stringify(savedSchedulers)!==JSON.stringify(result.names);
-    savedSchedulers=result.names;
-    if (importing) {
-      // If the request was capped, keep any names that still need to be migrated.
-      const keys=new Set(result.names.map(name=>name.toLocaleLowerCase("de")));
-      legacySchedulers=legacySchedulers.filter(name=>!keys.has(name.trim().toLocaleLowerCase("de")));
-      try {
-        if (legacySchedulers.length) localStorage.setItem(schedulerStorageKey,JSON.stringify(legacySchedulers));
-        else localStorage.removeItem(schedulerStorageKey);
-      } catch {}
-    }
+function syncConfirmationSender() {
+  const values=confirmationForm.elements;
+  const name=staffName(confirmationAppointment?.senderId,confirmationAppointment?.sender);
+  if (!name || name===values.sender.value) return;
+  values.sender.value=name;
+  if (!values.message.value || values.message.value===lastConfirmationMessage) refreshConfirmationTemplate();
+  else renderConfirmationPreview();
+}
+function loadStaffDirectory() {
+  if (staffDirectoryRequest) return staffDirectoryRequest;
+  staffDirectoryRequest=window.portalPeople("workforce",{operation:"directory"}).then(result=>{
+    if (!Array.isArray(result.staff)) return;
+    const updated=new Map(result.staff.map(person=>[person.id,person.name]));
+    const changed=updated.size!==staffNames.size || result.staff.some(person=>staffNames.get(person.id)!==person.name);
+    staffNames=updated;
     if (changed) {
-      syncConfirmationSigners();
+      if (commissionIdentity?.employeeId && staffNames.has(commissionIdentity.employeeId)) {
+        commissionIdentity.name=staffNames.get(commissionIdentity.employeeId);
+        if (bookingDialog.open && !bookingDraft?.id) {
+          bookingForm.elements.sender.value=commissionIdentity.name;
+          showBookingPreview();
+        }
+      }
+      if (pendingEntries.length) renderPendingBoard();
+      syncConfirmationSender();
     }
-  });
-  schedulerOperation=request.catch(()=>{});
-  return request;
-}
-function loadTeamSchedulers() {
-  return syncTeamSchedulers().catch(()=>{});
-}
-function syncConfirmationSigners() {
-  byId("confirmation-signers").replaceChildren(...schedulerNames().map(name=>new Option(name,name)));
+  }).catch(()=>{}).finally(()=>{staffDirectoryRequest=null;});
+  return staffDirectoryRequest;
 }
 const bookingConfirmationPrompt=byId("booking-confirmation-prompt");
 let prepareSavedBooking=null;
@@ -1890,12 +1883,14 @@ bookingForm.onsubmit=async event=>{
         const reservation=await window.portalCommission.request("reserve",{calendarId:draft.calendar.id});
         draft.id=reservation.id;
         draft.schedulerName=reservation.name;
+        draft.schedulerId=reservation.employeeId;
       } catch(error) {
         bookingStatus("Der Termin konnte deinem Provisionsprofil nicht zugeordnet werden. "+error.message);
         return;
       }
     }
     fields.set("sender",draft.schedulerName);
+    fields.set("schedulerId",draft.schedulerId || "");
     bookingForm.elements.sender.value=draft.schedulerName;
     showBookingPreview();
     const body=eventPayload(draft,fields,start,end);
@@ -1994,7 +1989,7 @@ function renderPendingBoard() {
     const name=document.createElement("strong");
     name.textContent=data.customer || "Termin";
     const date=document.createElement("span");
-    date.textContent=[String(data.date || "").split("-").reverse().join("."),data.time,data.adviser,data.sender].filter(Boolean).join(" · ");
+    date.textContent=[String(data.date || "").split("-").reverse().join("."),data.time,data.adviser,staffNames.get(data.senderId) || data.sender].filter(Boolean).join(" · ");
     const open=Object.assign(document.createElement("button"),{type:"button",textContent:"Bestätigung vorbereiten"});
     open.onclick=()=>openConfirmationData(data,id);
     const remove=Object.assign(document.createElement("button"),{type:"button",textContent:"Aus Liste entfernen",className:"secondary"});
@@ -2029,31 +2024,18 @@ function loadPendingBoard() {
     .finally(()=>{pendingReload=null;});
   return pendingReload;
 }
-document.addEventListener("DOMContentLoaded",()=>{loadPendingBoard();loadTeamSchedulers();});
+document.addEventListener("DOMContentLoaded",()=>{loadPendingBoard();loadStaffDirectory();});
 byId("pending-confirmations").addEventListener("toggle",()=>{
   if (byId("pending-confirmations").open) loadPendingBoard();
 });
 function refreshTeamConfirmations() {
   if (document.hidden) return;
   if (confirmationOpen || !byId("workspace").hidden) loadPendingBoard();
-  if (confirmationOpen || bookingDialog.open) loadTeamSchedulers();
+  if (confirmationOpen || bookingDialog.open) loadStaffDirectory();
 }
 window.addEventListener("focus",refreshTeamConfirmations);
 document.addEventListener("visibilitychange",refreshTeamConfirmations);
 setInterval(refreshTeamConfirmations,30000);
-byId("confirmation-save-sender").onclick=async()=>{
-  const sender=confirmationForm.elements.sender;
-  const name=sender.value.trim();
-  const button=byId("confirmation-save-sender");
-  const status=byId("confirmation-sender-status");
-  if (!name) {status.textContent="Gib zuerst einen Namen ein.";sender.focus();return;}
-  button.disabled=true;
-  try {
-    await syncTeamSchedulers([name]);
-    status.textContent="Der Name wurde für das Team gespeichert.";
-  } catch(error) {status.textContent=error.message;}
-  finally {button.disabled=false;}
-};
 let ownConfirmationSignature = null;
 let confirmationSignatures = [];
 let signaturesLoaded = false;
@@ -2095,7 +2077,7 @@ function applySignatures(result,keepDraft=false) {
   ownConfirmationSignature=result.self;
   confirmationSignatures=result.signatures;
   signaturesLoaded=true;
-  syncConfirmationSigners();
+  syncConfirmationSender();
   if (!keepDraft) signatureInput.value=result.self.signature || "";
   const form=confirmationForm.elements;
   if (!form.sender.value) form.sender.value=result.self.name;
@@ -2163,7 +2145,7 @@ function setConfirmationMode(open) {
   byId("calendar-mode").setAttribute("aria-pressed",String(!open));
   byId("confirm-mode").setAttribute("aria-pressed",String(open));
   byId("confirmation-panel").hidden=!open;
-  if (open) { if (!confirmationForm.elements.message.value) refreshConfirmationTemplate(); syncConfirmationAdvisers(); syncConfirmationButtons(); loadConfirmationSignatures(true); refreshTeamConfirmations(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
+  if (open) { loadCommissionIdentity().catch(()=>{}); if (!confirmationForm.elements.message.value) refreshConfirmationTemplate(); syncConfirmationAdvisers(); syncConfirmationButtons(); loadConfirmationSignatures(true); refreshTeamConfirmations(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
 }
 
 let commissionIdentity = null;
@@ -2172,8 +2154,7 @@ function loadCommissionIdentity() {
   if (commissionIdentityRequest) return commissionIdentityRequest;
   commissionIdentityRequest=window.portalCommission.request("profile").then(profile=>{
     commissionIdentity=profile;
-    if (!confirmationForm.elements.sender.value) confirmationForm.elements.sender.value=profile.name;
-    syncConfirmationSigners();
+    syncConfirmationSender();
     return profile;
   }).finally(()=>{commissionIdentityRequest=null;});
   return commissionIdentityRequest;
@@ -2320,7 +2301,7 @@ function fillConfirmationAdviser(calendar,meet) {
 function bookingContactProperties(fields) {
   const values = {};
   for (const [field,key] of [
-    ["salutation","mseCustomerSalutation"],["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],["leadSource","mseLeadSource"],
+    ["salutation","mseCustomerSalutation"],["customer","mseCustomer"],["customerEmail","mseCustomerEmail"],["customerPhone","mseCustomerPhone"],["sender","mseBookedBy"],["schedulerId","mseSchedulerId"],["leadSource","mseLeadSource"],
   ]) {
     const value=String(fields.get(field) || "").trim();
     if (value) values[key]=value;
@@ -2349,6 +2330,7 @@ function eventContact(item) {
   const customer=String(props.mseCustomer || labeled(/(?:^|\n)\s*(?:kundenname|kunde(?:\/in)?|name des kunden|ansprechpartner(?:in)?)\s*[:=–-]\s*([^\n;]+)/i) ||
     (recipients ? guests.find(person=>person.email.toLowerCase()===recipients)?.displayName : "") || "").trim().slice(0,120);
   return {salutation:validSalutation(props.mseCustomerSalutation),customer,sender:String(props.mseBookedBy || "").trim().slice(0,120),
+    senderId:String(props.mseSchedulerId || ""),
     customerPhone:String(props.mseCustomerPhone || (rawPhone.replace(/\D/g,"").length>=7 ? rawPhone : "")).trim().slice(0,60),
     recipients};
 }
@@ -2358,6 +2340,7 @@ function bookingConfirmationData(saved,body,fields,calendar) {
   return {
     customer:String(fields.get("customer") || contact.customer).trim(),
     sender:String(fields.get("sender") || contact.sender).trim(),
+    senderId:String(fields.get("schedulerId") || contact.senderId || ""),
     customerPhone:bookedCustomerPhone(fields.get("customerPhone")) || contact.customerPhone,
     recipients:String(fields.get("customerEmail") || contact.recipients).trim(),
     date:dateFormatter.format(start),time:clock.format(start),
@@ -2379,7 +2362,8 @@ function openConfirmationData(data,pendingId) {
   const adviserCalendar=linkedConfirmationCalendar() || uniqueAdviserCalendar(data.adviser);
   setConfirmationAdviserEmail(adviserCalendar,data.adviserEmail);
   values.appointmentLocation.value=data.location || "";
-  for (const name of ["customer","sender","recipients","customerPhone","date","time"]) values[name].value=data[name] || (name==="sender" ? ownConfirmationSignature?.name || "" : values[name].defaultValue);
+  for (const name of ["customer","recipients","customerPhone","date","time"]) values[name].value=data[name] || values[name].defaultValue;
+  values.sender.value=staffName(data.senderId,data.sender);
   byId("confirmation-event").value="";
   byId("confirmation-existing").open=false;
   setConfirmationMode(true);
@@ -2394,7 +2378,7 @@ function fillConfirmation() {
   activePendingConfirmation=null;
   const index=byId("confirmation-event").value;
   const item=index==="" ? null : confirmationEvents[Number(index)];
-  if (!item) { confirmationAppointment=null; confirmationForm.elements.adviserEmail.readOnly=false; refreshConfirmationTemplate(); return; }
+  if (!item) { confirmationAppointment=null; confirmationForm.elements.sender.value=staffName(); confirmationForm.elements.adviserEmail.readOnly=false; refreshConfirmationTemplate(); return; }
   if (/^[a-f0-9]{32}$/.test(item.id || "")) activePendingConfirmation={id:item.id,required:false};
   const start=new Date(item.start.dateTime);
   confirmationAppointment={
@@ -2409,7 +2393,9 @@ function fillConfirmation() {
   const contact=eventContact(item);
   for (const field of ["customer","recipients","customerPhone"]) values[field].value=contact[field] || values[field].defaultValue;
   values.salutation.value=contact.salutation;
-  if (contact.sender) values.sender.value=contact.sender;
+  confirmationAppointment.sender=contact.sender;
+  confirmationAppointment.senderId=contact.senderId;
+  values.sender.value=staffName(contact.senderId,contact.sender);
   refreshConfirmationTemplate();
   byId("confirmation-events-status").textContent=contact.recipients ?
     "Termin- und Kundendaten übernommen. Bitte prüfe die Empfängeradresse." :

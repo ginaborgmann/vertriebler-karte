@@ -6,8 +6,8 @@
 <title>Provision · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style>
-<script src="portal-access.js?v=2" defer></script>
-<script src="provision.js?v=1" defer></script>
+<script src="portal-access.js?v=3" defer></script>
+<script src="provision.js?v=2" defer></script>
 </head>
 <body>
 <p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -22,29 +22,31 @@
     </div>
   </div>
   <p class="muted">Es zählen die über das Portal in diesem Monat angelegten Termine. Maßgeblich ist der Buchungstag, auch wenn der Termin später stattfindet.</p>
+  <p class="muted">Die Quote teilt gebuchte Termine durch die erfassten Ist-Stunden aus dem Arbeitsplan. Es zählen Schichten mit Ist-Beginn und Ist-Ende. Angezeigte Stunden sind ohne Pausenabzug.</p>
   <p id="commission-status" role="status"></p>
   <div id="commission-metrics" hidden>
     <div class="commission-cards">
       <article class="confirmation-card"><span>Gebuchte Termine</span><strong id="commission-count"></strong></article>
       <article class="confirmation-card"><span>Erreichte Provision</span><strong id="commission-amount"></strong></article>
+      <article class="confirmation-card"><span>Ist-Stunden</span><strong id="commission-hours"></strong></article>
+      <article class="confirmation-card"><span>Termine je Stunde</span><strong id="commission-rate"></strong></article>
       <article class="confirmation-card"><span>Nächste Stufe</span><strong id="commission-next"></strong></article>
     </div>
+    <p id="commission-hours-status" class="muted"></p>
     <progress id="commission-progress" value="0" max="100" aria-label="Fortschritt zur nächsten Provisionsstufe"></progress>
   </div>
   <div id="commission-team" hidden>
     <table><caption>Provisionen im Team</caption>
-      <thead><tr><th scope="col">Terminierer</th><th scope="col">Termine</th><th scope="col">Provision</th></tr></thead>
+      <thead><tr><th scope="col">Terminierer</th><th scope="col">Termine</th><th scope="col">Provision</th><th scope="col">Ist-Stunden</th><th scope="col">Termine je Stunde</th></tr></thead>
       <tbody id="commission-rows"></tbody>
     </table>
   </div>
   <div class="commission-settings">
-    <form id="commission-profile" class="confirmation-card">
+    <section id="commission-profile" class="confirmation-card" hidden>
       <h3>Mein Terminierername</h3>
-      <p class="muted">Dieser Name wird bei neuen Buchungen im Kalender, in der Tabelle, in der Bestätigung und bei deiner Provision verwendet.</p>
-      <label>Name <input id="commission-name" maxlength="120" autocomplete="name" required></label>
-      <button id="commission-save-name" type="submit">Name speichern</button>
-      <p id="commission-name-status" role="status"></p>
-    </form>
+      <p><strong id="commission-name"></strong></p>
+      <p class="muted">Der Name kommt aus deinem Mitarbeiterkonto.</p>
+    </section>
     <details class="confirmation-card">
       <summary>Provisionsstaffel</summary>
       <dl class="commission-tiers">
@@ -57,6 +59,7 @@
   </div>
   <details class="confirmation-card commission-admin">
     <summary>Admin · Teamübersicht</summary>
+    <p><a href="mitarbeiter.html">Zur Mitarbeiterverwaltung</a></p>
     <form id="commission-admin-login" class="commission-month">
       <label>Admin-Passwort <input type="password" name="password" autocomplete="current-password" required></label>
       <button type="submit" class="secondary">Admin anmelden</button>

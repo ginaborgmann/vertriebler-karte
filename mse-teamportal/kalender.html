@@ -11,8 +11,8 @@
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=63" defer></script>
-<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=2" defer></script>
+<script src="kalender.js?v=64" defer></script>
+<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=3" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
@@ -47,7 +47,7 @@
 <label>E-Mail-Adresse des Kunden<input name="recipients" type="email" multiple required></label>
 <label>Datum<input name="date" type="date" required></label>
 <label>Uhrzeit<input name="time" type="time" required></label>
-<label>Termin vereinbart von<input name="sender" list="confirmation-signers" maxlength="120" autocomplete="name" required></label>
+<label>Termin vereinbart von<input name="sender" maxlength="120" readonly></label>
 <label>Art des Termins<select name="appointmentType"><option>Vor Ort</option><option>Telefonisch</option><option>Per Video</option></select></label>
 <label>Ihr Berater (Vor- und Nachname)<input name="adviser" list="confirmation-advisers" maxlength="120" required></label>
 <label>Anrede des Beraters<select name="adviserSalutation" required><option value="">Herr oder Frau auswählen</option><option>Herr</option><option>Frau</option></select></label>
@@ -56,9 +56,6 @@
 <label>Ort (Straße, Hausnummer, PLZ, Stadt)<input name="appointmentLocation" maxlength="320"></label>
 <label>Telefonnummer des Kunden (optional)<input name="customerPhone" type="tel" autocomplete="tel" value="+49 " maxlength="60"></label>
 </div>
-<datalist id="confirmation-signers"></datalist>
-<div class="actions"><button id="confirmation-save-sender" class="secondary" type="button">Name fürs Team speichern</button></div>
-<p id="confirmation-sender-status" role="status"></p>
 <datalist id="confirmation-advisers"></datalist>
 </section>
 <section class="confirmation-card" aria-labelledby="message-heading">

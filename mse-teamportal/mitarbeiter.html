@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mitarbeiterverwaltung · My Solar Express</title>
+<link rel="stylesheet" href="kalender.css?v=34">
+<style>
+[hidden]{display:none!important}.staff-layout{max-width:70rem;margin:2rem auto;padding:0 1rem}
+.staff-layout .panel{margin-bottom:1rem}.staff-form,.staff-row{display:flex;gap:.8rem;flex-wrap:wrap;align-items:end}
+.staff-form label,.staff-row label{flex:1 1 13rem}.staff-list{padding:0;list-style:none}
+.staff-list li{padding:.75rem 0;border-bottom:1px solid #d5bc884d}.staff-row .muted{margin:.4rem 0}
+.staff-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+</style>
+<script src="portal-access.js?v=3" defer></script>
+<script src="mitarbeiter.js?v=1" defer></script>
+</head>
+<body>
+<header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="arbeitsplan.html">Arbeitsplan</a><a href="provision.html">Provision</a><a href="pause.html">Pausentool</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a></nav></header>
+<main class="staff-layout">
+<section class="panel">
+  <div class="staff-heading"><h1>Mitarbeiterverwaltung</h1><button id="staff-logout" class="secondary" type="button" hidden>Admin abmelden</button></div>
+  <form id="staff-login" class="staff-form">
+    <label>Admin-Passwort<input type="password" name="password" autocomplete="current-password" required></label>
+    <button>Als Admin anmelden</button>
+  </form>
+  <p id="staff-status" role="status" aria-live="polite"></p>
+</section>
+<div id="staff-controls" hidden>
+  <section class="panel">
+    <h2>Mitarbeiterkonto anlegen</h2>
+    <p>Der vollständige Name gilt für das Pausentool, den Arbeitsplan, die Provision und „Termin vereinbart von“. Gib der Person den Namen und das Passwort für ihren Login.</p>
+    <form id="staff-create" class="staff-form">
+      <label>Vor- und Nachname<input name="name" autocomplete="off" maxlength="120" required></label>
+      <label>Passwort<input type="password" name="password" autocomplete="new-password" minlength="6" maxlength="72" required></label>
+      <button>Zugang anlegen</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Aktive Mitarbeiterkonten</h2>
+    <ul class="staff-list" id="staff-list"></ul>
+  </section>
+  <section class="panel" id="staff-link-panel" hidden>
+    <h2>Schichten aus einem Planungsprofil übernehmen</h2>
+    <p>Wähle die beiden Profile derselben Person aus. Die Schichten werden dem Mitarbeiterkonto zugeordnet. Bei doppelten Einträgen am selben Tag kannst du sie zuerst im Arbeitsplan abgleichen.</p>
+    <form id="staff-link" class="staff-form">
+      <label>Profil aus dem Arbeitsplan<select name="plannerId" required></select></label>
+      <label>Mitarbeiterkonto<select name="personId" required></select></label>
+      <button>Schichten zuordnen</button>
+    </form>
+  </section>
+</div>
+</main>
+</body>
+</html>

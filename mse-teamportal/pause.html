@@ -200,7 +200,7 @@
     .interruption{background:radial-gradient(ellipse at 50% 12%,#3a2a19,#1b1612 75%) padding-box,var(--gold-rim-soft) border-box}
     .interruption-info,.person,.account-list li,.pause-roster li+li,.history-table :is(th,td){border-color:#4e3e2d}
   </style>
-<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
+<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=3" defer></script>
 </head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <div class="coffee-backdrop" aria-hidden="true"></div>
@@ -439,7 +439,7 @@ function render() {
         (adminDay ? '<section aria-labelledby="historyTitle"><h3 id="historyTitle">Zeitprotokoll</h3>'+
           '<div class="history-controls"><label class="admin-date">Schichtdatum<input id="adminDay" type="date" required></label>'+
           '<button class="secondary" id="historyToday">Heute</button></div><div id="historyEntries"></div></section>'
-        : '<details><summary>Nutzer verwalten</summary><div id="accounts"></div><form id="createAccount"><h3>Zugang vergeben</h3><label>Name<input name="name" maxlength="120" required autocomplete="off"></label><label>Passwort<input name="password" type="password" minlength="6" required autocomplete="new-password"></label><button>Konto anlegen</button></form><p id="accountStatus" role="status"></p></details>'+
+        : '<details><summary>Nutzer verwalten</summary><div id="accounts"></div><p><a href="mitarbeiter.html">Zur Mitarbeiterverwaltung</a></p><p id="accountStatus" role="status"></p></details>'+
           '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle"><span aria-hidden="true">🎄 </span>Pausenstatus im Team</h3>'+
           '<div id="pauseRoster" aria-live="polite"></div></section><div id="team"></div>')
       : '<form id="adminForm"><label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label><button>Übersicht öffnen</button></form>');
@@ -463,16 +463,9 @@ function render() {
       } else {
         renderAccounts();
         renderPauseRoster();
-        bindForm("createAccount", async form => {
-          byId("accountStatus").textContent = "";
-          const data = await call("admin_create", {token:adminToken,...Object.fromEntries(form)});
-          byId("createAccount").reset();
-          byId("accountStatus").textContent = "Zugang für "+data.name+" wurde angelegt.";
-          acceptAdmin(await call("admin", {token:adminToken}));
-        });
       }
       byId("adminLogout").onclick = () => perform(async () => {
-        await call("logout", {token:adminToken});
+        await window.portalAdmin.logout(adminToken);
         adminToken = null;
         adminDay = "";
         rows = [];
@@ -483,14 +476,14 @@ function render() {
       tick();
     } else {
       bindForm("adminForm", async form => {
-        const login = await call("admin_login", {password:form.get("password")});
+        const login = await window.portalAdmin.login(form.get("password"));
         try {
           const result = await call("admin", {token:login.token});
           adminToken = login.token;
           acceptAdmin(result);
           render();
         } catch (failure) {
-          await call("logout", {token:login.token}).catch(() => {});
+          await window.portalAdmin.logout(login.token).catch(() => {});
           throw failure;
         }
       });
@@ -621,8 +614,21 @@ byId("admin").onclick = () => {
   switchMode("admin");
   view.scrollIntoView({block:"start"});
 };
-if (token) restore();
-else render();
+document.addEventListener("DOMContentLoaded",async()=>{
+  const current=window.portalAdmin.token();
+  if (current) {
+    try {
+      const result=await call("admin",{token:current});
+      adminToken=current;
+      mode="admin";
+      acceptAdmin(result);
+      render();
+      return;
+    } catch (error) {if (error.unauthorized || error.status===401) window.portalAdmin.clear(current);}
+  }
+  if (token) restore();
+  else render();
+});
 setInterval(tick, 500);
 setInterval(refresh, 3000);
 document.addEventListener("visibilitychange", refresh);

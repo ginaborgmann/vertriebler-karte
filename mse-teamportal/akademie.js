@@ -63,9 +63,6 @@ function showAdmin(signedIn) {
   pendingMaterial = null;
   syncMaterialFields();
   byId("account-admin").hidden = !signedIn;
-  byId("account-admin").open = false;
-  byId("create-account").reset();
-  byId("account-status").textContent = "";
 }
 function crmMotif(title,kind) {
   const name = title.toLocaleLowerCase("de");
@@ -314,26 +311,6 @@ byId("employee-login").onsubmit = async event => {
   } catch (error) { libraryStatus(error.message); }
   finally { button.disabled = false; }
 };
-byId("create-account").onsubmit = async event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = form.querySelector("button");
-  const status = byId("account-status");
-  button.disabled = true;
-  status.textContent = "Zugang wird angelegt …";
-  try {
-    const data = await post(pauseEndpoint,{action:"admin_create",token:adminToken,...Object.fromEntries(new FormData(form))});
-    form.reset();
-    status.textContent = "Zugang für "+data.name+" wurde angelegt.";
-  } catch (error) {
-    if (error.status===401) {
-      adminToken = "";
-      showAdmin(false);
-      adminStatus(error.message);
-      await loadLibrary();
-    } else status.textContent = error.message;
-  } finally { button.disabled = false; }
-};
 byId("admin-login").onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -341,7 +318,7 @@ byId("admin-login").onsubmit = async event => {
   button.disabled = true;
   adminStatus("Anmeldung wird geprüft …");
   try {
-    const data = await post(pauseEndpoint,{action:"admin_login",password:new FormData(form).get("password")});
+    const data = await window.portalAdmin.login(new FormData(form).get("password"));
     adminToken = data.token;
     showAdmin(true);
     adminStatus("");
@@ -391,7 +368,7 @@ byId("admin-logout").onclick = async () => {
   closeVideo();
   showAdmin(false);
   adminStatus("");
-  await Promise.all([loadLibrary(),post(pauseEndpoint,{action:"logout",token}).catch(()=>{})]);
+  await Promise.all([loadLibrary(),window.portalAdmin.logout(token).catch(()=>{})]);
 };
 byId("employee-logout").onclick = async () => {
   const button = byId("employee-logout");
@@ -1124,7 +1101,7 @@ async function loadLearningPath() {
   byId("learning-chapters").replaceChildren();
   byId("lernuebersicht").hidden=false;
   byId("academy-intro").hidden=false;
-  if (!employeeToken()) {status.textContent="Melde dich im Portal an, um den Lernpfad zu sehen.";return;}
+  if (!employeeToken() && !adminToken) {status.textContent="Melde dich im Portal an, um den Lernpfad zu sehen.";return;}
   if ("IntersectionObserver" in window) {
     learningObserver=new IntersectionObserver(entries=>{
       for (const {target,isIntersecting} of entries) {
@@ -1150,5 +1127,15 @@ async function loadLearningPath() {
   applyLearningRoute();
 }
 document.addEventListener("DOMContentLoaded",async()=>{
-  if (await window.portalReady) loadLearningPath();
+  if (!await window.portalReady) return;
+  const current=window.portalAdmin.token();
+  if (current) {
+    try {
+      await window.portalAdmin.workforce("list");
+      adminToken=current;
+      showAdmin(true);
+      loadLibrary();
+    } catch {}
+  }
+  loadLearningPath();
 });

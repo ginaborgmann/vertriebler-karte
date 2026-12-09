@@ -88,10 +88,13 @@ Deno.serve(async request => {
         accounts.push(...data.map(row=>({id:row.id,source:"account",name:row.display_name || row.login})));
         if (data.length<size) break;
       }
+      const {data:links,error:linkError} = await db.from("portal_planner_account_links").select("planner_employee_id");
+      if (linkError) throw linkError;
+      const linked = new Set(links.map(row=>row.planner_employee_id));
       for(let offset=0;;offset+=size) {
         const {data,error} = await people().select("id,name").order("name").order("id").range(offset,offset+size-1);
         if (error) throw error;
-        accounts.push(...data.map(row=>({...row,source:"planner"})));
+        accounts.push(...data.filter(row=>!linked.has(row.id)).map(row=>({...row,source:"planner"})));
         if (data.length<size) break;
       }
       accounts.sort((a,b)=>a.name.localeCompare(b.name,"de"));

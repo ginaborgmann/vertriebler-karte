@@ -12,11 +12,37 @@ Deno.serve(async request=>{
   try{
     const {data:role,error:authError}=await db.rpc("academy_portal_role",{session_token:body.token});
     if(authError)throw authError;
+    if(body.action==="admin_check"){
+      return role==="admin" ? reply({authorized:true}) : reply({error:"Die Admin-Anmeldung ist abgelaufen."},401);
+    }
+    if(body.action==="workforce"){
+      const {operation,personId,plannerId,name,password}=body;
+      const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+      if(role!=="admin" && !(role==="employee" && operation==="directory")){
+        return reply({error:"Melde dich für die Mitarbeiterverwaltung als Admin an."},401);
+      }
+      if(!["list","directory","create","rename","link"].includes(operation) ||
+         (["create","rename"].includes(operation) && (typeof name!=="string" || name.trim().length>120 || !/\S+\s+\S+/.test(name.trim()))) ||
+         (operation==="create" && (typeof password!=="string" || password.length<6 || new TextEncoder().encode(password).length>72)) ||
+         (["rename","link"].includes(operation) && (typeof personId!=="string" || !uuid.test(personId))) ||
+         (operation==="link" && (typeof plannerId!=="string" || !uuid.test(plannerId)))){
+        return reply({error:"Prüfe Vor- und Nachnamen, Passwort oder Personenzuordnung."},400);
+      }
+      const {data,error}=await db.rpc("portal_workforce",{
+        portal_token:body.token,operation,
+        person_id:operation==="rename" || operation==="link" ? personId : null,
+        full_name:operation==="create" || operation==="rename" ? name : null,
+        new_password:operation==="create" ? password : null,
+        planner_id:operation==="link" ? plannerId : null,
+      });
+      if(error)throw error;
+      return data ? reply(data,data.error ? 409 : 200) : reply({error:"Bitte melde dich erneut an."},401);
+    }
     if(body.action==="commission"){
       const {operation,name,month,calendarId,eventId,googleToken}=body;
       if(role!=="employee" && !(role==="admin" && operation==="list")) return reply({error:"Melde dich für die Provision erneut an."},401);
+      if(operation==="profile" && name!=null) return reply({error:"Namen werden in der Mitarbeiterverwaltung geändert."},403);
       if(!["profile","list","reserve","record"].includes(operation) ||
-         (operation==="profile" && name!=null && (typeof name!=="string" || !name.trim() || name.trim().length>120)) ||
          (operation==="list" && (typeof month!=="string" || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))) ||
          (operation==="reserve" && (typeof calendarId!=="string" || !calendarId.trim() || calendarId.length>400 || calendarId==="primary")) ||
          (operation==="record" && (typeof eventId!=="string" || !/^[a-f0-9]{32}$/.test(eventId) ||
