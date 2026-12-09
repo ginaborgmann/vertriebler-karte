@@ -1,54 +1,21 @@
 <!doctype html>
 <html lang="de">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<title>Nicht stattgefundenen Termin melden · My Solar Express</title>
-<link rel="stylesheet" href="terminfunnel.css?v=1">
-<script src="terminmeldung.js?v=2" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Terminmeldung · My Solar Express</title>
 </head>
 <body>
-<main class="report-funnel">
-  <p class="brand">My Solar Express</p>
-  <h1>Nicht stattgefundenen Termin melden</h1>
-  <section class="funnel-card">
-    <form id="report-form" novalidate hidden>
-      <div class="funnel-progress" id="funnel-progress" aria-label="Fortschritt">
-        <p id="funnel-indicator" aria-live="polite"></p>
-        <progress value="1" max="3" aria-labelledby="funnel-indicator"></progress>
-      </div>
-      <section data-step aria-labelledby="reporter-title">
-        <h2 id="reporter-title" tabindex="-1">Wer meldet den Termin?</h2>
-        <label>Dein Name <input name="reporter" maxlength="120" minlength="2" autocomplete="name" placeholder="z. B. Arthur Dechant" required></label>
-      </section>
-      <section data-step aria-labelledby="customer-title" hidden>
-        <h2 id="customer-title" tabindex="-1">Um welchen Kunden geht es?</h2>
-        <label>Vor- und Nachname des Kunden <input name="customer" autocomplete="off" maxlength="120" minlength="2" required></label>
-        <div class="funnel-grid">
-          <label>PLZ <span>optional</span><input name="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
-          <label>Termin am <span>optional</span><input name="day" type="date"></label>
-        </div>
-      </section>
-      <section data-step aria-labelledby="reason-title" hidden>
-        <h2 id="reason-title" tabindex="-1">Was ist passiert?</h2>
-        <label>Grund <select name="reason" required>
-          <option value="">Bitte auswählen</option><option value="Abgesagt">Kunde hat abgesagt</option>
-          <option value="Nicht erschienen">Kunde ist nicht erschienen</option>
-          <option value="Verschoben">Termin wurde verschoben</option><option>Sonstiges</option>
-        </select></label>
-        <label>Details zum Grund <span id="report-note-label">optional</span><textarea name="note" rows="3" maxlength="1000"></textarea></label>
-        <label>Screenshot <span>optional</span><input name="screenshot" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
-        <p class="funnel-hint">PNG, JPG oder WebP bis 5 MB.</p>
-        <img id="report-preview" alt="Vorschau des ausgewählten Screenshots" hidden>
-      </section>
-      <div class="funnel-actions">
-        <button id="report-back" class="secondary" type="button" hidden>Zurück</button>
-        <button id="report-next" type="submit">Weiter</button>
-      </div>
-    </form>
-    <p id="report-status" role="status"></p>
-    <button id="report-again" class="secondary" type="button" hidden>Weiteren Termin melden</button>
-  </section>
-</main>
+<p>Der Fragebogen für Terminmeldungen hat eine neue Adresse.</p>
+<p><a id="report-link" href="https://terminmeldungen.github.io/">Zum aktuellen Fragebogen</a></p>
+<script>
+  const link = document.getElementById("report-link");
+  const destination = new URL(link.href);
+  if (/^#[a-f0-9]{64}$/.test(location.hash)) destination.hash = location.hash;
+  link.href = destination.href;
+  location.replace(destination.href);
+</script>
 </body>
 </html>
