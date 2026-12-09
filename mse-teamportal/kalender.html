@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=32">
+<link rel="stylesheet" href="kalender.css?v=33">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
 <script src="config.js?v=50" defer></script>
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
-<script src="kalender.js?v=62" defer></script>
-<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js" defer></script>
+<script src="kalender.js?v=63" defer></script>
+<style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=2" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
 <main>
-<nav aria-label="Kalenderfunktionen" class="fields"><button id="calendar-mode" type="button" aria-pressed="true">Kalender und Fahrzeiten</button><button id="confirm-mode" type="button" class="secondary" aria-pressed="false">Terminbestätigung senden</button><button id="commission-mode" type="button" class="secondary" aria-pressed="false" aria-controls="commission-panel">Provision</button></nav>
+<nav aria-label="Kalenderfunktionen" class="fields"><button id="calendar-mode" type="button" aria-pressed="true">Kalender und Fahrzeiten</button><button id="confirm-mode" type="button" class="secondary" aria-pressed="false">Terminbestätigung senden</button><a class="commission-link" href="provision.html">Provision</a></nav>
 <section class="panel" id="calendar-connection">
   <button id="connect" type="button">Google-Kalender verbinden</button>
   <button id="disconnect" type="button" class="secondary" hidden>Verbindung trennen</button>
@@ -99,58 +99,6 @@
 </form>
 </details>
 </div>
-</section>
-<section id="commission-panel" class="panel commission-panel" aria-labelledby="commission-title" hidden>
-  <div class="commission-heading">
-    <h2 id="commission-title">Provision</h2>
-    <div class="commission-month">
-      <label>Monat <input id="commission-month" type="month"></label>
-      <button id="commission-reload" class="secondary" type="button">Aktualisieren</button>
-    </div>
-  </div>
-  <p class="muted">Es zählen die über das Portal in diesem Monat angelegten Termine. Maßgeblich ist der Buchungstag, auch wenn der Termin später stattfindet.</p>
-  <p id="commission-status" role="status"></p>
-  <div id="commission-metrics" hidden>
-    <div class="commission-cards">
-      <article class="confirmation-card"><span>Gebuchte Termine</span><strong id="commission-count"></strong></article>
-      <article class="confirmation-card"><span>Erreichte Provision</span><strong id="commission-amount"></strong></article>
-      <article class="confirmation-card"><span>Nächste Stufe</span><strong id="commission-next"></strong></article>
-    </div>
-    <progress id="commission-progress" value="0" max="100" aria-label="Fortschritt zur nächsten Provisionsstufe"></progress>
-  </div>
-  <div id="commission-team" hidden>
-    <table><caption>Provisionen im Team</caption>
-      <thead><tr><th scope="col">Terminierer</th><th scope="col">Termine</th><th scope="col">Provision</th></tr></thead>
-      <tbody id="commission-rows"></tbody>
-    </table>
-  </div>
-  <div class="commission-settings">
-    <form id="commission-profile" class="confirmation-card">
-      <h3>Mein Terminierername</h3>
-      <p class="muted">Dieser Name wird bei neuen Buchungen im Kalender, in der Tabelle, in der Bestätigung und bei deiner Provision verwendet.</p>
-      <label>Name <input id="commission-name" maxlength="120" autocomplete="name" required></label>
-      <button id="commission-save-name" type="submit">Name speichern</button>
-      <p id="commission-name-status" role="status"></p>
-    </form>
-    <details class="confirmation-card">
-      <summary>Provisionsstaffel</summary>
-      <dl class="commission-tiers">
-        <dt>Ab 100 Terminen</dt><dd>250 €</dd><dt>Ab 120</dt><dd>300 €</dd>
-        <dt>Ab 140</dt><dd>350 €</dd><dt>Ab 160</dt><dd>400 €</dd>
-        <dt>Ab 180</dt><dd>450 €</dd><dt>Ab 200</dt><dd>500 €</dd>
-      </dl>
-      <p class="muted">Danach je 20 weitere Termine 50 € mehr. Es gilt der Betrag der höchsten erreichten Stufe.</p>
-    </details>
-  </div>
-  <details class="confirmation-card commission-admin">
-    <summary>Admin · Teamübersicht</summary>
-    <form id="commission-admin-login" class="commission-month">
-      <label>Admin-Passwort <input type="password" name="password" autocomplete="current-password" required></label>
-      <button type="submit" class="secondary">Admin anmelden</button>
-    </form>
-    <button id="commission-admin-logout" class="secondary" type="button" hidden>Admin abmelden</button>
-    <p id="commission-admin-status" role="status"></p>
-  </details>
 </section>
 <div id="workspace" class="calendar-layout" hidden>
   <aside class="panel advisers" aria-labelledby="advisers-title">

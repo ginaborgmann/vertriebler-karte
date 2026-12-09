@@ -2,7 +2,7 @@
 (() => {
   const key="employee_portal_session";
   const api="https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/";
-  const pages=new Set(["index.html","vertrieblerkarte.html","route.html","kalender.html","pause.html","akademie.html","arbeitsplan.html"]);
+  const pages=new Set(["index.html","vertrieblerkarte.html","route.html","kalender.html","pause.html","akademie.html","arbeitsplan.html","provision.html"]);
   const token=()=>localStorage.getItem(key) || "";
   const requested=new URLSearchParams(location.search).get("next");
   const next=pages.has(requested) ? requested : "index.html";
@@ -41,6 +41,16 @@
     if (!await window.portalReady) return {error:{message:"Bitte melde dich erneut an."}};
     try { return await post("portal-access",{action,token:token(),...fields}); }
     catch(error) { if(error.status===401)loginRedirect();return {error}; }
+  };
+  window.portalCommission={
+    async request(operation,fields={},adminToken="") {
+      if(adminToken)return post("portal-access",{action:"commission",operation,token:adminToken,...fields});
+      const result=await window.portalPeople("commission",{operation,...fields});
+      if(result.error)throw result.error;
+      return result;
+    },
+    adminLogin(password) {return post("pausemanager",{action:"admin_login",password});},
+    adminLogout(token) {return post("pausemanager",{action:"logout",token});},
   };
   const form=document.getElementById("portal-login");
   if (form) {
