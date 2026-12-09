@@ -15,18 +15,21 @@ function commissionTier(count) {
   };
 }
 function renderCommission(own) {
-  const count=own.count || 0;
-  const completed=own.completed || 0;
+  const confirmed=own.count || 0;
+  const booked=own.bookedCount ?? confirmed;
+  const completed=own.completedCount ?? own.completed ?? 0;
   byId("commission-completed").textContent=String(completed);
-  byId("commission-completion-rate").textContent=count ? new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1}).format(completed/count) : "—";
+  byId("commission-completion-rate").textContent=booked ? new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1}).format(completed/booked) : "—";
   const minutes=own.workedMinutes || 0;
   const incomplete=own.missingActual || 0;
   byId("commission-hours").textContent=decimal.format(minutes/60);
-  byId("commission-rate").textContent=rate(count,minutes);
+  byId("commission-rate").textContent=rate(confirmed,minutes);
   byId("commission-hours-status").textContent=incomplete ? missingHours(incomplete)+(minutes ? " Die Quote ist vorläufig." : "") :
     minutes ? "" : "Eine Quote erscheint, sobald Ist-Stunden im Arbeitsplan erfasst sind.";
   const {amount,next}=commissionTier(completed);
-  byId("commission-count").textContent=String(count);
+  byId("commission-count").textContent=String(confirmed);
+  byId("commission-booked").textContent=String(booked);
+  byId("commission-possible-amount").textContent=commissionMoney.format(commissionTier(booked).amount);
   byId("commission-amount").textContent=commissionMoney.format(amount);
   byId("commission-next").textContent="Noch "+(next-completed)+" stattgefundene Termine bis "+commissionMoney.format(commissionTier(next).amount);
   const progress=byId("commission-progress");
@@ -34,7 +37,7 @@ function renderCommission(own) {
   progress.value=completed;
 }
 const privateFields=[
-  "commission-name","commission-count","commission-amount","commission-hours",
+  "commission-name","commission-count","commission-booked","commission-possible-amount","commission-amount","commission-hours",
   "commission-rate","commission-next","commission-hours-status","commission-completed","commission-completion-rate",
 ];
 function hideCommission() {
