@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="kalender.css?v=34">
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style>
 <script src="portal-access.js?v=4" defer></script>
-<script src="provision.js?v=3" defer></script>
+<script src="provision.js?v=4" defer></script>
 </head>
 <body>
 <p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -15,7 +15,7 @@
 <main>
 <section id="commission-panel" class="panel commission-panel" aria-labelledby="commission-title">
   <div class="commission-heading">
-    <h1 id="commission-title">Provision</h1>
+    <h1 id="commission-title">Meine Provision</h1>
     <div class="commission-month">
       <label>Monat <input id="commission-month" type="month"></label>
       <button id="commission-reload" class="secondary" type="button">Aktualisieren</button>
@@ -24,10 +24,7 @@
   <p class="muted">Es zählen die über das Portal in diesem Monat angelegten Termine. Maßgeblich ist der Buchungstag, auch wenn der Termin später stattfindet.</p>
   <p class="muted">Die Quote teilt gebuchte Termine durch die erfassten Ist-Stunden aus dem Arbeitsplan. Es zählen Schichten mit Ist-Beginn und Ist-Ende. Angezeigte Stunden sind ohne Pausenabzug.</p>
   <p id="commission-status" role="status"></p>
-  <div id="commission-view" class="actions" hidden>
-    <a id="commission-personal" href="anmelden.html?next=provision.html&amp;view=personal">Als Terminierer anmelden</a>
-    <a id="commission-team-view" href="#">Zur Teamübersicht</a>
-  </div>
+  <p id="commission-login" hidden><a href="anmelden.html?next=provision.html">Mit dem Mitarbeiterkonto anmelden</a></p>
   <div id="commission-metrics" hidden>
     <div class="commission-cards">
       <article class="confirmation-card"><span>Gebuchte Termine</span><strong id="commission-count"></strong></article>
@@ -38,12 +35,6 @@
     </div>
     <p id="commission-hours-status" class="muted"></p>
     <progress id="commission-progress" value="0" max="100" aria-label="Fortschritt zur nächsten Provisionsstufe"></progress>
-  </div>
-  <div id="commission-team" hidden>
-    <table><caption>Provisionen im Team</caption>
-      <thead><tr><th scope="col">Terminierer</th><th scope="col">Termine</th><th scope="col">Provision</th><th scope="col">Ist-Stunden</th><th scope="col">Termine je Stunde</th></tr></thead>
-      <tbody id="commission-rows"></tbody>
-    </table>
   </div>
   <div class="commission-settings">
     <section id="commission-profile" class="confirmation-card" hidden>
@@ -61,16 +52,6 @@
       <p class="muted">Danach je 20 weitere Termine 50 € mehr. Es gilt der Betrag der höchsten erreichten Stufe.</p>
     </details>
   </div>
-  <details class="confirmation-card commission-admin">
-    <summary>Admin · Teamübersicht</summary>
-    <p><a href="mitarbeiter.html">Zur Mitarbeiterverwaltung</a></p>
-    <form id="commission-admin-login" class="commission-month">
-      <label>Admin-Passwort <input type="password" name="password" autocomplete="current-password" required></label>
-      <button type="submit" class="secondary">Admin anmelden</button>
-    </form>
-    <button id="commission-admin-logout" class="secondary" type="button" hidden>Admin abmelden</button>
-    <p id="commission-admin-status" role="status"></p>
-  </details>
 </section>
 </main>
 </body>

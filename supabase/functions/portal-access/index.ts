@@ -56,7 +56,7 @@ Deno.serve(async request=>{
     }
     if(body.action==="commission"){
       const {operation,name,month,calendarId,eventId,googleToken}=body;
-      if(role!=="employee" && !(role==="admin" && operation==="list")) return reply({error:"Melde dich für die Provision erneut an."},401);
+      if(role!=="employee") return reply({error:"Melde dich mit deinem persönlichen Portal-Konto an, um deine Provision zu sehen."},401);
       if(operation==="profile" && name!=null) return reply({error:"Namen werden in der Mitarbeiterverwaltung geändert."},403);
       if(!["profile","list","reserve","record"].includes(operation) ||
          (operation==="list" && (typeof month!=="string" || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))) ||
