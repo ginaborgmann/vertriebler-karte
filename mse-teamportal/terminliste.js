@@ -70,6 +70,10 @@
         search:search.value.trim(),status:statusFilter.value,lead:leadFilter.value},scope);
       if(current!==revision || (scope ? window.portalAdmin.token() : staffLogin())!==owner)return;
       if(data.admin!==scope)throw Error("Die Ansicht konnte nicht eindeutig geladen werden.");
+      if(offset>0 && data.total>0 && data.rows.length===0){
+        offset=Math.max(0,offset-100);
+        return load();
+      }
       result=data;
       byId("appointments-add").disabled=false;
       const count=Number(data.total);
@@ -117,6 +121,14 @@
     }else noteCell.textContent="—";
     row.append(noteCell);
     const state=document.createElement("td");
+    if(entry.duplicate && asAdmin){
+      row.classList.add("appointment-duplicate-row");
+      const badge=Object.assign(document.createElement("span"),{className:"appointment-duplicate",textContent:"Dublette"});
+      const remove=Object.assign(document.createElement("button"),{type:"button",className:"secondary appointment-duplicate-delete",textContent:"Dublette löschen"});
+      remove.setAttribute("aria-label","Dublette für "+entry.customer+" löschen");
+      remove.onclick=()=>archiveDuplicate(entry,remove);
+      state.append(badge,remove);
+    }
     if(asAdmin){
       const select=document.createElement("select");
       select.setAttribute("aria-label","Status für "+entry.customer);
@@ -208,6 +220,20 @@
     byId("tracker-"+key+"-outcome").onchange=()=>{
       if(trackerData)renderGroup(key,trackerData[property]);
     };
+  }
+
+  async function archiveDuplicate(entry,button) {
+    if(!window.confirm("Dublette für "+entry.customer+" am "+date(entry.appointment_day)+" aus der Terminliste entfernen?"))return;
+    button.disabled=true;
+    try{
+      await api("archive_duplicate",{id:entry.id,revision:entry.revision},true);
+      await load();
+      setStatus("Dublette aus der Terminliste entfernt.");
+    } catch(error){
+      setStatus(error.message);
+    } finally {
+      button.disabled=false;
+    }
   }
 
   async function changeStatus(entry,select) {
@@ -304,6 +330,7 @@
   byId("appointments-previous").onclick=()=>{offset=Math.max(0,offset-100);load();};
   byId("appointments-next").onclick=()=>{offset+=100;load();};
   window.addEventListener("portal-signin",()=>switchScope(false));
+  window.addEventListener("portal-admin-session-ended",()=>{if(asAdmin)switchScope(false);});
   window.addEventListener("storage",event=>{if(["employee_portal_session",window.portalSession.sessionKey].includes(event.key))load();});
   window.addEventListener("pageshow",event=>{if(event.persisted)load();});
   const refreshVisible=()=>{

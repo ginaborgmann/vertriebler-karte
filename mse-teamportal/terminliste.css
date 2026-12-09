@@ -47,3 +47,7 @@
 .appointment-toolbar label:has(input[type=search]){width:min(100%,17rem)}
 .appointment-toolbar .appointment-all-months{display:flex;align-items:center;width:auto;gap:.45rem;min-height:2.7rem}
 .appointment-toolbar .appointment-all-months input{width:auto;margin:0}
+
+.appointment-duplicate-row td{background:#342820}
+.appointment-duplicate{display:inline-block;margin:0 .35rem .35rem 0;padding:.15rem .45rem;border:1px solid #b68748;border-radius:.4rem;color:#ffe1a3;font-size:.85rem;font-weight:650}
+.appointment-duplicate-delete{display:block;width:max-content;margin:0 0 .45rem}
