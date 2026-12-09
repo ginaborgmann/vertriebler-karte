@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Olgas Work · My Solar Express</title>
-<link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=1">
+<link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=2">
 <script src="portal-access.js?v=6" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
-<script src="olgas-work.js?v=2" defer></script>
+<script src="olgas-work.js?v=3" defer></script>
 </head>
 <body class="feedback-page">
 <header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="terminliste.html">Terminliste</a></nav></header>
@@ -33,21 +33,25 @@
   </details>
   <div id="feedback-inbox" hidden>
     <div class="feedback-heading"><h2 id="feedback-list-title">Offene Meldungen</h2><div class="actions">
-      <label>Meldungen <select id="feedback-view"><option value="open">Offen</option><option value="unmatched">Ohne Zuordnung</option></select></label>
+      <label>Meldungen <select id="feedback-view"><option value="open">Offen</option><option value="unmatched">Ohne Zuordnung</option><option value="reviewed">Bearbeitet</option></select></label>
       <button id="feedback-reload" class="secondary" type="button">Aktualisieren</button>
     </div></div>
     <details id="feedback-links" class="confirmation-card" hidden>
-      <summary>Meldelinks für Vertriebler</summary>
-      <form id="feedback-link-form" class="fields">
-        <label>Vertriebler <input name="adviser" maxlength="120" required></label><button>Link erstellen</button>
-      </form>
+      <summary>Meldelink für alle Vertriebler</summary>
+      <p class="muted">Diesen Link kannst du an alle Vertriebler weitergeben. Er öffnet nur den Fragebogen.</p>
+      <button id="feedback-create-link" class="secondary" type="button">Meldelink anzeigen</button>
       <div id="feedback-generated" hidden>
         <label>Link zum Weitergeben <input id="feedback-link" readonly></label>
         <button id="feedback-copy" class="secondary" type="button">Link kopieren</button>
       </div>
       <ul id="feedback-link-list" class="feedback-list"></ul>
     </details>
-    <ul class="feedback-list" id="feedback-reports"></ul>
+    <div class="feedback-table-wrap" tabindex="0" role="region" aria-label="Meldeliste">
+      <table class="feedback-table">
+        <thead><tr><th scope="col">Eingang</th><th scope="col">Vertriebler</th><th scope="col">Kunde</th><th scope="col">Grund</th><th scope="col">Aktion</th></tr></thead>
+        <tbody id="feedback-reports"></tbody>
+      </table>
+    </div>
     <div id="feedback-pagination" class="actions" hidden><button id="feedback-prev" class="secondary" type="button">Zurück</button><button id="feedback-next" class="secondary" type="button">Weiter</button></div>
   </div>
 </section>
@@ -55,6 +59,11 @@
 <dialog id="feedback-review" aria-labelledby="feedback-review-title">
   <div class="feedback-heading"><h2 id="feedback-review-title">Meldung prüfen</h2><button type="button" class="secondary" id="feedback-close">Schließen</button></div>
   <p id="feedback-review-summary"></p><p id="feedback-review-note" class="note-text"></p>
+  <div id="feedback-attachment" hidden>
+    <button id="feedback-show-image" class="secondary" type="button">Screenshot anzeigen</button>
+    <p id="feedback-image-status" class="muted" role="status"></p>
+    <img id="feedback-image" alt="Screenshot zur Meldung" hidden>
+  </div>
   <form id="feedback-search-form" class="fields">
     <label>Termin suchen <input name="search" type="search" maxlength="120"></label><button type="submit" class="secondary">Suchen</button>
   </form>

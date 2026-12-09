@@ -15,3 +15,12 @@
 .feedback-match small{display:block;color:var(--muted)}
 .note-text{white-space:pre-wrap;overflow-wrap:anywhere}
 #feedback-review-form>.actions{margin-top:.7rem}
+
+.feedback-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:.65rem;margin-top:.85rem}
+.feedback-table{width:100%;border-collapse:collapse;min-width:34rem;text-align:left}
+.feedback-table th,.feedback-table td{padding:.55rem .7rem;vertical-align:top;border-bottom:1px solid var(--line)}
+.feedback-table th{color:#ffdeb0;background:#2e2117;white-space:nowrap}
+.feedback-table td,.feedback-table small{overflow-wrap:anywhere}
+.feedback-table small{display:block;color:var(--muted)}
+#feedback-attachment{margin:.65rem 0 1rem}
+#feedback-image{display:block;max-width:100%;max-height:22rem;object-fit:contain;border:1px solid var(--line);border-radius:.45rem}

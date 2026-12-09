@@ -35,10 +35,10 @@ Deno.serve(async request=>{
     if(body.action==="feedback_inbox"){
       const {operation,entry}=body;
       if(role!=="admin" && role!=="employee")return reply({error:"Melde dich für das Postfach an."},401);
-      if(!["access","list","create_link","revoke_link","suggest","review"].includes(operation) ||
+      if(!["access","list","create_link","revoke_link","suggest","review","attachment"].includes(operation) ||
           !entry || typeof entry!=="object" || Array.isArray(entry) ||
           (operation==="list" && (!Number.isInteger(entry.offset ?? 0) || entry.offset<0 || entry.offset>100000)) ||
-          (["revoke_link","suggest","review"].includes(operation) && (typeof entry.id!=="string" ||
+          (["revoke_link","suggest","review","attachment"].includes(operation) && (typeof entry.id!=="string" ||
             !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(entry.id))) ||
           (operation==="suggest" && entry.search!=null && (typeof entry.search!=="string" || entry.search.length>120)) ||
           (operation==="review" && entry.appointmentId!=null && (!/^[a-f0-9]{32}$/.test(entry.appointmentId) || !Number.isInteger(entry.revision)))){
@@ -46,6 +46,11 @@ Deno.serve(async request=>{
       }
       const {data,error}=await db.rpc("portal_feedback_inbox",{portal_token:body.token,op:operation,payload:entry});
       if(error)throw error;
+      if(operation==="attachment" && typeof data?.path==="string"){
+        const {data:link,error:signingError}=await db.storage.from("terminmeldungen").createSignedUrl(data.path,120);
+        if(signingError)throw signingError;
+        return reply({url:link.signedUrl});
+      }
       return data ? reply(data,data.error ? 409 : 200) : reply({error:"Für Olgas Postfach fehlt der Zugriff."},403);
     }
     if(body.action==="appointments"){

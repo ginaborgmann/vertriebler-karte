@@ -1,0 +1,25 @@
+:root{color-scheme:dark;background:#12100e;color:#fff4e6;font:1rem/1.5 system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#382919,#12100e 59%)}
+.report-funnel{width:min(calc(100% - 2rem),39rem);margin-inline:auto;padding:clamp(2rem,7vw,5rem) 0}
+.brand{font-size:.92rem;font-weight:650;color:#ffddaa;margin:0 0 .45rem}
+h1{font:500 clamp(2.15rem,6vw,3.8rem)/1.07 Georgia,serif;margin:0 0 1.4rem}
+h2{font-size:clamp(1.05rem,3vw,1.4rem);margin:0 0 .75rem}
+.funnel-card{padding:clamp(1.1rem,4vw,1.7rem);border:1px solid #6b5134;border-radius:1rem;background:#1f1913;box-shadow:0 1rem 3rem #0006}
+.funnel-progress{margin-bottom:1.15rem}
+.funnel-progress p,.funnel-hint{margin:0;color:#e3c9a6;font-size:.85rem}
+progress{width:100%;height:.55rem;accent-color:#eac48d}
+label{display:block;margin:.75rem 0;font-weight:600}
+label span{font-size:.82rem;font-weight:450;color:#d4be9e;margin-left:.15rem}
+input,select,textarea,button{font:inherit;border:1px solid #8a6c4a;border-radius:.58rem}
+input,select,textarea{width:100%;margin-top:.25rem;padding:.63rem .72rem;background:#120f0c;color:#fff4e6}
+textarea{resize:vertical}
+button{background:#eac48d;color:#21170c;padding:.6rem .85rem;font-weight:700;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}.secondary{background:#241c13;color:#ffe1b4}
+:focus-visible{outline:2px solid #ffd99c;outline-offset:3px}
+.funnel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:0 .8rem}
+.funnel-actions{display:flex;justify-content:flex-end;gap:.55rem;flex-wrap:wrap;margin-top:1.15rem}
+#report-status{margin:1rem 0 0;color:#ffdfaa}
+#report-status:empty{display:none}
+#report-preview{display:block;max-width:100%;max-height:12rem;border-radius:.45rem;margin-top:.7rem;object-fit:contain}
+#report-again{margin-top:.7rem}

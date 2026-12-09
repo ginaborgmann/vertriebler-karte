@@ -20,6 +20,7 @@
   let suggestionsVersion=0;
   const get=(operation,entry={})=>window.portalFeedback(operation,entry,preferAdmin);
   const date=value=>value ? value.split("T")[0].split("-").reverse().join(".") : "";
+  const receivedDate=new Intl.DateTimeFormat("de-DE",{dateStyle:"short",timeStyle:"short",timeZone:"Europe/Berlin"});
   const node=(tag,text,className="")=>Object.assign(document.createElement(tag),{textContent:text,className});
   const button=(label,handler)=>Object.assign(node("button",label,"secondary"),{type:"button",onclick:handler});
 
@@ -46,7 +47,7 @@
       byId("inline-account").hidden=true;
       adminPanel.hidden=result.admin;
       byId("feedback-links").hidden=!result.admin;
-      byId("feedback-list-title").textContent=(view.value==="open" ? "Offene Meldungen" : "Ohne Zuordnung")+" ("+result.total+")";
+      byId("feedback-list-title").textContent=({open:"Offene Meldungen",unmatched:"Ohne Zuordnung",reviewed:"Bearbeitete Meldungen"}[view.value])+" ("+result.total+")";
       byId("feedback-reports").replaceChildren(...result.reports.map(renderReport));
       byId("feedback-link-list").replaceChildren(...result.links.map(renderLink));
       byId("feedback-pagination").hidden=result.total<=40;
@@ -65,18 +66,27 @@
     }
   }
   function renderReport(report) {
-    const row=node("li","","feedback-row");
-    const text=node("div","");
-    text.append(node("strong",report.customer+" · "+report.reason),
-      node("small",[report.adviser,report.postal,date(report.appointment_day)].filter(Boolean).join(" · ")));
-    row.append(text,button("Prüfen",()=>openReport(report)));
+    const row=node("tr","");
+    const received=receivedDate.format(new Date(report.received_at));
+    const customer=node("td","");
+    customer.append(node("strong",report.customer));
+    const details=[report.postal,date(report.appointment_day)].filter(Boolean).join(" · ");
+    if(details)customer.append(node("small",details));
+    const reason=node("td",report.reason);
+    if(report.hasScreenshot)reason.append(node("small","Screenshot angehängt"));
+    const action=node("td","");
+    if(report.appointment_id)action.append(node("strong",report.outcome),button("Ansehen",()=>openReport(report)));
+    else action.append(button(report.reviewed_at ? "Erneut prüfen" : "Prüfen",()=>openReport(report)));
+    row.append(node("td",received),node("td",report.adviser),customer,reason,action);
     return row;
   }
   function renderLink(link) {
     const row=node("li","","feedback-row");
-    row.append(node("span",link.adviser),button("Link deaktivieren",async()=>{
+    row.append(node("span",link.adviser));
+    if(link.shareCode)row.append(button("Link anzeigen",()=>setShareLink(link.shareCode)));
+    row.append(button("Link deaktivieren",async()=>{
       if(!window.confirm("Meldelink für „"+link.adviser+"“ deaktivieren?"))return;
-      try{await get("revoke_link",{id:link.id});await load();status.textContent="Meldelink deaktiviert.";}
+      try{await get("revoke_link",{id:link.id});if(link.generic)byId("feedback-generated").hidden=true;await load();status.textContent="Meldelink deaktiviert.";}
       catch(error){status.textContent=error.message;}
     }));
     return row;
@@ -90,8 +100,13 @@
     const note=byId("feedback-review-note");
     note.textContent=report.note;
     note.hidden=!report.note;
+    byId("feedback-attachment").hidden=!report.hasScreenshot;
+    resetScreenshot();
+    const reviewed=Boolean(report.appointment_id);
+    search.hidden=reviewed;
+    review.hidden=reviewed;
     dialog.showModal();
-    loadMatches("");
+    if(!reviewed)loadMatches("");
   }
   async function loadMatches(query) {
     const request=++suggestionsVersion;
@@ -120,6 +135,30 @@
     } catch(error){if(request===suggestionsVersion)reviewStatus.textContent=error.message;}
   }
   search.onsubmit=event=>{event.preventDefault();loadMatches(search.elements.search.value.trim());};
+  function resetScreenshot() {
+    const image=byId("feedback-image");
+    image.hidden=true;
+    image.removeAttribute("src");
+    byId("feedback-image-status").textContent="";
+  }
+  byId("feedback-show-image").onclick=async event=>{
+    const trigger=event.currentTarget;
+    const id=current?.id;
+    const message=byId("feedback-image-status");
+    trigger.disabled=true;
+    message.textContent="Screenshot wird geladen …";
+    try {
+      const {url}=await get("attachment",{id});
+      if(!dialog.open || current?.id!==id)return;
+      const image=byId("feedback-image");
+      image.onload=()=>{message.textContent="";};
+      image.onerror=()=>{message.textContent="Screenshot konnte nicht geladen werden. Versuche es erneut.";image.hidden=true;};
+      image.src=url;
+      image.hidden=false;
+    } catch(error){if(dialog.open && current?.id===id)message.textContent=error.message;}
+    finally{trigger.disabled=false;}
+  };
+  dialog.addEventListener("close",resetScreenshot);
   byId("feedback-close").onclick=()=>dialog.close();
   dialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
   async function resolve(item) {
@@ -158,22 +197,22 @@
     } catch(error){status.textContent=error.message;}
     finally{save.disabled=false;}
   };
-  const linkForm=byId("feedback-link-form");
-  linkForm.onsubmit=async event=>{
-    event.preventDefault();
-    const submit=event.submitter;
-    submit.disabled=true;
+  function setShareLink(token) {
+    const url=new URL("terminmeldung.html",location.href);
+    url.hash=token;
+    byId("feedback-link").value=url.href;
+    byId("feedback-generated").hidden=false;
+  }
+  byId("feedback-create-link").onclick=async event=>{
+    const trigger=event.currentTarget;
+    trigger.disabled=true;
     try {
-      const result=await get("create_link",{adviser:linkForm.elements.adviser.value});
-      const url=new URL("terminmeldung.html",location.href);
-      url.hash=result.linkToken;
-      byId("feedback-link").value=url.href;
-      byId("feedback-generated").hidden=false;
-      linkForm.reset();
+      const result=await get("create_link",{generic:true});
+      setShareLink(result.linkToken);
       await load();
-      status.textContent="Meldelink erstellt. Kopiere ihn, um ihn an den Vertriebler weiterzugeben.";
+      status.textContent="Der gemeinsame Meldelink ist bereit zum Kopieren.";
     } catch(error){status.textContent=error.message;}
-    finally{submit.disabled=false;}
+    finally{trigger.disabled=false;}
   };
   byId("feedback-copy").onclick=async()=>{
     const field=byId("feedback-link");
