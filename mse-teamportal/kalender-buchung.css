@@ -1,0 +1,27 @@
+.booking-time-alert {
+  margin-top: .75rem;
+  padding: .8rem 1rem;
+  border: 1px solid #ee806f;
+  border-left: .3rem solid #ee806f;
+  border-radius: .65rem;
+  background: #48201b;
+  color: #ffe8de;
+}
+.booking-time-alert p { margin: .25rem 0 .55rem; }
+.booking-time-alert[data-approved=true] {
+  border-color: #d3a05b;
+  background: #392818;
+  color: #ffebc3;
+}
+#booking-time-confirmation {
+  width: min(94vw,35rem);
+  border: 2px solid #ee806f;
+  border-radius: .9rem;
+  padding: 1.3rem;
+  color: #fff3ec;
+  background: #301b17;
+  box-shadow: 0 1.1rem 4rem #000b;
+}
+#booking-time-confirmation::backdrop { background: #110602c9; }
+#booking-time-confirmation h2 { color: #ffb9aa; }
+#booking-time-confirmation button[value=agreed] { background: #f1aa97; color: #2a120e; border-color: #f1aa97; }

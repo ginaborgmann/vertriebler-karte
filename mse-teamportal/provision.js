@@ -28,7 +28,7 @@ function renderCommission(own) {
   const {amount,next}=commissionTier(completed);
   byId("commission-count").textContent=String(count);
   byId("commission-amount").textContent=commissionMoney.format(amount);
-  byId("commission-next").textContent="Noch "+(next-completed)+" bis "+commissionMoney.format(commissionTier(next).amount);
+  byId("commission-next").textContent="Noch "+(next-completed)+" stattgefundene Termine bis "+commissionMoney.format(commissionTier(next).amount);
   const progress=byId("commission-progress");
   progress.max=next;
   progress.value=completed;

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kalender &amp; Fahrzeiten · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
+<link rel="stylesheet" href="kalender-buchung.css?v=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2" defer></script>
@@ -12,7 +13,7 @@
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
 <script src="terminliste-sheets.js?v=3" defer></script>
-<script src="kalender.js?v=68" defer></script>
+<script src="kalender.js?v=69" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=6" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -215,6 +216,11 @@
 <label>Beginn<input id="booking-time" name="start" type="time" required></label>
 <label>Ende<input id="booking-end" name="end" type="time" required></label>
 </div>
+<div class="booking-time-alert" id="booking-time-alert" hidden>
+  <strong id="booking-time-alert-title"></strong>
+  <p id="booking-time-alert-message"></p>
+  <button id="booking-time-review" class="secondary" type="button">Abweichung bestätigen</button>
+</div>
 </section>
 <section class="booking-section" aria-labelledby="booking-customer">
 <div class="booking-customer-heading">
@@ -247,7 +253,8 @@
 <label>Leadquelle<select name="leadSource" required><option value="">Bitte auswählen</option><option>Website</option><option>DAA</option><option>Wattfox</option><option>Betterbusiness</option><option>Interlead</option><option>Leadnodes</option><option>Aroundhome</option><option>Sonstige</option></select></label>
 <label>Telefonnummer<input name="customerPhone" type="tel" autocomplete="tel" value="+49 " maxlength="60"></label>
 <div class="booking-wide">
-<label>Termin vereinbart von<input name="sender" id="booking-scheduler" readonly></label>
+<label id="booking-personal-scheduler">Termin vereinbart von<input name="sender" id="booking-scheduler" readonly></label>
+<label id="booking-team-scheduler-label" hidden>Termin vereinbart von<select id="booking-team-scheduler" disabled><option value="">Bitte auswählen</option></select></label>
 </div>
 </div>
 <input name="title" type="hidden">
@@ -287,6 +294,17 @@
 <button id="booking-save" type="submit" disabled>Termin speichern</button>
 </div>
 </footer>
+</form>
+</dialog>
+<dialog id="booking-time-confirmation" aria-labelledby="booking-time-question" aria-describedby="booking-time-warning">
+<form method="dialog">
+  <h2 id="booking-time-question">Abweichende Uhrzeit</h2>
+  <p id="booking-time-warning"></p>
+  <p><strong>Hast du diese Uhrzeit ausdrücklich mit dem Berater abgesprochen?</strong></p>
+  <div class="profile-actions">
+    <button value="cancel" class="secondary" autofocus>Uhrzeit prüfen</button>
+    <button value="agreed">Ja, mit dem Berater abgesprochen</button>
+  </div>
 </form>
 </dialog>
 <dialog id="booking-confirmation-prompt" aria-labelledby="booking-confirmation-question">

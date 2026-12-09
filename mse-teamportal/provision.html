@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Provision · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
-<link rel="stylesheet" href="provision-look.css?v=3">
+<link rel="stylesheet" href="provision-look.css?v=4">
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style>
 <script src="portal-access.js?v=6" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
-<script src="provision.js?v=5" defer></script>
+<script src="provision.js?v=6" defer></script>
 </head>
 <body class="provision-page">
 <p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -26,8 +26,8 @@
       <button id="commission-reload" class="secondary" type="button">Aktualisieren</button>
     </div>
   </div>
-  <p class="muted">Für die Provision zählen Termine, die in der Terminliste als „Stattgefunden“ markiert sind. Maßgeblich für den Monat ist der Buchungstag.</p>
-  <p class="muted">Die Quote teilt gebuchte Termine durch die erfassten Ist-Stunden aus dem Arbeitsplan. Es zählen Schichten mit Ist-Beginn und Ist-Ende. Angezeigte Stunden sind ohne Pausenabzug.</p>
+  <p class="muted">Hier zählen die Termine, deren Bestätigung über das Portal versendet wurde. Zur Provision kommt ein Termin, sobald er als „Stattgefunden“ markiert ist. Die Monatsansicht richtet sich nach dem Buchungstag.</p>
+  <p class="muted">Die Stunden kommen aus den erfassten Ist-Zeiten im Arbeitsplan und werden ohne Pausenabzug angezeigt.</p>
   <p id="commission-status" role="status"></p>
 <section id="inline-account" class="confirmation-card" hidden>
       <button id="inline-login-open" class="secondary" type="button" aria-controls="inline-login" aria-expanded="false">Mit dem Mitarbeiterkonto anmelden</button>
@@ -39,17 +39,24 @@
       </form>
     </section>
   <div id="commission-metrics" hidden>
+    <section class="commission-payout" aria-labelledby="commission-payout-title">
+      <div>
+        <h2 id="commission-payout-title">Erreichte Provision</h2>
+        <strong id="commission-amount"></strong>
+      </div>
+      <div class="commission-progress">
+        <p id="commission-next"></p>
+        <progress id="commission-progress" value="0" max="100" aria-label="Fortschritt zur nächsten Provisionsstufe"></progress>
+      </div>
+    </section>
     <div class="commission-cards">
-      <article class="confirmation-card"><span>Gebuchte Termine</span><strong id="commission-count"></strong></article>
+      <article class="confirmation-card"><span>Bestätigungen versendet</span><strong id="commission-count"></strong></article>
       <article class="confirmation-card"><span>Stattgefunden</span><strong id="commission-completed"></strong></article>
       <article class="confirmation-card"><span>Abschlussquote</span><strong id="commission-completion-rate"></strong></article>
-      <article class="confirmation-card"><span>Erreichte Provision</span><strong id="commission-amount"></strong></article>
       <article class="confirmation-card"><span>Ist-Stunden</span><strong id="commission-hours"></strong></article>
-      <article class="confirmation-card"><span>Termine je Stunde</span><strong id="commission-rate"></strong></article>
-      <article class="confirmation-card"><span>Nächste Stufe</span><strong id="commission-next"></strong></article>
+      <article class="confirmation-card"><span>Bestätigungen je Stunde</span><strong id="commission-rate"></strong></article>
     </div>
     <p id="commission-hours-status" class="muted"></p>
-    <progress id="commission-progress" value="0" max="100" aria-label="Fortschritt zur nächsten Provisionsstufe"></progress>
   </div>
   <div class="commission-settings">
     <section id="commission-profile" class="confirmation-card" hidden>
