@@ -250,6 +250,16 @@
   }
   byId("feedback-prev").onclick=()=>{offset=Math.max(0,offset-40);load();};
   byId("feedback-next").onclick=()=>{offset+=40;load();};
+  window.addEventListener("portal-admin-session-ended",()=>{
+    version++;
+    inbox.hidden=true;
+    adminForm.hidden=false;
+    byId("feedback-reports").replaceChildren();
+    byId("feedback-link-list").replaceChildren();
+    byId("feedback-generated").hidden=true;
+    byId("feedback-link").value="";
+    if(dialog.open)dialog.close();
+  });
   window.addEventListener("pageshow",event=>{if(event.persisted)load();});
   load();
 })();

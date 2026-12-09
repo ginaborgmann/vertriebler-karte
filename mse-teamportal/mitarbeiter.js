@@ -217,6 +217,12 @@
       return "";
     });
   };
+  window.addEventListener("portal-admin-session-ended",()=>{
+    showAdmin(false);
+    linkForm.elements.plannerId.replaceChildren();
+    linkForm.elements.personId.replaceChildren();
+  });
+  window.addEventListener("pageshow",event=>{if(event.persisted && !admin.token())showAdmin(false);});
   if (admin.token()) run(login.querySelector("button"),status,async()=>{
     await loadStaff();
     return "";

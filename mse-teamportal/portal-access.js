@@ -9,8 +9,36 @@
   const api="https://gaoihgqhnoooljlfhxgw.supabase.co/functions/v1/";
   const pages=new Set(["index.html","vertrieblerkarte.html","route.html","kalender.html","pause.html","akademie.html","arbeitsplan.html","provision.html","mitarbeiter.html","terminliste.html","olgas-work.html"]);
   const token=()=>localStorage.getItem(key) || "";
-  const adminToken=()=>sessionStorage.getItem(adminKey) || "";
-  const clearAdmin=(expected=adminToken())=>{if(expected===adminToken())sessionStorage.removeItem(adminKey);};
+  const adminDuration=8*60*60*1000;
+  let adminExpiryTimer;
+  function adminSession() {
+    try {
+      const session=JSON.parse(localStorage.getItem(adminKey));
+      return /^[a-f0-9]{64}$/.test(session?.token) && Number.isFinite(session?.expiresAt) ? session : null;
+    } catch {return null;}
+  }
+  const adminToken=()=>{
+    const session=adminSession();
+    return session && session.expiresAt>Date.now() ? session.token : "";
+  };
+  function clearAdmin(expected=adminToken()) {
+    if(adminSession()?.token!==expected)return;
+    localStorage.removeItem(adminKey);
+    sessionStorage.removeItem(adminKey);
+    clearTimeout(adminExpiryTimer);
+    dispatchEvent(new Event("portal-admin-session-ended"));
+  }
+  function scheduleAdminExpiry() {
+    clearTimeout(adminExpiryTimer);
+    const session=adminSession();
+    if(session)adminExpiryTimer=setTimeout(()=>clearAdmin(session.token),Math.max(0,session.expiresAt-Date.now()));
+  }
+  scheduleAdminExpiry();
+  window.addEventListener("storage",event=>{
+    if(event.key!==adminKey)return;
+    scheduleAdminExpiry();
+    if(!adminToken())dispatchEvent(new Event("portal-admin-session-ended"));
+  });
   const params=new URLSearchParams(location.search);
   const requested=params.get("next");
   const next=pages.has(requested) ? requested : "index.html";
@@ -72,8 +100,11 @@
     token:adminToken,
     clear:clearAdmin,
     async login(password) {
+      const expiresAt=Date.now()+adminDuration;
       const session=await post("pausemanager",{action:"admin_login",password});
-      sessionStorage.setItem(adminKey,session.token);
+      localStorage.setItem(adminKey,JSON.stringify({token:session.token,expiresAt}));
+      sessionStorage.removeItem(adminKey);
+      scheduleAdminExpiry();
       return session;
     },
     async logout(expected=adminToken()) {
