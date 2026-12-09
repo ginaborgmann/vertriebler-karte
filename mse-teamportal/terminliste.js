@@ -26,6 +26,7 @@
   function showScope() {
     const active=Boolean(asAdmin ? window.portalAdmin.token() : staffLogin());
     byId("appointments-add").hidden=!active;
+    byId("appointments-add").disabled=!result;
     byId("appointments-scope").textContent=asAdmin ? "Teamansicht · Ergebnisse prüfen" : "Meine vereinbarten Termine";
     adminToggle.textContent=asAdmin ? "Meine Termine" : window.portalAdmin.token() ? "Teamansicht" : "Admin-Ansicht";
     inline.hidden=active;
@@ -49,6 +50,7 @@
       if(current!==revision || (scope ? window.portalAdmin.token() : staffLogin())!==owner)return;
       if(data.admin!==scope)throw Error("Die Ansicht konnte nicht eindeutig geladen werden.");
       result=data;
+      byId("appointments-add").disabled=false;
       const count=Number(data.total);
       byId("appointments-total").textContent=String(count);
       byId("appointments-completed").textContent=String(data.completed);
