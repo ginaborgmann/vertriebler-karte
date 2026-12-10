@@ -97,9 +97,10 @@ body.appointment-page::before {
   box-shadow:inset 0 -2px #a27945;
 }
 .appointment-scroll .appointment-table :is(th,td) {border-right:1px solid #7d613d45;}
-.appointment-scroll .appointment-table :is(th,td):nth-child(1) {border-right-color:#6e9a86;}
-.appointment-scroll .appointment-table th:first-child {color:#bde8d1;background:#233b32;}
-.appointment-scroll .appointment-table td:first-child {background:#253a32b3;}
+.appointment-scroll .appointment-table :is(th,td):nth-child(1) {border-right-color:#687891;}
+.appointment-scroll .appointment-table th:first-child {color:#e4edff;background:linear-gradient(180deg,#34415a,#232b40);box-shadow:inset 0 -2px #8098bd;}
+.appointment-scroll .appointment-table td:first-child {background:#222a3bcc;}
+.appointment-scroll .appointment-table tr:hover td:first-child {background:#2c354c;}
 .appointment-scroll .appointment-table :is(th,td):nth-child(2) {border-right-color:#98784c;}
 .appointment-scroll .appointment-table td:nth-child(2) {color:#f3ddb8;}
 .appointment-scroll .appointment-table td:nth-child(3) {font-weight:620;}
@@ -114,13 +115,14 @@ body.appointment-page::before {
 .appointments-tracker .tracker-team .appointment-table :is(th,td):nth-child(2) {background:#49381f;color:#ffe0a1;}
 .appointment-person {
   display:inline-block;padding:.2rem .48rem;border:1px solid #8e765a;
-  border-radius:.42rem;background:#3a3125;color:#fff4db;font-size:.85rem;font-weight:650;
+  border-radius:.55rem;background:#3a3125;color:#fff4db;font-size:.85rem;font-weight:650;
+  box-shadow:inset 0 1px #ffffff18,0 1px 3px #090b1460;
 }
-.appointment-person[data-accent=mint] {background:#203d39;border-color:#62978a;color:#c5f2e5;}
-.appointment-person[data-accent=rose] {background:#47283a;border-color:#ae6f91;color:#ffd2eb;}
-.appointment-person[data-accent=blue] {background:#243853;border-color:#6d99c8;color:#cfe6ff;}
-.appointment-person[data-accent=violet] {background:#392e51;border-color:#9984bb;color:#e5d7ff;}
-.appointment-person[data-accent=copper] {background:#493225;border-color:#a47b5c;color:#ffe1c1;}
+.appointment-person[data-accent=mint] {background:linear-gradient(135deg,#123f45,#122c35);border-color:#4dccbf;color:#a6fff0;}
+.appointment-person[data-accent=rose] {background:linear-gradient(135deg,#532446,#351c38);border-color:#df78b9;color:#ffc9f1;}
+.appointment-person[data-accent=blue] {background:linear-gradient(135deg,#203f67,#182b4a);border-color:#6eabf0;color:#cce6ff;}
+.appointment-person[data-accent=violet] {background:linear-gradient(135deg,#493368,#302346);border-color:#b597ef;color:#eddcff;}
+.appointment-person[data-accent=copper] {background:linear-gradient(135deg,#583425,#3e261d);border-color:#db956d;color:#ffddbb;}
 .appointment-status {font-weight:650;}
 select.appointment-status {min-width:9.5rem;}
 .appointment-status[data-status=Offen],.appointment-status option[data-status=Offen] {color:#ffdc94;border-color:#a98043;background:#40321b;}
