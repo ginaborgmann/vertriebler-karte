@@ -39,6 +39,9 @@
     .pause-roster h3 { margin-bottom:.5rem }
     .pause-roster ul { list-style:none; padding:0; margin:0 }
     .pause-roster li { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.35rem .75rem; padding:.5rem 0 }
+    .pause-roster-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem }
+    .pause-roster-actions .stop-pause { padding:.28rem .65rem; font-size:.875rem }
+    #pauseRosterStatus:empty { margin:0 }
     .pause-state { color:#40596a; font-size:.875rem }
     .pause-state.active { background:#fff1cc; color:#6d4300; padding:.2rem .55rem; border-radius:.45rem; font-weight:650 }
     #error { color:#9c1726; font-weight:600 }
@@ -383,9 +386,26 @@ function renderPauseRoster() {
   if (!roster) return;
   const people = pauseRoster;
   roster.innerHTML = people.length ? '<ul>'+people.map(person =>
-    '<li><span>'+escapeHtml(person.name)+'</span><span class="pause-state'+(person.in_pause ? ' active' : '')+'">'+
-    (person.in_pause ? 'In Pause' : 'Nicht in Pause')+'</span></li>'
+    '<li><span>'+escapeHtml(person.name)+'</span><div class="pause-roster-actions"><span class="pause-state'+(person.in_pause ? ' active' : '')+'">'+
+    (person.in_pause ? 'In Pause' : 'Nicht in Pause')+'</span>'+
+    (person.in_pause && person.pause_id && person.pause_since
+      ? '<button type="button" class="secondary stop-pause" data-pause-id="'+escapeHtml(person.pause_id)+
+        '" aria-label="'+escapeHtml('Pause beenden für '+person.name)+'">Pause beenden</button>'
+      : '')+'</div></li>'
   ).join("")+'</ul>' : '<p>Keine Mitarbeiterkonten vorhanden.</p>';
+  roster.querySelectorAll("[data-pause-id]").forEach(button => {
+    const person = people.find(item => item.pause_id === button.dataset.pauseId);
+    button.onclick = () => perform(async () => {
+      const feedback = byId("pauseRosterStatus");
+      feedback.textContent = "";
+      const result = await call("admin_stop_pause", {
+        token:adminToken,shiftId:person.pause_id,since:person.pause_since
+      });
+      feedback.textContent = result.stopped ? 'Pause beendet für '+person.name+'.' : 'Diese Pause läuft nicht mehr.';
+      acceptAdmin(await call("admin", {token:adminToken,day:adminDay}));
+      tick();
+    });
+  });
 }
 function renderAccounts() {
   const list = byId("accounts");
@@ -441,7 +461,7 @@ function render() {
           '<button class="secondary" id="historyToday">Heute</button></div><div id="historyEntries"></div></section>'
         : '<details><summary>Nutzer verwalten</summary><div id="accounts"></div><p><a href="mitarbeiter.html">Zur Mitarbeiterverwaltung</a></p><p id="accountStatus" role="status"></p></details>'+
           '<section class="pause-roster" aria-labelledby="pauseRosterTitle"><h3 id="pauseRosterTitle"><span aria-hidden="true">🎄 </span>Pausenstatus im Team</h3>'+
-          '<div id="pauseRoster" aria-live="polite"></div></section><div id="team"></div>')
+          '<div id="pauseRoster" aria-live="polite"></div><p id="pauseRosterStatus" role="status"></p></section><div id="team"></div>')
       : '<form id="adminForm"><label>Admin-Passwort<input name="password" type="password" required autocomplete="current-password"></label><button>Übersicht öffnen</button></form>');
     if (adminToken) {
       const today = shiftDate.format(new Date(Date.now()+offset));
