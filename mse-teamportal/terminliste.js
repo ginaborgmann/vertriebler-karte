@@ -121,21 +121,24 @@
     }else noteCell.textContent="—";
     row.append(noteCell);
     const state=document.createElement("td");
-    if(entry.duplicate && asAdmin){
-      row.classList.add("appointment-duplicate-row");
-      const badge=Object.assign(document.createElement("span"),{className:"appointment-duplicate",textContent:"Dublette"});
-      const remove=Object.assign(document.createElement("button"),{type:"button",className:"secondary appointment-duplicate-delete",textContent:"Dublette löschen"});
-      remove.setAttribute("aria-label","Dublette für "+entry.customer+" löschen");
-      remove.onclick=()=>archiveDuplicate(entry,remove);
-      state.append(badge,remove);
-    }
     if(asAdmin){
+      if(entry.duplicate){
+        row.classList.add("appointment-duplicate-row");
+        state.append(Object.assign(document.createElement("span"),{className:"appointment-duplicate",textContent:"Dublette"}));
+      }
       const select=document.createElement("select");
       select.setAttribute("aria-label","Status für "+entry.customer);
       select.replaceChildren(...stages.map(stage=>new Option(stage,stage)));
       select.value=entry.status;
       select.onchange=()=>changeStatus(entry,select);
       state.append(select);
+      const what=entry.duplicate ? "Dublette" : "Termin";
+      const remove=Object.assign(document.createElement("button"),{
+        type:"button",className:"secondary appointment-delete",textContent:what+" löschen",
+      });
+      remove.setAttribute("aria-label",what+" für "+entry.customer+" löschen");
+      remove.onclick=()=>archiveAppointment(entry,remove);
+      state.append(remove);
     }else{
       const badge=Object.assign(document.createElement("span"),{className:"appointment-status",textContent:entry.status});
       badge.dataset.status=entry.status;
@@ -222,13 +225,15 @@
     };
   }
 
-  async function archiveDuplicate(entry,button) {
-    if(!window.confirm("Dublette für "+entry.customer+" am "+date(entry.appointment_day)+" aus der Terminliste entfernen?"))return;
+  async function archiveAppointment(entry,button) {
+    const what=entry.duplicate ? "Dublette" : "Termin";
+    const when=date(entry.appointment_day)+" um "+entry.appointment_time.slice(0,5)+" Uhr";
+    if(!window.confirm(what+" für "+entry.customer+" am "+when+" aus der Terminliste entfernen?"))return;
     button.disabled=true;
     try{
-      await api("archive_duplicate",{id:entry.id,revision:entry.revision},true);
+      await api(entry.duplicate ? "archive_duplicate" : "archive",{id:entry.id,revision:entry.revision},true);
       await load();
-      setStatus("Dublette aus der Terminliste entfernt.");
+      setStatus(what+" aus der Terminliste entfernt.");
     } catch(error){
       setStatus(error.message);
     } finally {

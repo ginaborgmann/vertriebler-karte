@@ -50,7 +50,7 @@
 
 .appointment-duplicate-row td{background:#342820}
 .appointment-duplicate{display:inline-block;margin:0 .35rem .35rem 0;padding:.15rem .45rem;border:1px solid #b68748;border-radius:.4rem;color:#ffe1a3;font-size:.85rem;font-weight:650}
-.appointment-duplicate-delete{display:block;width:max-content;margin:0 0 .45rem}
+.appointment-delete{display:block;width:max-content;margin:.4rem 0 0;color:#ffd2c6;border-color:#80564c}
 
 body.appointment-page::before {
   position: fixed;
