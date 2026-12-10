@@ -7,9 +7,9 @@
 <link rel="stylesheet" href="kalender.css?v=34">
 <link rel="stylesheet" href="provision-look.css?v=5">
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style>
-<script src="portal-access.js?v=6" defer></script>
+<script src="portal-access.js?v=11" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
-<script src="provision.js?v=7" defer></script>
+<script src="provision.js?v=8" defer></script>
 </head>
 <body class="provision-page">
 <p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
@@ -25,7 +25,18 @@
       <label>Monat <input id="commission-month" type="month"></label>
       <button id="commission-reload" class="secondary" type="button">Aktualisieren</button>
     </div>
+    <button id="commission-admin-toggle" class="secondary" type="button" aria-controls="commission-admin" aria-expanded="false">Admin-Ansicht</button>
   </div>
+  <section id="commission-admin" class="confirmation-card" aria-label="Admin-Ansicht" hidden>
+    <form id="commission-admin-form" class="fields">
+      <label>Admin-Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Als Admin anmelden</button>
+    </form>
+    <div id="commission-admin-staff" hidden>
+      <label>Provision ansehen <select id="commission-admin-person"><option value="">Mitarbeiter auswählen</option></select></label>
+    </div>
+    <p id="commission-admin-status" role="status"></p>
+  </section>
   <p class="muted">Die mögliche Provision basiert auf allen im Portal gelegten Terminen. Für die tatsächliche Provision zählen die Termine mit dem Status „Stattgefunden“. Maßgeblich ist der Buchungsmonat.</p>
   <p class="muted">Die Stunden kommen aus den erfassten Ist-Zeiten im Arbeitsplan und werden ohne Pausenabzug angezeigt.</p>
   <p id="commission-status" role="status"></p>
@@ -67,7 +78,7 @@
     <section id="commission-profile" class="confirmation-card" hidden>
       <h3>Mein Terminierername</h3>
       <p><strong id="commission-name"></strong></p>
-      <p class="muted">Du bist mit deinem Portal-Konto angemeldet. Dieser Name wird bei neuen Terminen automatisch übernommen.</p>
+      <p id="commission-personal-hint" class="muted">Du bist mit deinem Portal-Konto angemeldet. Dieser Name wird bei neuen Terminen automatisch übernommen.</p>
     </section>
     <details class="confirmation-card">
       <summary>Provisionsstaffel</summary>
