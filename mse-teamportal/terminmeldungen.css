@@ -20,11 +20,13 @@ body.feedback-page::before {
   border-radius: .6rem;
 }
 .feedback-page>main>.panel {
-  background: linear-gradient(125deg,#171310ed,#231b16e3);
+  background: linear-gradient(125deg,#171310b8,#231b1694);
   border-color: #927253;
   box-shadow: 0 .8rem 2.4rem #130f0a85;
 }
-.feedback-page .feedback-table-wrap{background:#1b1713ed}
+.feedback-page #feedback-admin-form{background:#211b16a3}
+.feedback-page .feedback-table-wrap{background:#1b1713c4}
+.feedback-page h1,.feedback-page>main>.panel>.muted{text-shadow:0 1px 5px #0e0b09}
 @media (max-width: 42rem) {
   body.feedback-page::before {background-position:0 0,0 0,53% 48%;}
 }
