@@ -145,7 +145,7 @@
     },
   };
   window.portalAppointments=(operation,entry={},asAdmin=false,adminCredential="")=>{
-    const session=asAdmin ? (adminCredential || adminToken()) : page==="terminliste.html" ? generalToken() : token() || team();
+    const session=asAdmin ? (adminCredential || adminToken()) : token() || team();
     const isTeam=Boolean(session && session===team());
     return post("portal-access",{action:"appointments",token:session,operation,
       entry:isTeam ? {employeeId:window.portalSession.scheduler(),...entry} : entry});

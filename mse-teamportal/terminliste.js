@@ -9,7 +9,7 @@
   const status=byId("appointments-status");
   const dialog=byId("appointments-dialog");
   const form=byId("appointments-form");
-  const staffLogin=()=>window.portalSession.generalToken();
+  const staffLogin=()=>window.portalSession.token() || window.portalSession.team();
   const search=byId("appointments-search");
   const allMonths=byId("appointments-all-months");
   const statusFilter=byId("appointments-filter-status");
@@ -28,7 +28,8 @@
   let settingsVersion="";
   let savingVisibility=false;
   const periods=["day","week","month","year"];
-  const monthNow=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"}).format(new Date()).slice(0,7);
+  const berlinDate=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"});
+  const monthNow=berlinDate.format(new Date()).slice(0,7);
   const percent=new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1});
   const date=value=>value?.split("-").reverse().join(".") || "—";
   const setStatus=message=>{status.textContent=message;};
@@ -42,7 +43,7 @@
     byId("appointments-scope").textContent=asAdmin ? "Admin-Ansicht · Termine verwalten" :
       teamView ? "Teamansicht" : "Meine vereinbarten Termine";
     adminToggle.textContent=asAdmin ? "Admin-Ansicht verlassen" : "Admin-Ansicht";
-    inline.hidden=active;
+    inline.hidden=asAdmin || Boolean(active && !teamView);
     workspace.hidden=!active;
     return active;
   }
@@ -106,14 +107,32 @@
       setStatus(error.message);
     }
   }
+  function schedulerBadge(name) {
+    if(!name)return document.createTextNode("—");
+    const key=name.trim().toLocaleLowerCase("de");
+    const accents=["mint","rose","blue","violet","copper"];
+    const index=[...key].reduce((sum,letter)=>sum+letter.codePointAt(0),0)%accents.length;
+    const accent=/^fares\b/.test(key) ? "mint" : /^fatma\b/.test(key) ? "rose" : accents[index];
+    const label=Object.assign(document.createElement("span"),{className:"appointment-person",textContent:name});
+    label.dataset.accent=accent;
+    return label;
+  }
   function buildRow(entry) {
     const row=document.createElement("tr");
-    for(const text of [entry.scheduler,entry.adviser,entry.customer,entry.postal,entry.email,entry.phone,entry.lead_source,
-      date(entry.booked_day),date(entry.appointment_day),entry.appointment_time.slice(0,5)]){
+    const today=berlinDate.format(new Date());
+    row.classList.toggle("appointment-today-row",entry.appointment_day===today);
+    const values=[entry.scheduler,entry.adviser,entry.customer,entry.postal,entry.email,entry.phone,entry.lead_source,
+      date(entry.booked_day),date(entry.appointment_day),entry.appointment_time.slice(0,5)];
+    values.forEach((value,index)=>{
       const cell=document.createElement("td");
-      cell.textContent=text || "—";
+      if(index===0)cell.append(schedulerBadge(value));
+      else cell.textContent=value || "—";
+      if(index===7 && entry.booked_day===today || index===8 && entry.appointment_day===today){
+        const todayBadge=Object.assign(document.createElement("span"),{className:"appointment-today",textContent:"Heute"});
+        cell.append(todayBadge);
+      }
       row.append(cell);
-    }
+    });
     const noteCell=document.createElement("td");
     if(entry.note){
       const details=Object.assign(document.createElement("details"),{className:"appointment-note"});
@@ -124,17 +143,29 @@
     }else noteCell.textContent="—";
     row.append(noteCell);
     const state=document.createElement("td");
-    if(asAdmin){
-      if(entry.duplicate){
-        row.classList.add("appointment-duplicate-row");
-        state.append(Object.assign(document.createElement("span"),{className:"appointment-duplicate",textContent:"Dublette"}));
-      }
-      const select=document.createElement("select");
+    const canEdit=asAdmin || !result.shared && entry.status==="Abgesagt";
+    if(entry.duplicate && asAdmin){
+      row.classList.add("appointment-duplicate-row");
+      state.append(Object.assign(document.createElement("span"),{className:"appointment-duplicate",textContent:"Dublette"}));
+    }
+    if(canEdit){
+      const select=Object.assign(document.createElement("select"),{className:"appointment-status"});
       select.setAttribute("aria-label","Status für "+entry.customer);
-      select.replaceChildren(...stages.map(stage=>new Option(stage,stage)));
+      select.replaceChildren(...stages.map(stage=>{
+        const option=new Option(stage,stage);
+        option.dataset.status=stage;
+        return option;
+      }));
       select.value=entry.status;
+      select.dataset.status=entry.status;
       select.onchange=()=>changeStatus(entry,select);
       state.append(select);
+    }else{
+      const badge=Object.assign(document.createElement("span"),{className:"appointment-status",textContent:entry.status});
+      badge.dataset.status=entry.status;
+      state.append(badge);
+    }
+    if(asAdmin){
       const what=entry.duplicate ? "Dublette" : "Termin";
       const remove=Object.assign(document.createElement("button"),{
         type:"button",className:"secondary appointment-delete",textContent:what+" löschen",
@@ -142,10 +173,6 @@
       remove.setAttribute("aria-label",what+" für "+entry.customer+" löschen");
       remove.onclick=()=>archiveAppointment(entry,remove);
       state.append(remove);
-    }else{
-      const badge=Object.assign(document.createElement("span"),{className:"appointment-status",textContent:entry.status});
-      badge.dataset.status=entry.status;
-      state.append(badge);
     }
     if(entry.confirmed_at)state.append(Object.assign(document.createElement("small"),{textContent:"E-Mail versendet"}));
     row.append(state);
@@ -161,7 +188,8 @@
       const row=document.createElement("tr");
       const name=document.createElement("th");
       name.scope="row";
-      name.textContent=item.name;
+      if(key==="staff")name.append(schedulerBadge(item.name));
+      else name.textContent=item.name;
       row.append(name);
       for(const period of periods)row.append(Object.assign(document.createElement("td"),{textContent:String(count(item,period))}));
       return row;
@@ -246,17 +274,20 @@
 
   async function changeStatus(entry,select) {
     const next=select.value;
+    const scope=asAdmin;
+    select.dataset.status=next;
     select.disabled=true;
     setStatus("Status wird gespeichert …");
     try {
-      await api("status",{id:entry.id,status:next,revision:entry.revision},true);
+      await api("status",{id:entry.id,status:next,revision:entry.revision},scope);
     } catch(error) {
       select.value=entry.status;
+      select.dataset.status=entry.status;
       setStatus(error.message);
       select.disabled=false;
       return;
     }
-    sheets.flush(true,appointmentAdminToken);
+    sheets.flush(scope,appointmentAdminToken);
     await load();
     setStatus("Status gespeichert.");
   }
