@@ -1,6 +1,33 @@
-.feedback-page::before{content:none}
+body.feedback-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  height: auto;
+  background:
+    linear-gradient(100deg,#11141077 0%,#15141712 68%,#14161135 100%),
+    linear-gradient(180deg,#1217114d,transparent 39%,#15120d62 100%),
+    url("absagen-sakura-alpen.jpg") center 48% / cover no-repeat;
+}
 .feedback-page>header,.feedback-page>main{width:min(100%,68rem)}
-.feedback-page>header{min-height:0}
+.feedback-page>header{min-height:clamp(7.5rem,15vw,12rem)}
+.feedback-page>header nav {
+  width: fit-content;
+  max-width: 100%;
+  padding: .55rem .85rem;
+  color: #fff1d9;
+  background: #171410df;
+  border: 1px solid #6f563b;
+  border-radius: .6rem;
+}
+.feedback-page>main>.panel {
+  background: linear-gradient(125deg,#171310ed,#231b16e3);
+  border-color: #927253;
+  box-shadow: 0 .8rem 2.4rem #130f0a85;
+}
+.feedback-page .feedback-table-wrap{background:#1b1713ed}
+@media (max-width: 42rem) {
+  body.feedback-page::before {background-position:0 0,0 0,53% 48%;}
+}
 .feedback-page>.report-funnel{width:min(calc(100% - 1rem),46rem);margin:clamp(1rem,7vw,5rem) auto}
 .feedback-page h1{margin-top:0}
 .feedback-heading,.feedback-row{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
