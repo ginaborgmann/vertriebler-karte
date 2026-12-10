@@ -65,7 +65,6 @@
     }
     @media (min-width:54.01rem){
       .menu-secondary{position:absolute;inset-inline:0;top:calc(100% + var(--menu-gap));grid-column:auto}
-      .menu-secondary > .menu-card:first-child {grid-column:2}
     }
     @media (max-width:54rem) { .menu { --menu-columns:3 } }
     @media (max-width:36rem) {
@@ -85,25 +84,25 @@
   <main>
     <h1>My Solar Express <span>Terminierungsabteilung</span></h1>
     <nav class="menu" aria-label="Hauptmenü">
-      <a class="menu-card" href="route.html">
-        <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/></svg></span>
-        <span class="menu-title">Routenplaner</span>
-        <span class="menu-description">Fahrstrecken und Zwischenziele berechnen</span>
-      </a>
       <a class="menu-card" href="vertrieblerkarte.html">
         <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zM9 3v15m6-12v15"/></svg></span>
         <span class="menu-title">Vertrieblerkarte</span>
         <span class="menu-description">Standorte ansehen und Routen planen</span>
       </a>
+      <a class="menu-card" href="route.html">
+        <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/></svg></span>
+        <span class="menu-title">Routenplaner</span>
+        <span class="menu-description">Fahrstrecken und Zwischenziele berechnen</span>
+      </a>
+      <a class="menu-card" href="pause.html">
+        <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 10h13v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-4zm13 1h2a2.5 2.5 0 0 1 0 5h-2M3 22h17M8 7c-2-2 2-2 0-4m5 4c-2-2 2-2 0-4"/></svg></span>
+        <span class="menu-title">Pausentool</span>
+        <span class="menu-description">Schicht, Pausen und Unterbrechungen erfassen</span>
+      </a>
       <a class="menu-card" href="kalender.html">
         <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 10V5a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h6M3 8h17M7 2v4m9-4v4"/><circle cx="17" cy="17" r="5"/><path d="M17 14.5V17l1.5 1"/></svg></span>
         <span class="menu-title">Kalender &amp; Fahrzeiten</span>
         <span class="menu-description">Google-Kalender und passende Terminlücken</span>
-      </a>
-      <a class="menu-card" href="arbeitsplan.html">
-        <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V3h6v1M8 10h8m-8 4h8m-8 4h5"/></svg></span>
-        <span class="menu-title">Arbeitsplan</span>
-        <span class="menu-description">Monatsplan und Schichten ansehen</span>
       </a>
       <a class="menu-card" href="akademie.html">
         <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span>
@@ -111,15 +110,15 @@
         <span class="menu-description">Videos, Artikel und Lernmaterial</span>
       </a>
       <div class="menu-secondary">
+        <a class="menu-card" href="arbeitsplan.html">
+          <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V3h6v1M8 10h8m-8 4h8m-8 4h5"/></svg></span>
+          <span class="menu-title">Arbeitsplan</span>
+          <span class="menu-description">Monatsplan und Schichten ansehen</span>
+        </a>
         <a class="menu-card" href="provision.html">
           <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M15 8.5a4 4 0 1 0 0 7M7.5 11h6m-6 2h5"/></svg></span>
           <span class="menu-title">Provision</span>
           <span class="menu-description">Eigene Monatsprovision ansehen</span>
-        </a>
-        <a class="menu-card" href="pause.html">
-          <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 10h13v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-4zm13 1h2a2.5 2.5 0 0 1 0 5h-2M3 22h17M8 7c-2-2 2-2 0-4m5 4c-2-2 2-2 0-4"/></svg></span>
-          <span class="menu-title">Pausentool</span>
-          <span class="menu-description">Schicht, Pausen und Unterbrechungen erfassen</span>
         </a>
         <a class="menu-card" href="terminliste.html">
           <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h1m-1 3h1m-1 3h1m3-6h6m-6 3h6m-6 3h6"/></svg></span>
