@@ -53,6 +53,9 @@
 .appointment-duplicate-delete{display:block;width:max-content;margin:0 0 .45rem}
 
 body.appointment-page::before {
+  position: fixed;
+  inset: 0;
+  height: auto;
   background:
     linear-gradient(90deg, #100e0ad9 0%, #14110b7a 46%, #100d0710 80%),
     linear-gradient(180deg, #100d0960, transparent 37%, #100d0973 100%),
