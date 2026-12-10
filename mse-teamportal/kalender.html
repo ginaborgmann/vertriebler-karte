@@ -13,15 +13,12 @@
 <script src="https://accounts.google.com/gsi/client" defer></script>
 <script src="kalender-config.js?v=2" defer></script>
 <script src="terminliste-sheets.js?v=3" defer></script>
-<script src="kalender.js?v=69" defer></script>
+<script src="kalender.js?v=70" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style><script src="portal-access.js?v=6" defer></script>
 <style>main[data-confirmation-mode] #workspace{display:none!important}</style></head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header><nav aria-label="Portal"><a href="index.html">Startseite</a><a href="route.html">Routenplaner</a><a href="terminliste.html">Terminliste</a><a href="akademie.html">Terminierungsakademie</a></nav><h1>Kalender &amp; Fahrzeiten</h1></header>
 <main>
-<label class="confirmation-card" id="team-scheduler-control" hidden>Terminierer auswählen
-  <select id="team-scheduler" aria-label="Terminierer auswählen"><option value="">Bitte auswählen</option></select>
-</label>
 <nav aria-label="Kalenderfunktionen" class="fields"><button id="calendar-mode" type="button" aria-pressed="true">Kalender und Fahrzeiten</button><button id="confirm-mode" type="button" class="secondary" aria-pressed="false">Terminbestätigung senden</button></nav>
 <section class="panel" id="calendar-connection">
   <button id="connect" type="button">Google-Kalender verbinden</button>
@@ -54,7 +51,8 @@
 <label>Leadquelle<select name="leadSource" required><option value="">Bitte auswählen</option><option>Website</option><option>DAA</option><option>Wattfox</option><option>Betterbusiness</option><option>Interlead</option><option>Leadnodes</option><option>Aroundhome</option><option>Sonstige</option></select></label>
 <label>Datum<input name="date" type="date" required></label>
 <label>Uhrzeit<input name="time" type="time" required></label>
-<label>Termin vereinbart von<input name="sender" maxlength="120" readonly></label>
+<label id="confirmation-sender-label">Termin vereinbart von<input name="sender" maxlength="120" readonly></label>
+<label id="confirmation-team-scheduler-label" hidden>Termin vereinbart von<select name="schedulerChoice" disabled><option value="">Bitte auswählen</option></select></label>
 <label>Art des Termins<select name="appointmentType"><option>Vor Ort</option><option>Telefonisch</option><option>Per Video</option></select></label>
 <label>Ihr Berater (Vor- und Nachname)<input name="adviser" list="confirmation-advisers" maxlength="120" required></label>
 <label>Anrede des Beraters<select name="adviserSalutation" required><option value="">Herr oder Frau auswählen</option><option>Herr</option><option>Frau</option></select></label>

@@ -1321,8 +1321,21 @@ function staffName(id,previous="") {
 }
 function syncConfirmationSender() {
   const values=confirmationForm.elements;
-  const name=staffName(confirmationAppointment?.senderId,confirmationAppointment?.sender);
-  if (!name || name===values.sender.value) return;
+  const choose=usesSharedBooking() && !confirmationAppointment?.senderId;
+  byId("confirmation-sender-label").hidden=choose;
+  byId("confirmation-team-scheduler-label").hidden=!choose;
+  values.schedulerChoice.disabled=!choose;
+  values.schedulerChoice.required=choose;
+  let name;
+  if(choose){
+    const people=bookableStaff();
+    const priorSender=confirmationAppointment?.sender?.toLocaleLowerCase("de");
+    const fallback=priorSender ? people.find(([,person])=>person.toLocaleLowerCase("de")===priorSender)?.[0] : window.portalSession.scheduler();
+    const id=confirmationSchedulerChoice ?? fallback ?? "";
+    fillSchedulerSelect(values.schedulerChoice,people,id);
+    name=staffNames.get(values.schedulerChoice.value) || "";
+  } else name=staffName(confirmationAppointment?.senderId,confirmationAppointment?.sender);
+  if (name===values.sender.value) return;
   values.sender.value=name;
   if (!values.message.value || values.message.value===lastConfirmationMessage) refreshConfirmationTemplate();
   else renderConfirmationPreview();
@@ -1334,14 +1347,13 @@ function loadStaffDirectory() {
     const updated=new Map(result.staff.map(person=>[person.id,person.name]));
     const changed=updated.size!==staffNames.size || result.staff.some(person=>staffNames.get(person.id)!==person.name);
     staffNames=updated;
-    if(changed)syncTeamScheduler();
+    if(changed && bookingDialog.open){
+      syncBookingScheduler();
+      showBookingPreview();
+    }
     if (changed) {
       if (commissionIdentity?.employeeId && staffNames.has(commissionIdentity.employeeId)) {
         commissionIdentity.name=staffNames.get(commissionIdentity.employeeId);
-        if (bookingDialog.open && !bookingDraft?.id) {
-          syncBookingScheduler();
-          showBookingPreview();
-        }
       }
       if (pendingEntries.length) renderPendingBoard();
       syncConfirmationSender();
@@ -1479,6 +1491,7 @@ function syncBooking() {
     commissionDone && bookingDraft.listSaved ? "Offene Bestätigung speichern" : "Offene Einträge erneut versuchen" : "Termin speichern";
   byId("booking-save").formNoValidate=Boolean(bookingDraft?.saved);
   byId("booking-cancel").disabled = bookingSaving;
+  byId("booking-team-scheduler").disabled = !usesSharedBooking() || bookingSaving || Boolean(bookingDraft?.id);
 }
 function bookingStart(day,time) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN;
@@ -1580,7 +1593,8 @@ byId("book-proposal").onclick=()=>{
   setBookingDraftMenu(false);
   bookingCacheStatus.textContent="";
   syncBookingScheduler();
-  if(!usesSharedBooking() || window.portalSession.scheduler())loadCommissionIdentity().then(()=>{
+  if(usesSharedBooking())loadStaffDirectory();
+  else loadCommissionIdentity().then(()=>{
     if (draft===bookingDraft && bookingDialog.open && !draft.id) {
       syncBookingScheduler();
       showBookingPreview();
@@ -1858,6 +1872,7 @@ bookingForm.onsubmit=async event=>{
       }
     }
     draft.saved={data:bookingConfirmationData(saved,body,fields,draft.calendar)};
+    if(usesSharedBooking())window.portalSession.chooseScheduler(draft.schedulerId);
     byId("booking-success").textContent="Termin im Beraterkalender gespeichert.";
     weekCache.clear();
     pendingWeeks.clear();
@@ -1896,7 +1911,9 @@ async function finishBooking(draft,accessToken) {
     if (draft.commissionRecorded) byId("booking-success").textContent="Termin im Beraterkalender gespeichert.";
     if (!draft.listSaved) {
       try {
-        await window.portalAppointments("save",appointmentListEntry(draft.id,data,"calendar"));
+        await window.portalAppointments("save",{
+          ...appointmentListEntry(draft.id,data,"calendar"),employeeId:draft.schedulerId,
+        });
         draft.listSaved=true;
       } catch(error) {listProblem="Terminliste noch offen. "+error.message;}
     }
@@ -1928,6 +1945,11 @@ let gmailWrite = null;
 let gmailBlock = "";
 let confirmationSending = false;
 let confirmationAppointment = null;
+let confirmationSchedulerChoice;
+confirmationForm.elements.schedulerChoice.onchange=event=>{
+  confirmationSchedulerChoice=event.target.value;
+  syncConfirmationSender();
+};
 let activePendingConfirmation = null;
 let pendingEntries=[];
 let pendingOperation=Promise.resolve();
@@ -1990,46 +2012,29 @@ function syncBookingScheduler() {
   const select=byId("booking-team-scheduler");
   personal.hidden=shared;
   byId("booking-team-scheduler-label").hidden=!shared;
-  select.disabled=!shared || Boolean(bookingDraft?.id);
+  select.disabled=!shared || bookingSaving || Boolean(bookingDraft?.id);
   select.required=shared && !bookingDraft?.id;
   if(shared){
-    const owner=bookingDraft?.schedulerId || window.portalSession.scheduler();
-    fillSchedulerSelect(select,bookableStaff(),owner);
+    const people=bookableStaff();
+    const owner=bookingDraft?.schedulerId || (bookingDraft?.schedulerChoice ?? preferredBookingScheduler(people));
+    fillSchedulerSelect(select,people,owner);
     bookingForm.elements.sender.value=bookingDraft?.schedulerName || staffNames.get(owner) || "";
   } else bookingForm.elements.sender.value=bookingDraft?.schedulerName || commissionIdentity?.name || ownConfirmationSignature?.name || "";
 }
-function syncTeamScheduler() {
-  const panel=byId("team-scheduler-control");
-  panel.hidden=!usesSharedBooking();
-  if(panel.hidden)return;
-  const people=bookableStaff();
-  const stored=window.portalSession.scheduler();
-  const preferred=people.find(([id])=>id===stored) || people.find(([,name])=>/^fares\s+titz?$/i.test(name.trim()));
-  const assign=preferred?.[0] || "";
-  if(people.length && assign!==stored)window.portalSession.chooseScheduler(assign);
-  fillSchedulerSelect(byId("team-scheduler"),people,assign);
-  if(bookingDialog.open)syncBookingScheduler();
+function preferredBookingScheduler(people) {
+  const prior=window.portalSession.scheduler();
+  return people.find(([id])=>id===prior)?.[0] || people.find(([,name])=>/^fares\s+titz?$/i.test(name.trim()))?.[0] || "";
 }
-function chooseBookingScheduler(id) {
-  if(id && !bookableStaff().some(([person])=>person===id))return;
-  window.portalSession.chooseScheduler(id);
-  byId("team-scheduler").value=id;
-  commissionIdentity=null;
-  if(bookingDialog.open){syncBookingScheduler();showBookingPreview();}
-  if(!confirmationAppointment){
-    confirmationForm.elements.sender.value=staffNames.get(id) || "";
-    if(!confirmationForm.elements.message.value || confirmationForm.elements.message.value===lastConfirmationMessage)refreshConfirmationTemplate();
-  }
-  if(id)loadCommissionIdentity().catch(()=>{});
-}
-byId("team-scheduler").onchange=event=>chooseBookingScheduler(event.target.value);
-byId("booking-team-scheduler").onchange=event=>chooseBookingScheduler(event.target.value);
+byId("booking-team-scheduler").onchange=event=>{
+  if(!bookingDraft || bookingDraft.id || bookingSaving)return;
+  bookingDraft.schedulerChoice=event.target.value;
+  bookingForm.elements.sender.value=staffNames.get(bookingDraft.schedulerChoice) || "";
+  showBookingPreview();
+};
 document.addEventListener("DOMContentLoaded",async()=>{
   if(!await window.portalReady)return;
-  syncTeamScheduler();
   loadPendingBoard();
   await loadStaffDirectory();
-  if(window.portalSession.scheduler())loadCommissionIdentity().catch(()=>{});
   window.portalAppointmentSheet.flush();
 });
 byId("pending-confirmations").addEventListener("toggle",()=>{
@@ -2087,7 +2092,7 @@ function applySignatures(result,keepDraft=false) {
   syncConfirmationSender();
   if (!keepDraft) signatureInput.value=result.self.signature || "";
   const form=confirmationForm.elements;
-  if (!form.sender.value) form.sender.value=result.self.name;
+  if (!usesSharedBooking() && !form.sender.value) form.sender.value=result.self.name;
   if (!form.message.value || form.message.value===lastConfirmationMessage) refreshConfirmationTemplate();
   syncSignatureEditor();
 }
@@ -2152,7 +2157,7 @@ function setConfirmationMode(open) {
   byId("calendar-mode").setAttribute("aria-pressed",String(!open));
   byId("confirm-mode").setAttribute("aria-pressed",String(open));
   byId("confirmation-panel").hidden=!open;
-  if (open) { loadCommissionIdentity().catch(()=>{}); if (!confirmationForm.elements.message.value) refreshConfirmationTemplate(); syncConfirmationAdvisers(); syncConfirmationButtons(); loadConfirmationSignatures(true); refreshTeamConfirmations(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
+  if (open) { syncConfirmationSender(); if(!usesSharedBooking())loadCommissionIdentity().catch(()=>{}); if (!confirmationForm.elements.message.value) refreshConfirmationTemplate(); syncConfirmationAdvisers(); syncConfirmationButtons(); loadConfirmationSignatures(true); refreshTeamConfirmations(); if (byId("confirmation-existing").open) showConfirmationCalendars(); }
 }
 
 let commissionIdentity = null;
@@ -2162,6 +2167,7 @@ function currentSchedulerKey() {
 }
 function loadCommissionIdentity() {
   const owner=currentSchedulerKey();
+  if(!owner)return Promise.resolve(null);
   if(commissionIdentityRequest?.owner===owner)return commissionIdentityRequest.promise;
   const request={owner,promise:null};
   request.promise=window.portalCommission.request("profile").then(profile=>{
@@ -2378,6 +2384,7 @@ function openConfirmationData(data,pendingId) {
   activePendingConfirmation=pendingId ? {id:pendingId,required:true} : null;
   const values=confirmationForm.elements;
   confirmationAppointment=data;
+  confirmationSchedulerChoice=undefined;
   fillConfirmationAdviser(null,data.meet);
   values.salutation.value=validSalutation(data.salutation);
   values.adviser.value=data.adviser || "";
@@ -2404,7 +2411,8 @@ function fillConfirmation() {
   activePendingConfirmation=null;
   const index=byId("confirmation-event").value;
   const item=index==="" ? null : confirmationEvents[Number(index)];
-  if (!item) { confirmationAppointment=null; confirmationForm.elements.sender.value=staffName(); confirmationForm.elements.adviserEmail.readOnly=false; refreshConfirmationTemplate(); return; }
+  confirmationSchedulerChoice=undefined;
+  if (!item) { confirmationAppointment=null; syncConfirmationSender(); confirmationForm.elements.adviserEmail.readOnly=false; refreshConfirmationTemplate(); return; }
   if (/^[a-f0-9]{32}$/.test(item.id || "")) activePendingConfirmation={id:item.id,required:false};
   const start=new Date(item.start.dateTime);
   confirmationAppointment={
@@ -2423,7 +2431,7 @@ function fillConfirmation() {
   values.leadSource.value=contact.leadSource;
   confirmationAppointment.sender=contact.sender;
   confirmationAppointment.senderId=contact.senderId;
-  values.sender.value=staffName(contact.senderId,contact.sender);
+  syncConfirmationSender();
   refreshConfirmationTemplate();
   byId("confirmation-events-status").textContent=contact.recipients ?
     "Termin- und Kundendaten übernommen. Bitte prüfe die Empfängeradresse." :
@@ -2529,7 +2537,7 @@ function confirmationRaw(to,bcc,subject,message,attachment) {
 const confirmationFieldNames={
   postal:"Kunden-PLZ",leadSource:"Leadquelle",
   salutation:"Anrede des Kunden",customer:"Kundenname",recipients:"E-Mail-Adresse des Kunden",date:"Datum",
-  time:"Uhrzeit",sender:"Termin vereinbart von",adviser:"Berater",adviserSalutation:"Anrede des Beraters",
+  time:"Uhrzeit",sender:"Termin vereinbart von",schedulerChoice:"Termin vereinbart von",adviser:"Berater",adviserSalutation:"Anrede des Beraters",
   adviserPhone:"Telefonnummer des Beraters",adviserEmail:"E-Mail-Adresse des Beraters",subject:"Betreff",message:"Nachricht",driveLink:"Google-Drive-Link",
 };
 function confirmationFieldProblem(field,message) {
@@ -2631,7 +2639,7 @@ async function sentAppointmentEntry(pending,draft) {
     recipients:draft.customerEmails,customerPhone:bookedCustomerPhone(values.customerPhone.value),
     date:values.date.value,time:values.time.value,note:confirmationAppointment?.note || ""};
   const entry=appointmentListEntry(id || crypto.randomUUID().replaceAll("-",""),data,"confirmation");
-  if(usesSharedBooking())entry.employeeId=confirmationAppointment?.senderId || window.portalSession.scheduler();
+  if(usesSharedBooking())entry.employeeId=confirmationAppointment?.senderId || values.schedulerChoice.value;
   return entry;
 }
 confirmationForm.onsubmit=async event=>{
@@ -2651,11 +2659,6 @@ confirmationForm.onsubmit=async event=>{
     return;
   }
   const pending=activePendingConfirmation;
-  if(window.portalSession.team() && !window.portalSession.token() && !window.portalSession.scheduler() && !pending){
-    confirmationStatus("Wähle zuerst oben den Terminierer aus.");
-    byId("team-scheduler").focus();
-    return;
-  }
   let claimId;
   gmailBlock="";
   confirmationSending=true;
