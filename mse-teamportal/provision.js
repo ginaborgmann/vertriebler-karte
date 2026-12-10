@@ -46,40 +46,116 @@ function hideCommission() {
   privateFields.forEach(id=>{byId(id).textContent="";});
   byId("commission-progress").value=0;
 }
+const adminPanel=byId("commission-admin");
+const adminToggle=byId("commission-admin-toggle");
+const adminForm=byId("commission-admin-form");
+const adminStaff=byId("commission-admin-staff");
+const adminPerson=byId("commission-admin-person");
+const adminStatus=byId("commission-admin-status");
+const adminOnly=()=>window.portalAdmin.token();
+const personalSession=()=>localStorage.getItem(sessionKey);
+
+function showCommission(result,admin) {
+  byId("commission-name").textContent=result.name;
+  byId("commission-personal-hint").hidden=admin;
+  renderCommission(result.rows[0]);
+  byId("commission-profile").hidden=false;
+  byId("commission-metrics").hidden=false;
+}
+
 async function loadCommissionDashboard() {
   const month=byId("commission-month").value;
   const revision=++commissionRevision;
   const status=byId("commission-status");
-  hideCommission();
-  if (!await window.portalReady || revision!==commissionRevision) return;
-  const session=localStorage.getItem(sessionKey);
   const login=byId("inline-account");
-  const signIn=()=>{
-    login.hidden=false;
-    status.textContent="Melde dich an, um deine Provision zu sehen.";
-  };
-  if (!session) {signIn();return;}
-  login.hidden=true;
-  if (!month) {status.textContent="Wähle einen Monat aus.";return;}
+  const admin=!adminPanel.hidden;
+  const credential=admin ? adminOnly() : personalSession();
+  const personId=adminPerson.value;
+  hideCommission();
+  status.textContent="";
+  login.hidden=admin || Boolean(credential);
+  if (!await window.portalReady || revision!==commissionRevision) return;
+  const current=()=>revision===commissionRevision && (admin ? adminOnly() : personalSession())===credential;
+  if(!credential) {
+    if(!admin)status.textContent="Melde dich an, um deine Provision zu sehen.";
+    return;
+  }
+  if(admin && !personId) return;
+  if(!month) {status.textContent="Wähle einen Monat aus.";return;}
   status.textContent="Provision wird geladen …";
   try {
-    const result=await window.portalCommission.request("list",{month});
-    if (revision!==commissionRevision || localStorage.getItem(sessionKey)!==session) return;
-    if (result.rows?.length!==1 || !result.name || result.rows[0].name!==result.name) {
-      status.textContent="Deine Provision konnte nicht geladen werden.";
+    const result=admin
+      ? await window.portalCommission.adminRequest("preview",{month,personId},credential)
+      : await window.portalCommission.request("list",{month});
+    if(!current())return;
+    if(result.rows?.length!==1 || !result.name || result.rows[0].name!==result.name) {
+      status.textContent="Die Provision konnte nicht geladen werden.";
       return;
     }
-    byId("commission-name").textContent=result.name;
-    renderCommission(result.rows[0]);
-    byId("commission-profile").hidden=false;
-    byId("commission-metrics").hidden=false;
+    showCommission(result,admin);
     status.textContent="";
   } catch(error) {
-    if (revision!==commissionRevision || localStorage.getItem(sessionKey)!==session) return;
-    if (error.status===401) signIn();
-    else status.textContent=error.message;
+    if(!current())return;
+    if(!admin && error.status===401) {
+      login.hidden=false;
+      status.textContent="Melde dich an, um deine Provision zu sehen.";
+    } else status.textContent=error.message;
   }
 }
+
+async function loadAdminStaff() {
+  const token=adminOnly();
+  if(adminPanel.hidden || !token)return;
+  adminForm.hidden=true;
+  adminStatus.textContent="Mitarbeiter werden geladen …";
+  try {
+    const {staff}=await window.portalCommission.adminRequest("staff",{},token);
+    if(adminPanel.hidden || token!==adminOnly())return;
+    const person=adminPerson.value;
+    adminPerson.replaceChildren(new Option("Mitarbeiter auswählen",""),
+      ...[...staff].sort((a,b)=>a.name.localeCompare(b.name,"de")).map(item=>new Option(item.name,item.id)));
+    if(staff.some(item=>item.id===person))adminPerson.value=person;
+    adminStaff.hidden=!staff.length;
+    adminStatus.textContent=staff.length ? "" : "Es sind keine aktiven Mitarbeiterkonten vorhanden.";
+  } catch(error) {
+    if(!adminPanel.hidden && token===adminOnly())adminStatus.textContent=error.message;
+  }
+}
+
+function showAdminPanel(open) {
+  adminPanel.hidden=!open;
+  adminToggle.setAttribute("aria-expanded",String(open));
+  adminToggle.textContent=open ? "Admin-Ansicht verlassen" : "Admin-Ansicht";
+  adminForm.reset();
+  adminForm.hidden=Boolean(adminOnly());
+  adminStaff.hidden=true;
+  adminPerson.replaceChildren(new Option("Mitarbeiter auswählen",""));
+  adminStatus.textContent="";
+  loadCommissionDashboard();
+  if(open)loadAdminStaff();
+}
+
+adminToggle.onclick=()=>showAdminPanel(adminPanel.hidden);
+adminPerson.onchange=loadCommissionDashboard;
+adminForm.onsubmit=async event=>{
+  event.preventDefault();
+  const submit=adminForm.querySelector("button");
+  const password=adminForm.elements.password.value;
+  adminForm.reset();
+  submit.disabled=true;
+  adminStatus.textContent="Admin-Anmeldung wird geprüft …";
+  try {
+    await window.portalAdmin.login(password);
+    await loadAdminStaff();
+  } catch(error) {
+    if(!adminPanel.hidden)adminStatus.textContent=error.message;
+  } finally {submit.disabled=false;}
+};
+window.addEventListener("portal-admin-session-ended",()=>{
+  if(adminPanel.hidden)return;
+  showAdminPanel(true);
+  adminStatus.textContent="Die Admin-Anmeldung ist abgelaufen. Melde dich erneut an.";
+});
 byId("commission-month").value=dateFormatter.format(new Date()).slice(0,7);
 byId("commission-month").onchange=loadCommissionDashboard;
 byId("commission-reload").onclick=loadCommissionDashboard;
