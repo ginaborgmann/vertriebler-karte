@@ -131,6 +131,19 @@ Deno.serve(async request=>{
       if(Array.isArray(data?.staff))data.staff=data.staff.filter((person:{name:string})=>person.name!=="Gina Portal");
       return data ? reply(data,data.error ? 409 : 200) : reply({error:"Bitte melde dich erneut an."},401);
     }
+    if(body.action==="commission_admin"){
+      if(role!=="admin")return reply({error:"Bitte melde dich erneut als Admin an."},401);
+      const {operation,personId,month}=body;
+      if(operation!=="staff" && (operation!=="preview" ||
+        typeof personId!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(personId) ||
+        typeof month!=="string" || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))){
+        return reply({error:"Prüfe Person und Monat."},400);
+      }
+      const {data,error}=await db.rpc("portal_commission_admin",operation==="staff" ?
+        {portal_token:body.token} : {portal_token:body.token,person_id:personId,month_start:month+"-01"});
+      if(error)throw error;
+      return data ? reply(data) : reply({error:"Diese Provision ist nicht verfügbar."},404);
+    }
     if(body.action==="commission"){
       const {operation,name,month,calendarId,eventId,googleToken,personId}=body;
       if(role!=="employee" || (isShared && operation==="list")) return reply({error:"Melde dich mit deinem persönlichen Portal-Konto an, um deine Provision zu sehen."},401);
