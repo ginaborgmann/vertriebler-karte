@@ -99,6 +99,10 @@
   window.portalAdmin={
     token:adminToken,
     clear:clearAdmin,
+    async appointmentLogin(password) {
+      const {token}=await post("portal-access",{action:"appointments_admin_login",password});
+      return token;
+    },
     async login(password) {
       const expiresAt=Date.now()+adminDuration;
       const session=await post("pausemanager",{action:"admin_login",password});
@@ -140,8 +144,8 @@
       return session;
     },
   };
-  window.portalAppointments=(operation,entry={},asAdmin=false)=>{
-    const session=asAdmin ? adminToken() : page==="terminliste.html" ? generalToken() : token() || team();
+  window.portalAppointments=(operation,entry={},asAdmin=false,adminCredential="")=>{
+    const session=asAdmin ? (adminCredential || adminToken()) : page==="terminliste.html" ? generalToken() : token() || team();
     const isTeam=Boolean(session && session===team());
     return post("portal-access",{action:"appointments",token:session,operation,
       entry:isTeam ? {employeeId:window.portalSession.scheduler(),...entry} : entry});

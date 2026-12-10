@@ -15,9 +15,10 @@
   const statusFilter=byId("appointments-filter-status");
   const leadFilter=byId("appointments-filter-lead");
   let searchTimer;
-  const api=(operation,entry,admin=asAdmin)=>window.portalAppointments(operation,entry,admin);
+  const api=(operation,entry,admin=asAdmin)=>window.portalAppointments(operation,entry,admin,appointmentAdminToken);
   const stages=["Offen","Bestätigt","Stattgefunden","Abgesagt","Verschoben","Nicht erschienen"];
-  let asAdmin=Boolean(window.portalAdmin.token() && !staffLogin());
+  let appointmentAdminToken="";
+  let asAdmin=false;
   let revision=0;
   let offset=0;
   let draftId="";
@@ -34,18 +35,20 @@
   const sheets=window.portalAppointmentSheet;
   month.value=monthNow;
   function showScope() {
-    const active=Boolean(asAdmin ? window.portalAdmin.token() : staffLogin());
+    const active=Boolean(asAdmin ? appointmentAdminToken : staffLogin());
     byId("appointments-add").hidden=!active;
     byId("appointments-add").disabled=!result;
-    byId("appointments-scope").textContent=asAdmin ? "Teamansicht · Ergebnisse prüfen" : "Meine vereinbarten Termine";
-    adminToggle.textContent=asAdmin ? "Meine Termine" : window.portalAdmin.token() ? "Teamansicht" : "Admin-Ansicht";
+    const teamView=staffLogin() && staffLogin()===window.portalSession.team();
+    byId("appointments-scope").textContent=asAdmin ? "Admin-Ansicht · Termine verwalten" :
+      teamView ? "Teamansicht" : "Meine vereinbarten Termine";
+    adminToggle.textContent=asAdmin ? "Admin-Ansicht verlassen" : "Admin-Ansicht";
     inline.hidden=active;
     workspace.hidden=!active;
     return active;
   }
   async function load() {
     const current=++revision;
-    const owner=asAdmin ? window.portalAdmin.token() : staffLogin();
+    const owner=asAdmin ? appointmentAdminToken : staffLogin();
     const scope=asAdmin;
     byId("appointments-rows").replaceChildren();
     byId("appointments-tracker").hidden=true;
@@ -61,14 +64,14 @@
     if(!await window.portalReady || current!==revision)return;
     if(!showScope()){setStatus("");return;}
     refreshTracker();
-    sheets.flush(scope);
+    sheets.flush(scope,appointmentAdminToken);
     month.disabled=allMonths.checked;
     if(!allMonths.checked && !month.value){setStatus("Wähle einen Buchungsmonat.");return;}
     setStatus("Termine werden geladen …");
     try {
       const data=await api("list",{month:allMonths.checked ? "" : month.value+"-01",offset,
         search:search.value.trim(),status:statusFilter.value,lead:leadFilter.value},scope);
-      if(current!==revision || (scope ? window.portalAdmin.token() : staffLogin())!==owner)return;
+      if(current!==revision || (scope ? appointmentAdminToken : staffLogin())!==owner)return;
       if(data.admin!==scope)throw Error("Die Ansicht konnte nicht eindeutig geladen werden.");
       if(offset>0 && data.total>0 && data.rows.length===0){
         offset=Math.max(0,offset-100);
@@ -90,7 +93,7 @@
     } catch(error) {
       if(current!==revision)return;
       if(error.status===401){
-        if(scope)window.portalAdmin.clear(owner);
+        if(scope && appointmentAdminToken===owner)appointmentAdminToken="";
         else if(staffLogin()===owner){
           localStorage.removeItem(window.portalSession.team()===owner ? window.portalSession.sessionKey : "employee_portal_session");
           if(staffLogin())return load();
@@ -199,12 +202,12 @@
   }
   async function refreshTracker() {
     const scope=asAdmin;
-    const owner=scope ? window.portalAdmin.token() : staffLogin();
+    const owner=scope ? appointmentAdminToken : staffLogin();
     if(!owner)return;
     const current=++trackerRevision;
     try {
       const data=await api("tracker_report",{},scope);
-      if(current!==trackerRevision || scope!==asAdmin || owner!==(scope ? window.portalAdmin.token() : staffLogin()))return;
+      if(current!==trackerRevision || scope!==asAdmin || owner!==(scope ? appointmentAdminToken : staffLogin()))return;
       trackerData=data;
       const dateLabel=byId("tracker-date");
       dateLabel.dateTime=data.day;
@@ -253,7 +256,7 @@
       select.disabled=false;
       return;
     }
-    sheets.flush(true);
+    sheets.flush(true,appointmentAdminToken);
     await load();
     setStatus("Status gespeichert.");
   }
@@ -284,7 +287,7 @@
     try {
       await api("save",{...values,id:draftId,source:"manual"},scope);
       dialog.close();
-      sheets.flush(scope);
+      sheets.flush(scope,appointmentAdminToken);
       month.value=monthNow;
       offset=0;
       await load();
@@ -296,7 +299,13 @@
     if(form.querySelector("[type=submit]").disabled)event.preventDefault();
   });
   const switchScope=admin=>{
+    if(!admin && appointmentAdminToken){
+      const ended=appointmentAdminToken;
+      appointmentAdminToken="";
+      window.portalAdmin.logout(ended).catch(()=>{});
+    }
     asAdmin=admin;
+    if(!admin && dialog.open)dialog.close();
     byId("tracker-staff").open=false;
     byId("tracker-adviser").open=false;
     byId("tracker-settings").open=false;
@@ -307,7 +316,6 @@
   };
   adminToggle.onclick=()=>{
     if(asAdmin){switchScope(false);return;}
-    if(window.portalAdmin.token()){switchScope(true);return;}
     adminForm.hidden=!adminForm.hidden;
     if(!adminForm.hidden)adminForm.elements.password.focus();
   };
@@ -318,7 +326,7 @@
     const feedback=byId("appointments-admin-status");
     feedback.textContent="Admin-Zugang wird geprüft …";
     try {
-      await window.portalAdmin.login(adminForm.elements.password.value);
+      appointmentAdminToken=await window.portalAdmin.appointmentLogin(adminForm.elements.password.value);
       adminForm.reset();
       feedback.textContent="";
       switchScope(true);
@@ -337,11 +345,20 @@
   window.addEventListener("portal-signin",()=>switchScope(false));
   window.addEventListener("portal-admin-session-ended",()=>{if(asAdmin)switchScope(false);});
   window.addEventListener("storage",event=>{if(["employee_portal_session",window.portalSession.sessionKey].includes(event.key))load();});
+  window.addEventListener("pagehide",()=>{
+    if(!asAdmin)return;
+    const ended=appointmentAdminToken;
+    appointmentAdminToken="";
+    asAdmin=false;
+    workspace.hidden=true;
+    if(dialog.open)dialog.close();
+    window.portalAdmin.logout(ended).catch(()=>{});
+  });
   window.addEventListener("pageshow",event=>{if(event.persisted)load();});
   const refreshVisible=()=>{
     if(document.hidden)return;
     refreshTracker();
-    sheets.flush(asAdmin);
+    sheets.flush(asAdmin,appointmentAdminToken);
   };
   window.addEventListener("focus",refreshVisible);
   setInterval(refreshVisible,45000);

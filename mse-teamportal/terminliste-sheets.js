@@ -6,16 +6,16 @@
   const key="mse.appointment.sheet";
   const marker="mse_portal_booking_id";
   const scope="https://www.googleapis.com/auth/spreadsheets";
-  const credential=admin=>admin ? window.portalAdmin.token() : (window.portalSession.token() || window.portalSession.team());
+  const credential=(admin,adminCredential="")=>admin ? (adminCredential || window.portalAdmin.token()) : (window.portalSession.token() || window.portalSession.team());
   const header=["Terminiert von","Terminiert für","Name des Kunden","PLZ","Telefonnummer","Leadquelle",
     "Wurde gelegt am 📅","Soll stattfinden am 📅","Uhrzeit","Notiz","Status"];
   function remember(access,seconds,admin=false) {
     sessionStorage.setItem(key,JSON.stringify({access,expires:Date.now()+Number(seconds || 3600)*1000,owner:credential(admin)}));
   }
-  function accessFor(admin) {
+  function accessFor(admin,adminCredential="") {
     try {
       const session=JSON.parse(sessionStorage.getItem(key));
-      const allowed=session?.owner && (session.owner===credential(admin) || (admin && window.portalAdmin.token() && session.owner===credential(false)));
+      const allowed=session?.owner && (session.owner===credential(admin,adminCredential) || (admin && credential(true,adminCredential) && session.owner===credential(false)));
       return allowed && session.expires>Date.now()+5000 ? session.access : "";
     } catch {return "";}
   }
@@ -64,7 +64,7 @@
     if(matches.length!==1)throw Error("Die bereits vorhandene Tabellenzeile konnte nicht eindeutig zugeordnet werden.");
     return matches[0];
   }
-  async function sync(entry,admin=false,override="") {
+  async function sync(entry,admin=false,override="",adminCredential="") {
     const access=override || accessFor(admin);
     if(!access)throw Error("Verbinde die November-Tabelle, um den Eintrag zu übertragen.");
     const notePrefix="Portal-Termin "+entry.id+" / ";
@@ -116,25 +116,25 @@
       }
     }
     await write();
-    await window.portalAppointments("sheet",{id:entry.id,revision:entry.revision},admin);
+    await window.portalAppointments("sheet",{id:entry.id,revision:entry.revision},admin,adminCredential);
   }
   const pending=new Map();
-  function flush(admin=false) {
-    const access=accessFor(admin);
+  function flush(admin=false,adminCredential="") {
+    const access=accessFor(admin,adminCredential);
     if(!access)return Promise.resolve();
-    if(pending.has(admin))return pending.get(admin);
-    const owner=credential(admin);
+    const owner=credential(admin,adminCredential);
+    if(pending.has(owner))return pending.get(owner);
     const work=(async()=>{
       try {
-        const {rows}=await window.portalAppointments("backup_queue",{},admin);
+        const {rows}=await window.portalAppointments("backup_queue",{},admin,adminCredential);
         for(const entry of rows){
-          if(owner!==credential(admin) || access!==accessFor(admin))break;
-          try {await sync(entry,admin,access);}
+          if(owner!==credential(admin,adminCredential) || access!==accessFor(admin,adminCredential))break;
+          try {await sync(entry,admin,access,adminCredential);}
           catch(error){if([401,403,429].includes(error.status))break;}
         }
       } catch {}
-    })().finally(()=>pending.delete(admin));
-    pending.set(admin,work);
+    })().finally(()=>pending.delete(owner));
+    pending.set(owner,work);
     return work;
   }
   function forget() {
