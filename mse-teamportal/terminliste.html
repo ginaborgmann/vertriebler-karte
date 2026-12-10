@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminliste · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
-<link rel="stylesheet" href="terminliste.css?v=11">
+<link rel="stylesheet" href="terminliste.css?v=12">
 <script src="portal-access.js?v=10" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
 <script src="terminliste-sheets.js?v=4" defer></script>
@@ -45,34 +45,36 @@
         <p><span>Diesen Monat</span><strong id="tracker-month"></strong></p>
         <p id="tracker-year-card" hidden><span>Dieses Jahr</span><strong id="tracker-year"></strong></p>
       </div>
-      <details class="tracker-group" id="tracker-staff">
-        <summary>Terminierer</summary>
-        <div class="tracker-group-body">
-          <label>Status <select id="tracker-staff-outcome"><option value="all">Alle Termine</option><option value="held">Stattgefunden</option><option value="missed">Nicht stattgefunden</option></select></label>
-          <p id="tracker-staff-hint" class="muted" hidden>Hier zählen abgesagte Termine und Termine, zu denen der Kunde nicht erschienen ist.</p>
-          <div class="tracker-team">
-            <table class="appointment-table">
-              <thead><tr><th scope="col">Terminiert von</th><th scope="col">Heute</th><th scope="col">Woche</th><th scope="col">Monat</th><th scope="col">Jahr</th></tr></thead>
-              <tbody id="tracker-staff-rows"></tbody>
-            </table>
+      <div class="tracker-groups">
+        <details class="tracker-group" id="tracker-staff">
+          <summary>Terminierer</summary>
+          <div class="tracker-group-body">
+            <label>Status <select id="tracker-staff-outcome"><option value="all">Alle Termine</option><option value="held">Stattgefunden</option><option value="missed">Nicht stattgefunden</option></select></label>
+            <p id="tracker-staff-hint" class="muted" hidden>Hier zählen abgesagte Termine und Termine, zu denen der Kunde nicht erschienen ist.</p>
+            <div class="tracker-team">
+              <table class="appointment-table">
+                <thead><tr><th scope="col">Terminiert von</th><th scope="col">Heute</th><th scope="col">Woche</th><th scope="col">Monat</th><th scope="col">Jahr</th></tr></thead>
+                <tbody id="tracker-staff-rows"></tbody>
+              </table>
+            </div>
+            <p id="tracker-staff-empty" class="muted" hidden>Keine Einträge.</p>
           </div>
-          <p id="tracker-staff-empty" class="muted" hidden>Keine Einträge.</p>
-        </div>
-      </details>
-      <details class="tracker-group" id="tracker-adviser">
-        <summary>Vertriebler</summary>
-        <div class="tracker-group-body">
-          <label>Status <select id="tracker-adviser-outcome"><option value="all">Alle Termine</option><option value="held">Stattgefunden</option><option value="missed">Nicht stattgefunden</option></select></label>
-          <p id="tracker-adviser-hint" class="muted" hidden>Hier zählen abgesagte Termine und Termine, zu denen der Kunde nicht erschienen ist.</p>
-          <div class="tracker-team">
-            <table class="appointment-table">
-              <thead><tr><th scope="col">Terminiert für</th><th scope="col">Heute</th><th scope="col">Woche</th><th scope="col">Monat</th><th scope="col">Jahr</th></tr></thead>
-              <tbody id="tracker-adviser-rows"></tbody>
-            </table>
+        </details>
+        <details class="tracker-group" id="tracker-adviser">
+          <summary>Vertriebler</summary>
+          <div class="tracker-group-body">
+            <label>Status <select id="tracker-adviser-outcome"><option value="all">Alle Termine</option><option value="held">Stattgefunden</option><option value="missed">Nicht stattgefunden</option></select></label>
+            <p id="tracker-adviser-hint" class="muted" hidden>Hier zählen abgesagte Termine und Termine, zu denen der Kunde nicht erschienen ist.</p>
+            <div class="tracker-team">
+              <table class="appointment-table">
+                <thead><tr><th scope="col">Terminiert für</th><th scope="col">Heute</th><th scope="col">Woche</th><th scope="col">Monat</th><th scope="col">Jahr</th></tr></thead>
+                <tbody id="tracker-adviser-rows"></tbody>
+              </table>
+            </div>
+            <p id="tracker-adviser-empty" class="muted" hidden>Keine Einträge.</p>
           </div>
-          <p id="tracker-adviser-empty" class="muted" hidden>Keine Einträge.</p>
-        </div>
-      </details>
+        </details>
+      </div>
       <details id="tracker-settings" class="tracker-group" hidden>
         <summary>Terminierer anzeigen oder ausblenden</summary>
         <div class="tracker-group-body">
