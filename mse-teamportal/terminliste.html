@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminliste · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
-<link rel="stylesheet" href="terminliste.css?v=12">
+<link rel="stylesheet" href="terminliste.css?v=13">
 <script src="portal-access.js?v=10" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
 <script src="terminliste-sheets.js?v=4" defer></script>
@@ -40,10 +40,10 @@
     <section id="appointments-tracker" class="appointments-tracker" aria-labelledby="tracker-title" hidden>
       <div class="tracker-heading"><h2 id="tracker-title">Termin-Tracker</h2><time id="tracker-date"></time></div>
       <div class="appointment-metrics" aria-label="Erfasste Termine nach Zeitraum">
-        <p><span>Heute gesamt</span><strong id="tracker-day"></strong></p>
-        <p><span>Diese Woche</span><strong id="tracker-week"></strong></p>
-        <p><span>Diesen Monat</span><strong id="tracker-month"></strong></p>
-        <p id="tracker-year-card" hidden><span>Dieses Jahr</span><strong id="tracker-year"></strong></p>
+        <p data-period="day"><span>Heute gesamt</span><strong id="tracker-day"></strong></p>
+        <p data-period="week"><span>Diese Woche</span><strong id="tracker-week"></strong></p>
+        <p data-period="month"><span>Diesen Monat</span><strong id="tracker-month"></strong></p>
+        <p id="tracker-year-card" data-period="year" hidden><span>Dieses Jahr</span><strong id="tracker-year"></strong></p>
       </div>
       <div class="tracker-groups">
         <details class="tracker-group" id="tracker-staff">
