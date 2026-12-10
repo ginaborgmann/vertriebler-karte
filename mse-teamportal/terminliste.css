@@ -51,3 +51,28 @@
 .appointment-duplicate-row td{background:#342820}
 .appointment-duplicate{display:inline-block;margin:0 .35rem .35rem 0;padding:.15rem .45rem;border:1px solid #b68748;border-radius:.4rem;color:#ffe1a3;font-size:.85rem;font-weight:650}
 .appointment-duplicate-delete{display:block;width:max-content;margin:0 0 .45rem}
+
+body.appointment-page::before {
+  background:
+    linear-gradient(90deg, #100e0ad9 0%, #14110b7a 46%, #100d0710 80%),
+    linear-gradient(180deg, #100d0960, transparent 37%, #100d0973 100%),
+    url("terminliste-baumwurzeln.jpg") 76% 57% / cover no-repeat;
+}
+.appointment-page > header {
+  max-width: 106rem;
+  min-height: clamp(8rem, 12vw, 13rem);
+}
+.appointment-page .appointment-list > .panel {
+  background: linear-gradient(110deg,#16120fed,#1c1711df 67%,#231a11cc);
+  border-color: #8e693f;
+  box-shadow: 0 1.15rem 2.8rem #08060494;
+}
+.appointment-page .appointment-scroll {
+  background: #171310e8;
+}
+@media (max-width: 42rem) {
+  body.appointment-page::before {
+    background-position: center, center, 72% 54%;
+  }
+  .appointment-page > header { min-height: 9rem; }
+}
