@@ -123,6 +123,11 @@ body.appointment-page::before {
 .appointment-person[data-accent=blue] {background:linear-gradient(135deg,#203f67,#182b4a);border-color:#6eabf0;color:#cce6ff;}
 .appointment-person[data-accent=violet] {background:linear-gradient(135deg,#493368,#302346);border-color:#b597ef;color:#eddcff;}
 .appointment-person[data-accent=copper] {background:linear-gradient(135deg,#583425,#3e261d);border-color:#db956d;color:#ffddbb;}
+.appointment-adviser {
+  background:linear-gradient(135deg,hsl(var(--adviser-hue) 52% 23%),hsl(var(--adviser-hue) 42% 14%));
+  border-color:hsl(var(--adviser-hue) 65% 62%);
+  color:hsl(var(--adviser-hue) 90% 88%);
+}
 .appointment-status {font-weight:650;}
 select.appointment-status {min-width:9.5rem;}
 .appointment-status[data-status=Offen],.appointment-status option[data-status=Offen] {color:#ffdc94;border-color:#a98043;background:#40321b;}
