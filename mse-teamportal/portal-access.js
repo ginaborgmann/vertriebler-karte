@@ -123,6 +123,14 @@
     },
   };
   window.portalCommission={
+    async adminRequest(operation,fields,credential) {
+      try {
+        return await post("portal-access",{action:"commission_admin",operation,...fields,token:credential});
+      } catch(error) {
+        if(error.status===401)clearAdmin(credential);
+        throw error;
+      }
+    },
     async request(operation,fields={},credential="") {
       if(credential)return post("portal-access",{action:"commission",operation,token:credential,...fields});
       if (operation==="list" && !token())throw Error("Melde dich mit deinem persönlichen Mitarbeiterkonto an.");
