@@ -117,6 +117,18 @@
     label.dataset.accent=accent;
     return label;
   }
+  function adviserBadge(name) {
+    const key=name?.trim().toLocaleLowerCase("de").normalize("NFC").replace(/\s+/g," ");
+    if(!key)return document.createTextNode("—");
+    let hash=2166136261;
+    for(const letter of key)hash=Math.imul(hash ^ letter.codePointAt(0),16777619);
+    const hue=(hash>>>0)/4294967296*360;
+    const label=Object.assign(document.createElement("span"),{
+      className:"appointment-person appointment-adviser",textContent:name.trim(),
+    });
+    label.style.setProperty("--adviser-hue",String(hue));
+    return label;
+  }
   function buildRow(entry) {
     const row=document.createElement("tr");
     const today=berlinDate.format(new Date());
@@ -126,6 +138,7 @@
     values.forEach((value,index)=>{
       const cell=document.createElement("td");
       if(index===0)cell.append(schedulerBadge(value));
+      else if(index===1)cell.append(adviserBadge(value));
       else cell.textContent=value || "—";
       if(index===7 && entry.booked_day===today || index===8 && entry.appointment_day===today){
         const todayBadge=Object.assign(document.createElement("span"),{className:"appointment-today",textContent:"Heute"});
@@ -188,8 +201,7 @@
       const row=document.createElement("tr");
       const name=document.createElement("th");
       name.scope="row";
-      if(key==="staff")name.append(schedulerBadge(item.name));
-      else name.textContent=item.name;
+      name.append(key==="staff" ? schedulerBadge(item.name) : adviserBadge(item.name));
       row.append(name);
       for(const period of periods)row.append(Object.assign(document.createElement("td"),{textContent:String(count(item,period))}));
       return row;
