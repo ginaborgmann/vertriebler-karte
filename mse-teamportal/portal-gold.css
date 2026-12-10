@@ -1,0 +1,83 @@
+@media screen {
+  .portal-gold {
+    --gold:#f2ce90;
+    --gold-text:#ffe9bf;
+    --gold-muted:#d8cab5;
+    --gold-line:#977747;
+    --gold-button:linear-gradient(118deg,#c29451 0%,#f4d396 24%,#fff0be 36%,#e9bf79 55%,#c9974e 100%);
+    --gold-rim:linear-gradient(133deg,#8c602e,#e9bf79 22%,#fff0bd 34%,#8a6234 62%,#d1a256 84%,#94703b);
+    --gold-field:#171410;
+    --line:#96774780;
+    color:#fff5e4;
+  }
+  .portal-gold :is(h1,h2,h3) {color:var(--gold-text);}
+  .portal-gold h1 {text-shadow:0 .15rem 1.4rem #080604,0 1px #e4b57140;}
+  .portal-gold :is(.map-hero,.route-hero) nav a {
+    color:var(--gold-text);
+    background:linear-gradient(145deg,#292019ed,#141210e8);
+    border-color:var(--gold-line);
+  }
+  .portal-gold :is(.map-hero,.route-hero) nav a:hover {background:#3a2c20;}
+  .portal-gold :is(.map-hero,.route-hero) nav a:focus-visible,
+  .portal-gold :is(a,button,input,select,textarea,summary):focus-visible {
+    outline-color:#ffe0a6;
+  }
+
+  .portal-gold.winter-map .card,.portal-gold .route-card,.portal-gold dialog {
+    border-color:transparent;
+    background:linear-gradient(145deg,#211b16,#12110f) padding-box,var(--gold-rim) border-box;
+    box-shadow:inset 0 1px #ffd89324,0 .65rem 1.75rem #08060480;
+  }
+  .portal-gold.winter-map #map,.portal-gold #routeMap {
+    border-color:var(--gold-line);
+    box-shadow:0 .3rem 1rem #08060460;
+  }
+  .portal-gold :is(.point,.total,.result,.status:not([data-state="error"])) {
+    background:#211a13;
+    border:1px solid var(--line);
+    color:var(--gold-text);
+  }
+  .portal-gold .result-line,.portal-gold.winter-map .person {border-color:var(--line);}
+  .portal-gold :is(.route-card p,.import-card p,.person small) {color:var(--gold-muted);}
+  .portal-gold.winter-map #list {scrollbar-color:#956f3f #1e1914;}
+
+  .portal-gold :is(.row input,.row select,input,select,textarea):not([type="checkbox"],[type="radio"],[type="color"],[type="hidden"]) {
+    color:#fff5e4;
+    background:var(--gold-field);
+    border-color:var(--gold-line);
+  }
+  .portal-gold :is(input,textarea)::placeholder {color:#b9a891;}
+  .portal-gold button:not(.secondary,.danger,.delete,.shift,.week-menu button) {
+    background:var(--gold-button);
+    color:#25180b;
+    border:1px solid #e8ba72;
+    box-shadow:inset 0 1px #fff3cc95,0 .14rem .5rem #08060455;
+  }
+  .portal-gold button.secondary:not(.shift,.danger,.delete,.week-menu button) {
+    background:linear-gradient(145deg,#30251a,#1a1612);
+    color:var(--gold-text);
+    border:1px solid var(--gold-line);
+  }
+
+  .portal-gold .top {
+    background:#19150fe0;
+    border-color:var(--gold-line);
+    box-shadow:0 1px #eac57b24;
+  }
+  .portal-gold .top nav a {color:var(--gold-text);}
+  .portal-gold .panel {
+    background:linear-gradient(145deg,#24201bb3,#111415a6);
+    border-color:var(--gold-line);
+    box-shadow:inset 0 1px #f4cd8a42,0 .75rem 2rem #08060472;
+  }
+  .portal-gold .day:not(.holiday) {background:#211b1569;border-color:#a3804a63;}
+  .portal-gold :is(.day-head,.weekdays) {color:var(--gold-text);}
+  .portal-gold .day:has(time[aria-current="date"]) {
+    border-color:#daa75e;
+    box-shadow:inset 0 0 0 1px #f2ce9033;
+  }
+  .portal-gold .week-menu {background:#211a13;border-color:var(--gold-line);}
+  .portal-gold .week-menu button:not(:disabled):hover,.portal-gold .week-menu button:focus-visible {background:#3a2c1f;}
+  .portal-gold .time-balances span {background:#2b2118;}
+  .portal-gold #mark-entries[aria-pressed="true"] {background:var(--gold-button);border-color:#e8ba72;color:#25180b;}
+}
