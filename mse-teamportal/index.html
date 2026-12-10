@@ -41,6 +41,7 @@
     .menu-card[href="arbeitsplan.html"] { --menu-art:url("arbeitsplan-bahnhofsuhr.jpg"); --menu-art-position:50% 39% }
     .menu-card[href="provision.html"] { --menu-art:url("provision-schatzkammer.webp"); --menu-art-position:65% 53% }
     .menu-card[href="terminliste.html"] { --menu-art:url("terminliste-baumwurzeln.jpg"); --menu-art-position:63% 74% }
+    .menu-card[href="olgas-work.html"] { --menu-art:url("absagen-sakura-alpen.jpg"); --menu-art-position:50% 46% }
     .menu-card:hover,.menu-card:focus-visible {
       border-color:#f3cb90;
       box-shadow:inset 0 0 0 1px #ffe2a34d,0 0 1.1rem #d79e4447,0 .8rem 1.8rem #030705b3;
@@ -80,7 +81,7 @@
 </head>
 <body><p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
   <div class="scene" aria-hidden="true"></div>
-  <div class="portal-session"><a class="portal-admin-link" href="mitarbeiter.html">Mitarbeiterverwaltung</a> <a class="portal-admin-link" href="olgas-work.html">Absagen</a> <button id="portal-logout" type="button">Abmelden</button><span id="portal-logout-status" role="status"></span></div>
+  <div class="portal-session"><a class="portal-admin-link" href="mitarbeiter.html">Mitarbeiterverwaltung</a> <button id="portal-logout" type="button">Abmelden</button><span id="portal-logout-status" role="status"></span></div>
   <main>
     <h1>My Solar Express <span>Terminierungsabteilung</span></h1>
     <nav class="menu" aria-label="Hauptmenü">
@@ -124,6 +125,11 @@
           <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h1m-1 3h1m-1 3h1m3-6h6m-6 3h6m-6 3h6"/></svg></span>
           <span class="menu-title">Terminliste</span>
           <span class="menu-description">Termine und Ergebnisse im Überblick</span>
+        </a>
+        <a class="menu-card" href="olgas-work.html">
+          <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-11 3 4 4m0-4-4 4"/></svg></span>
+          <span class="menu-title">Absagen</span>
+          <span class="menu-description">Olgas Übersicht für gemeldete Terminausfälle</span>
         </a>
       </div>
     </nav>

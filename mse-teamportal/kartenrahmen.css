@@ -1,0 +1,14 @@
+@media screen {
+  :is(.winter-map, .winter-route) :is(.card, #map, .route-card, #routeMap) {
+    border-color: #fff;
+  }
+  :is(.winter-map, .winter-route) :is(nav a, .point, .row input, .row select) {
+    border-color: rgb(255 255 255 / 70%);
+  }
+  :is(.winter-map, .winter-route) button:not(.danger, .delete, .leaflet-container button) {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 85%);
+  }
+  :is(.winter-map, .winter-route) :focus-visible {
+    outline-color: white;
+  }
+}
