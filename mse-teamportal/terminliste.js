@@ -53,7 +53,7 @@
     const scope=asAdmin;
     byId("appointments-rows").replaceChildren();
     byId("appointments-tracker").hidden=true;
-    for(const key of ["staff","adviser"])byId("tracker-"+key+"-rows").replaceChildren();
+    for(const key of ["staff","adviser","source"])byId("tracker-"+key+"-rows").replaceChildren();
     byId("tracker-settings-people").replaceChildren();
     byId("tracker-settings").hidden=true;
     trackerData=null;
@@ -201,7 +201,7 @@
       const row=document.createElement("tr");
       const name=document.createElement("th");
       name.scope="row";
-      name.append(key==="staff" ? schedulerBadge(item.name) : adviserBadge(item.name));
+      name.append(key==="source" ? item.name : key==="staff" ? schedulerBadge(item.name) : adviserBadge(item.name));
       row.append(name);
       for(const period of periods)row.append(Object.assign(document.createElement("td"),{textContent:String(count(item,period))}));
       return row;
@@ -248,6 +248,11 @@
     try {
       const data=await api("tracker_report",{},scope);
       if(current!==trackerRevision || scope!==asAdmin || owner!==(scope ? appointmentAdminToken : staffLogin()))return;
+      const sources=new Map((data.sources||[]).map(item=>[item.name,item]));
+      for(const option of byId("appointments-filter-lead").options){
+        if(option.value && !sources.has(option.value))sources.set(option.value,{name:option.value,stats:{}});
+      }
+      data.sources=[...sources.values()];
       trackerData=data;
       const dateLabel=byId("tracker-date");
       dateLabel.dateTime=data.day;
@@ -256,13 +261,14 @@
       byId("tracker-year-card").hidden=!data.showYear;
       renderGroup("staff",data.staff);
       renderGroup("adviser",data.advisers);
+      renderGroup("source",data.sources);
       renderVisibility(data.settings,scope);
       byId("appointments-tracker").hidden=false;
     } catch(error) {
       if(current===trackerRevision && [401,403].includes(error.status))byId("appointments-tracker").hidden=true;
     }
   }
-  for(const [key,property] of [["staff","staff"],["adviser","advisers"]]){
+  for(const [key,property] of [["staff","staff"],["adviser","advisers"],["source","sources"]]){
     byId("tracker-"+key+"-outcome").onchange=()=>{
       if(trackerData)renderGroup(key,trackerData[property]);
     };
@@ -351,6 +357,7 @@
     if(!admin && dialog.open)dialog.close();
     byId("tracker-staff").open=false;
     byId("tracker-adviser").open=false;
+    byId("tracker-source").open=false;
     byId("tracker-settings").open=false;
     byId("tracker-settings-status").textContent="";
     offset=0;
