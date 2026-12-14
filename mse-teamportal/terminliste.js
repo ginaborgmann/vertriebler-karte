@@ -436,6 +436,7 @@
     fields.day.value=berlinDate.format(new Date());
     dtMonth.value=fields.day.value.slice(0,7);
     list.replaceChildren();
+    byId("dt-totals").replaceChildren();
     feedback.textContent=summary.textContent=byId("dt-duration").textContent="";
     dt.querySelector("button").disabled=false;
   }
@@ -468,15 +469,84 @@
   }
   const dtError=err=>err instanceof TypeError || err instanceof SyntaxError ?
     "Verbindung fehlgeschlagen. Bitte erneut versuchen." : err.message;
+  // One unit is 1/100 of a minute at one appointment per hour.
+  const creditText=units=>(units/6000).toLocaleString("de-DE",{maximumFractionDigits:4});
+  function reviewTime(row,line,span,key){
+    const block=document.createElement("div");
+    block.className="dt-review";
+    line.append(block);
+    if(row.rate!=null){
+      block.textContent="✓ Genehmigt · "+row.rate.toLocaleString("de-DE")+" Termine/Stunde · Gutschrift +"+creditText(row.units);
+      return;
+    }
+    block.textContent="Offen";
+    if(!asAdmin)return;
+    const label=document.createElement("label"), input=document.createElement("input");
+    label.textContent="Termine pro Stunde ";
+    input.inputMode="decimal";
+    input.placeholder="z. B. 1,5";
+    input.maxLength=9;
+    label.append(input);
+    const preview=document.createElement("output"), button=document.createElement("button");
+    button.type="button";
+    button.disabled=true;
+    button.textContent="Genehmigen";
+    block.append(label,preview,button);
+    const rate=()=>input.value.trim().replace(",",".");
+    input.oninput=()=>{
+      button.disabled=!/^\d{1,6}(\.\d{1,2})?$/.test(rate());
+      preview.textContent=button.disabled?"Satz mit bis zu zwei Nachkommastellen eingeben":"Gutschrift +"+creditText(span*Math.round(Number(rate())*100));
+    };
+    button.onclick=async()=>{
+      if(key!==dtRead || !asAdmin || button.disabled)return;
+      if(!confirm(row.name+" · "+date(row.day)+" · "+row.starts+" – "+row.ends+" Uhr\n"+preview.textContent+" für die Provision verbindlich genehmigen?"))return;
+      input.disabled=button.disabled=true;
+      try{
+        const answer=await timeRequest(dtMonth.value,{action:"approve",id:row.id,rate:rate()});
+        if(key!==dtRead)return;
+        if(!answer.saved)throw Error("Bitte aktualisieren und die Genehmigung prüfen.");
+        feedback.textContent="Ausfallzeit genehmigt. Die Gutschrift ist in der Provision berücksichtigt.";
+        readTimes();
+      }catch(error){
+        if(key!==dtRead)return;
+        preview.textContent=dtError(error);
+        input.disabled=button.disabled=false;
+      }
+    };
+  }
+  function showTotals(rows){
+    const people=new Map();
+    for(const row of rows){
+      const person=people.get(row.employee) || {name:row.name,count:0,open:0,time:0,approved:0,units:0};
+      const span=minutes(row.ends)-minutes(row.starts);
+      person.count++;
+      person.time+=span;
+      if(row.rate==null)person.open++;
+      else {person.approved+=span;person.units+=row.units;}
+      people.set(row.employee,person);
+    }
+    const grid=byId("dt-totals");
+    for(const p of [...people.values()].sort((a,b)=>a.name.localeCompare(b.name,"de"))){
+      const card=document.createElement("div");
+      for(const value of [p.name,p.count+" × · "+duration(p.time),p.open+" offen · "+duration(p.approved)+" genehmigt","Gutschrift +"+creditText(p.units)+" Termine"]){
+        const part=document.createElement("div");
+        part.textContent=value;
+        card.append(part);
+      }
+      grid.append(card);
+    }
+  }
   async function readTimes(){
     const key=++dtRead;
     list.replaceChildren();
+    byId("dt-totals").replaceChildren();
     if(!result || result.shared)return;
     if(!/^\d{4}-\d{2}$/.test(dtMonth.value)){summary.textContent="Bitte Monat auswählen.";return;}
     summary.textContent="Ausfallzeiten werden geladen …";
     try{
       const data=await timeRequest(dtMonth.value);
       if(key!==dtRead)return;
+      showTotals(data.rows);
       let total=0;
       for(const row of data.rows){
         const span=minutes(row.ends)-minutes(row.starts);
@@ -487,9 +557,10 @@
           part.textContent=value;
           line.append(part);
         }
+        reviewTime(row,line,span,key);
         list.append(line);
       }
-      summary.textContent=data.rows.length?"Gesamtdauer · "+duration(total):"In diesem Monat gibt es noch keine Einträge.";
+      summary.textContent=data.rows.length?data.rows.length+" × · Gesamtdauer "+duration(total):"In diesem Monat gibt es noch keine Einträge.";
     }catch(error){if(key===dtRead)summary.textContent=dtError(error);}
   }
   dt.onsubmit=async event=>{

@@ -26,17 +26,23 @@ function renderCommission(own) {
   byId("commission-rate").textContent=rate(confirmed,minutes);
   byId("commission-hours-status").textContent=incomplete ? missingHours(incomplete)+(minutes ? " Die Quote ist vorläufig." : "") :
     minutes ? "" : "Eine Quote erscheint, sobald Ist-Stunden im Arbeitsplan erfasst sind.";
-  const {amount,next}=commissionTier(completed);
+  // 60 minutes × 100 hundredths per appointment. Round only for display.
+  const units=Number(own.downtimeUnits || 0);
+  const credited=units/6000;
+  const effective=(completed*6000+units)/6000;
+  const fmt=n=>n.toLocaleString("de-DE",{maximumFractionDigits:4});
+  byId("commission-credit").textContent="Genehmigte Ausfallzeiten · +"+fmt(credited)+" Termine auf beide Provisionsstufen. Für die tatsächliche Provision zählen "+fmt(effective)+" Termine.";
+  const {amount,next}=commissionTier(effective);
   byId("commission-count").textContent=String(confirmed);
   byId("commission-booked").textContent=String(booked);
-  byId("commission-possible-amount").textContent=commissionMoney.format(commissionTier(booked).amount);
+  byId("commission-possible-amount").textContent=commissionMoney.format(commissionTier((booked*6000+units)/6000).amount);
   byId("commission-amount").textContent=commissionMoney.format(amount);
-  byId("commission-next").textContent="Noch "+(next-completed)+" stattgefundene Termine bis "+commissionMoney.format(commissionTier(next).amount);
+  byId("commission-next").textContent="Noch "+fmt(next-effective)+" Termine bis "+commissionMoney.format(commissionTier(next).amount);
   const progress=byId("commission-progress");
   progress.max=next;
-  progress.value=completed;
+  progress.value=effective;
 }
-const privateFields=[
+const privateFields=["commission-credit",
   "commission-name","commission-count","commission-booked","commission-possible-amount","commission-amount","commission-hours",
   "commission-rate","commission-next","commission-hours-status","commission-completed","commission-completion-rate",
 ];
