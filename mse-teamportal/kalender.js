@@ -1808,6 +1808,9 @@ bookingForm.onsubmit=async event=>{
   if (draft.saved) {await finishBooking(draft,accessToken);return;}
   if (!accessToken) {syncBooking();bookingStatus("Bitte erteile den Kalender-Schreibzugriff erneut.");return;}
   const fields=new FormData(bookingForm);
+  const phone=bookingForm.elements.customerPhone;
+  if (!phone.reportValidity()) return;
+  fields.set("customerPhone",bookedCustomerPhone(phone.value));
   const selectedScheduler=usesSharedBooking() ? byId("booking-team-scheduler").value : "";
   if (usesSharedBooking() && !draft.id && !bookableStaff().some(([id])=>id===selectedScheduler)){
     bookingStatus("Wähle unter „Termin vereinbart von“ ein angelegtes Mitarbeiterkonto.");

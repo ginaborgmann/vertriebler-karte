@@ -329,6 +329,7 @@
     event.preventDefault();
     const scope=asAdmin;
     const feedback=byId("appointments-form-status");
+    if (!form.elements.phone.reportValidity()) return;
     const values=Object.fromEntries(new FormData(form));
     const controls=[...form.elements].filter(element=>!element.disabled);
     controls.forEach(element=>{element.disabled=true;});
