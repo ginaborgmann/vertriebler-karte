@@ -1,0 +1,228 @@
+/* Compact touch layouts. Keep print styles and desktop controls independent. */
+@media screen and (max-width: 54rem) {
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; scroll-padding-block:1rem 5rem }
+  body[data-page] { --edge:clamp(.65rem,3vw,1.15rem); padding-bottom:env(safe-area-inset-bottom); }
+  body[data-page] :is(main,section,form,fieldset,label,article,aside,details,header,footer,.actions,.fields>*,.panel>*) {min-width:0}
+  body[data-page] :is(h1,h2,h3,p,label,summary,button,a,dd,output) {overflow-wrap:anywhere}
+  body[data-page] :is(input,textarea,select):not([type=checkbox],[type=radio],[type=hidden],[type=color],[type=range]){
+    min-width:0;max-width:100%;box-sizing:border-box;font-size:16px;min-height:44px;scroll-margin-block:5rem;
+  }
+  body[data-page] :is(input[type=date],input[type=time],input[type=month],select){width:100%}
+  body[data-page] :is(button:not(.timeline-block,.week-fit,.leaflet-control *,[role=option],.map-marker),summary){
+    min-height:44px;max-width:100%;touch-action:manipulation;white-space:normal;
+  }
+  body[data-page] :is(input[type=checkbox],input[type=radio]){min-width:1.12rem;min-height:1.12rem;flex:none}
+  body[data-page] :is(dialog:not(#pv-book),.panel,.confirmation-card){box-sizing:border-box;max-width:100%}
+  body[data-page] dialog:not(#pv-book){width:min(96vw,40rem);max-width:96vw;max-height:94dvh;overflow:auto;overscroll-behavior:contain}
+  body[data-page] dialog::backdrop{background:#050911bc}
+  body[data-page] :is(.actions,.btns,.profile-actions,.form-actions,.journey-controls,.booking-customer-heading,.confirmation-heading,.commission-heading,.toolbar,.calendar-options,.mark-actions,.staff-modes){flex-wrap:wrap;gap:.55rem}
+  body[data-page] :is(.actions,.btns,.profile-actions,.form-actions,.journey-controls,.commission-heading,.toolbar)>*{min-width:0;max-width:100%}
+  body[data-page] :is(.actions,.profile-actions,.form-actions,.btns)>button{flex:1 1 8rem}
+  body[data-page] :is(.panel,.confirmation-card){padding:clamp(.72rem,3vw,1.2rem)}
+  body[data-page] >header nav[aria-label=Portal]{
+    display:flex;flex-flow:row wrap;align-items:center;gap:.4rem;margin:0;max-width:100%;
+  }
+  body[data-page] >header nav[aria-label=Portal] a,.portal-head>a,.staff-nav>a {
+    box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+    padding:.48rem .7rem;border:1px solid #fff3;border-radius:.8rem;background:#0a121b75;
+    font:600 .85rem/1.26 system-ui,sans-serif;text-decoration:none;color:#fff;text-align:center;
+  }
+  body[data-page] header nav[aria-label=Portal] a:first-child{border-color:#ffe3a180;color:#ffe8b3}
+  body[data-page]:is(.winter-route,.winter-map) header nav[aria-label=Portal] a:first-child{border-color:white;color:white}
+  body[data-page]:not([data-page=index],[data-page=anmelden],[data-page=pause])>main{
+    margin:0 auto;width:100%;max-width:100%;padding:var(--edge);box-sizing:border-box;
+  }
+  body[data-page]:not(.winter-map,.winter-route,[data-page=pause])>header{width:100%;padding:var(--edge);box-sizing:border-box}
+  body[data-page] h1 {font-size:clamp(1.7rem,7.6vw,2.4rem);line-height:1.12;margin-block:.65rem .35rem}
+  body[data-page] h2 {font-size:clamp(1.13rem,4.7vw,1.42rem);line-height:1.25}
+  body[data-page=anmelden] main{padding:clamp(1rem,5vw,2rem);border-radius:1.35rem;box-shadow:0 12px 55px #0005}
+  #portal-login a,[data-page=anmelden] main>a{display:inline-flex;align-items:center;min-height:44px;color:#ffdfa9}
+  /* Home */
+  [data-page=index] .portal-session{position:relative;inset:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem;padding:var(--edge)}
+  [data-page=index] :is(.portal-admin-link,#portal-logout){display:inline-flex;align-items:center;justify-content:center;min-height:44px;font:600 clamp(.76rem,3.3vw,.9rem)/1.25 system-ui,sans-serif;border:1px solid #ffe4ab59;text-decoration:none;border-radius:1rem;background:#101b1bcc;padding-inline:.65rem}
+  #portal-logout-status:empty{display:none}
+  [data-page=index] main{min-height:0;align-content:start;width:calc(100% - 2 * var(--edge));gap:1.2rem;padding:0 0 1.6rem}
+  body[data-page=index] h1{font-size:clamp(2rem,9.3vw,3rem);margin-block:.45rem}
+  [data-page=index] h1 span{margin-top:.55rem;font-size:clamp(.68rem,2.9vw,.84rem);letter-spacing:.14em}
+  [data-page=index] .menu{--menu-gap:.65rem;--menu-columns:3}
+  [data-page=index] .menu-secondary{display:contents}
+  [data-page=index] .menu-card{grid-template-rows:auto 1fr;min-height:8.6rem;padding:.8rem;gap:.7rem;align-items:end;border-radius:1.15rem}
+  [data-page=index] .menu-icon{height:2.55rem;width:2.55rem}
+  [data-page=index] .menu-title{font-size:clamp(1rem,3.8vw,1.2rem);align-self:end;text-shadow:0 1px 5px #000}
+  [data-page=index] .menu-description{display:none}
+  [data-page=index] .menu-card:active{transform:scale(.975)}
+  /* Calendar and route */
+  [data-page=kalender] .calendar-layout,[data-page=kalender] .confirmation-layout{grid-template-columns:minmax(0,1fr);gap:.5rem}
+  #calendars{max-height:13rem;overscroll-behavior:contain}
+  [data-page=kalender] .week-controls{display:flex;width:100%;gap:.3rem;flex-wrap:wrap}
+  [data-page=kalender] .week-controls button{flex:1 0 auto;min-width:2.45rem;padding:.4rem;font-size:.9rem}
+  #week{max-width:100%;max-height:67dvh;overscroll-behavior-x:contain;scroll-padding-left:3.4rem}
+  #week .timeline{grid-template-columns:3.4rem repeat(var(--columns),minmax(10.5rem,1fr));min-width:calc(3.4rem + var(--columns) * 10.5rem)}
+  #week .timeline-clock{left:0;z-index:6}
+  #week .timeline-block{min-height:0;touch-action:manipulation}
+  .week-panel:has(#week .timeline) #week:before{content:"Seitlich wischen für weitere Tage";display:block;position:sticky;left:0;font-size:.8rem;padding:.4rem;color:#f6d69d}
+  .week-panel:has(#day-view[aria-pressed=true]) #week:before{display:none}
+  [data-page=kalender] :is(.booking-recipient,.booking-fields,.booking-preview,.booking-section,.booking-grid>*,.confirmation-preview-mail,.plan-adviser,.plan-adviser-header>*){min-width:0;overflow-wrap:anywhere;max-width:100%}
+  [data-page=kalender] #booking-dialog{padding:0;max-height:96dvh}
+  #booking-form{display:block;max-height:none}
+  #booking-form .booking-content{overflow:visible;display:grid;grid-template-columns:minmax(0,1fr);padding:.75rem}
+  #booking-form .booking-preview{position:static;max-height:none;overflow:visible}
+  #booking-form .booking-footer{padding:.75rem}
+  #booking-form .booking-header{padding:.85rem;gap:.5rem}
+  #booking-form .booking-section{padding:.75rem}
+  .winter-route .route-grid,.winter-map .grid{grid-template-columns:minmax(0,1fr)}
+  .winter-route .route-card,.winter-map .card{padding:.9rem;min-width:0}
+  body[data-page] :is(#map,#routeMap,#journey-map){height:clamp(18rem,51dvh,30rem);max-width:100%;border-radius:1rem}
+  body[data-page] :is(.person,.pause-roster-actions,.account-list li,.staff-row){flex-wrap:wrap;overflow-wrap:anywhere}
+  body[data-page] .person>div{min-width:0}
+  body[data-page] :is(.route-hero,.map-hero){padding:1rem var(--edge)}
+  body[data-page] :is(.route-hero-content,.map-hero-content){padding-inline:0;max-width:100%}
+
+  /* Personal and team views */
+  .appointment-list .appointment-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.72rem}
+  .appointment-list .appointment-toolbar label{width:auto;min-width:0}
+  .appointment-list .appointment-toolbar :is(label:has(#appointments-search),label:has(#appointments-filter-lead)){grid-column:1/-1}
+  .appointment-list .appointment-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+  .appointment-list .appointment-metrics p{padding:.68rem}
+  .appointment-list :is(.dt-tabs,.dt-actions){gap:.45rem;margin-block:.8rem}
+  .appointment-list .dt-tabs button{flex:1 1 7rem;padding-inline:.5rem}
+  .appointment-list .tracker-team{max-width:100%;overflow:auto}
+  .appointment-list .tracker-team table :is(td,th){font-size:.77rem;min-width:0;padding:.48rem .32rem}
+  .appointment-list .tracker-team tr>:first-child{position:sticky;left:0;z-index:2;background:#211e1a;max-width:9rem;white-space:normal;overflow-wrap:anywhere}
+  body .appointment-scroll,body .feedback-table-wrap{overflow:visible;max-height:none;border:0}
+  body :is(.appointment-scroll .appointment-table,.feedback-table),body :is(.appointment-scroll .appointment-table,.feedback-table) tbody{display:block;width:100%;min-width:0;max-width:100%}
+  :is(.appointment-scroll .appointment-table,.feedback-table) thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  body :is(.appointment-scroll .appointment-table,.feedback-table) tbody tr{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:1rem;
+    padding:.3rem .85rem .75rem;margin:.9rem 0;border:1px solid #bc9a59a1;
+    background:linear-gradient(145deg,#2c261cee,#111415f5);box-shadow:0 6px 22px #0003;
+  }
+  .appointment-list .appointment-scroll .appointment-table tbody tr.appointment-today-row{border-color:#ffdc81;box-shadow:inset 0 3px #f4cd74}
+  .appointment-list .appointment-scroll .appointment-table tbody tr.appointment-duplicate-row{border-color:#ff9786}
+  body :is(.appointment-scroll .appointment-table,.feedback-table) tbody tr td:nth-child(n){
+    display:block;position:static;min-width:0;max-width:none;width:auto;height:auto;
+    padding:.68rem .25rem;overflow-wrap:anywhere;white-space:normal;line-height:1.36;
+    border:0;border-bottom:1px solid #fff2;background:none;box-shadow:none;font-size:.95rem;
+  }
+  body :is(.appointment-scroll .appointment-table,.feedback-table) td:before{
+    content:"";display:block;text-transform:uppercase;letter-spacing:.065em;
+    font:600 .68rem/1.35 system-ui;color:#d7be92;margin-bottom:.3rem;
+  }
+  body .appointment-scroll .appointment-table tbody td:is(:nth-child(3),:nth-child(5),:nth-child(6),:nth-child(11),:nth-child(12)){grid-column:1/-1}
+  body .appointment-scroll .appointment-table tbody tr td:nth-child(3){order:-3;font-size:1.16rem;font-weight:720;color:#fff4d8}
+  body .appointment-scroll .appointment-table tbody tr td:is(:nth-child(9),:nth-child(10)){order:-2;font-size:1.02rem;font-weight:650;color:#ffdd98}
+  body .appointment-scroll .appointment-table tbody tr td:nth-child(12){order:-1;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+  body .appointment-scroll .appointment-table tbody tr td:nth-child(12):before{flex-basis:100%;margin:0}
+  body .appointment-scroll .appointment-table tbody tr td:nth-child(12) button{margin:0 0 0 auto}
+  .appointment-scroll :is(.appointment-person,.appointment-status,.appointment-note,.appointment-note summary,.appointment-note p){white-space:normal;max-width:100%;overflow-wrap:anywhere}
+  .appointment-scroll .appointment-note summary{display:flex;align-items:center;text-decoration:underline}
+  .appointment-scroll .appointment-note summary:before{content:"＋ ";margin-right:.3rem}
+  .appointment-scroll .appointment-note[open] summary:before{content:"− "}
+  .feedback-table tbody tr td:nth-child(n+3){grid-column:1/-1}
+  #dt-form,.appointment-list #dt-list article{padding:.8rem}
+  #dt-form .dt-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+  #dt-form .dt-fields label:nth-child(-n+2){grid-column:1/-1}
+  #dt-list .dt-review button{flex:1 0 100%}
+  #dt-list .dt-review label{width:100%;justify-content:space-between}
+  .commission-panel .commission-content{padding:.85rem;min-width:0}
+  .commission-content .commission-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .commission-content :is(.commission-settings,.commission-month){grid-template-columns:1fr;min-width:0;flex-wrap:wrap}
+  .commission-content .commission-cards article{min-width:0;overflow-wrap:anywhere;padding:.65rem}
+  .commission-amount{font-size:clamp(1.7rem,8vw,2.7rem)}
+  #point-entries article{gap:.55rem}
+  #point-entries button{width:100%}
+  /* Work plan, breaks and learning */
+  [data-page=arbeitsplan] :is(.weekdays,.offset){display:none}
+  [data-page=arbeitsplan] .day-weekday{display:inline}
+  [data-page=arbeitsplan] .days{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+  [data-page=arbeitsplan] .days .week-control{grid-column:1/-1}
+  [data-page=arbeitsplan] .days .day{min-width:0;padding:.65rem;border-radius:.9rem}
+  .days .shift{font-size:.94rem;padding:.5rem .65rem;gap:.18rem}
+  .days .shift small{font-size:.85rem}
+  .days .day-head{align-items:center;font-size:.95rem}
+  .day-head button,.week-control button{min-width:44px}
+  [data-page=pause] .portal-head{font-size:0;padding:.65rem var(--edge)}
+  [data-page=pause] .portal-head>a{margin:0 .32rem .3rem 0}
+  [data-page=pause] .portal-head h1{font-size:clamp(1.65rem,7vw,2rem);text-shadow:0 2px 8px #000}
+  [data-page=pause] .portal-panel{padding:.95rem}
+  [data-page=pause] :is(.history-elf-body,.history-card){max-width:100%;overflow:auto}
+  [data-page=pause] .history-table{min-width:18rem}
+  [data-page=pause] :is(.metrics,.account-list li,.person){max-width:100%;min-width:0;gap:.5rem}
+  [data-page=akademie] :is(.book-toolbar,.book-footer,.material-category,.learning-heading){flex-wrap:wrap;gap:.5rem}
+  [data-page=akademie] :is(.learning-index,.material-list,.video-grid,.learning-video-stage,.material-card,video,iframe,.learning-section){min-width:0;max-width:100%}
+  [data-page=akademie] .categories{grid-template-columns:1fr;gap:.6rem}
+  [data-page=akademie] .category-folder{min-height:4rem;padding:.85rem}
+  [data-page=akademie] .learning-section{padding-inline:.65rem}
+  [data-page=mitarbeiter] :is(.staff-nav,.roster-head,.roster-footer){display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+  [data-page=mitarbeiter] .staff-nav nav{order:3;flex:1 0 100%}
+  [data-page=mitarbeiter] .staff-list>*,[data-page=mitarbeiter] .staff-list button{min-width:0;overflow-wrap:anywhere}
+}
+@media screen and (max-width:36rem){
+  [data-page=index] .menu{--menu-columns:2}
+  [data-page=index] .menu-card{min-height:7.6rem;padding:.75rem}
+  [data-page=index] .menu-card[href="olgas-work.html"]{grid-column:1/-1;min-height:4.7rem;grid-template-columns:auto 1fr;grid-template-rows:auto;align-items:center}
+  [data-page=index] .menu-card[href="olgas-work.html"] .menu-title{align-self:center}
+  body[data-page] :is(.fields,.booking-grid,.confirmation-fields,.actual-inputs,.dialog-form,.signature-layout,#adviser-dialog .fields,.route-search .plan-inputs .fields,.inline-login){grid-template-columns:minmax(0,1fr)}
+  body[data-page] :is(.fields,.booking-grid,.confirmation-fields,.inline-login)>*{grid-column:1/-1}
+  body[data-page] :is(.actions,.btns,.form-actions,.commission-month,.confirmation-heading,.appointment-head,.week-toolbar){width:100%}
+  .commission-month label,.commission-heading>div,.appointment-head .actions,.feedback-folders button{flex:1 1 9rem}
+  .feedback-row-actions{flex-wrap:wrap}
+  #booking-form .booking-section:first-child .booking-grid input[type=time]{padding-inline:.4rem}
+  [data-page=arbeitsplan] .week-control button{min-width:44px}
+  .appointment-scroll .appointment-table .appointment-note{width:100%}
+  [data-page=kalender] .booking-draft-actions{flex-wrap:wrap}
+  .portal-panel :is(button,input){max-width:100%}
+  #dt-form .dt-fields input[type=time]{padding-inline:.35rem}
+  body[data-page] :is(.confirmation-card,.panel,.booking-grid,.confirmation-fields,.fields) label{overflow-wrap:anywhere}
+  #booking-form .booking-section:first-child .booking-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #booking-form .booking-section:first-child .booking-grid label{grid-column:auto}
+  body[data-page=arbeitsplan] .days{grid-template-columns:1fr}
+  .winter-route .row{grid-template-columns:1fr}
+  .winter-map .row>*,.winter-route .btns button{width:100%;max-width:none}
+  [data-page=kalender] main>nav.fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+  [data-page=kalender] main>nav.fields button{grid-column:auto;padding:.6rem .35rem;font-size:.85rem;hyphens:auto}
+  [data-page=kalender] #booking-form .booking-header h2{font-size:1.35rem}
+  body[data-page] >header nav[aria-label=Portal] a{flex:1 1 7rem}
+}
+@media screen and (max-width:22rem){
+  [data-page=index] .menu-card{padding:.55rem}
+  [data-page=index] .menu-title{font-size:.91rem}
+  .appointment-list .appointment-toolbar{grid-template-columns:minmax(0,1fr)}
+}
+
+@media screen and (max-width:54rem){
+  body .appointment-scroll .appointment-table tbody td:nth-child(1)::before{content:"Terminiert von"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(2)::before{content:"Berater"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(3)::before{content:"Kunde"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(4)::before{content:"PLZ"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(5)::before{content:"E-Mail"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(6)::before{content:"Telefon"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(7)::before{content:"Leadquelle"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(8)::before{content:"Gebucht am"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(9)::before{content:"Termin am"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(10)::before{content:"Uhrzeit"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(11)::before{content:"Notiz"}
+  body .appointment-scroll .appointment-table tbody td:nth-child(12)::before{content:"Status"}
+}
+
+@media screen and (max-width:54rem){
+  body .feedback-table tbody td:nth-child(1)::before{content:"Eingang"}
+  body .feedback-table tbody td:nth-child(2)::before{content:"Vertriebler"}
+  body .feedback-table tbody td:nth-child(3)::before{content:"Kunde"}
+  body .feedback-table tbody td:nth-child(4)::before{content:"Grund"}
+  body .feedback-table tbody td:nth-child(5)::before{content:"Aktion"}
+}
+
+@media screen and (max-width:54rem) {
+  .appointment-scroll td a.mobile-call{display:inline-flex;align-items:center;min-height:44px;gap:.45rem;color:#ffe1a3;font-weight:650;text-underline-offset:.2rem}
+  .appointment-scroll td a.mobile-call:before{content:"☎";font-size:1.12rem}
+  .appointment-page .appointment-scroll{background:transparent;box-shadow:none}
+  .appointment-list .appointment-toolbar .appointment-all-months{display:flex;align-items:center;gap:.5rem;min-height:44px}
+  [data-page=akademie] #learning-outline{grid-template-columns:1fr}
+  [data-page=akademie] .book-toolbar button{min-width:44px}
+  body[data-page] .staff-list li{flex-wrap:wrap;gap:.5rem}
+  .staff-list li>div,.roster-head>div,.roster-search input{min-width:0;max-width:100%}
+  body[data-page] :is(#booking-preview,.confirmation-preview-mail){position:static;overflow-wrap:anywhere}
+  body[data-page] :is(.feedback-folders,.feedback-row-actions){flex-wrap:wrap}
+  body[data-page] .dt-tabs button[hidden],body[data-page] .panel[hidden]{display:none!important}
+}

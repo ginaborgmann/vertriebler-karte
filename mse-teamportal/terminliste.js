@@ -143,7 +143,13 @@
       const cell=document.createElement("td");
       if(index===0)cell.append(schedulerBadge(value));
       else if(index===1)cell.append(adviserBadge(value));
-      else cell.textContent=value || "—";
+      else if(index===5 && window.matchMedia("(max-width: 54rem)").matches && /^\+?[\d\s().\/-]+$/.test(value||"") && value.replace(/\D/g,"").length>=7){
+        const phone=document.createElement("a");
+        phone.className="mobile-call";
+        phone.href="tel:"+value.replace(/[^\d+]/g,"");
+        phone.textContent=value;
+        cell.append(phone);
+      }else cell.textContent=value || "—";
       if(index===7 && entry.booked_day===today || index===8 && entry.appointment_day===today){
         const todayBadge=Object.assign(document.createElement("span"),{className:"appointment-today",textContent:"Heute"});
         cell.append(todayBadge);
