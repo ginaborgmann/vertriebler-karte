@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminliste · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
-<link rel="stylesheet" href="terminliste.css?v=15">
+<link rel="stylesheet" href="terminliste.css?v=16">
 <script src="portal-access.js?v=10" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
 <script src="terminliste-sheets.js?v=4" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="terminliste.js?v=14" defer></script>
+<script src="terminliste.js?v=15" defer></script>
 </head>
 <body class="appointment-page">
 <header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a><a href="provision.html">Meine Provision</a><a href="olgas-work.html">Absagen</a></nav></header>
@@ -41,6 +41,7 @@
     <div class="dt-tabs" role="group" aria-label="Ansicht">
       <button type="button" id="dt-back" aria-controls="appointment-content" aria-pressed="true">Termine</button>
       <button type="button" id="dt-open" aria-controls="dt-panel" aria-pressed="false" disabled>Ausfallzeiten</button>
+      <button id="audit-open" type="button" class="secondary" hidden>Änderungshistorie</button>
     </div>
     <div id="appointment-content">
     <section id="appointments-tracker" class="appointments-tracker" aria-labelledby="tracker-title" hidden>
@@ -156,6 +157,24 @@
   <p id="appointments-status" role="status"></p>
 </section>
 </main>
+<dialog id="edit-entry" class="entry-modal" aria-labelledby="edit-caption">
+  <form id="edit-details">
+    <h2 id="edit-caption">Termin bearbeiten</h2>
+    <p id="edit-customer"></p>
+    <label>Status<select id="edit-stage" required></select></label>
+    <label>Notiz<textarea id="edit-text" rows="7" maxlength="1000" placeholder="Zum Beispiel Grund der Absage oder Rückruf vereinbart"></textarea></label>
+    <p>Änderungen werden mit deinem Zugang in der Admin-Historie gespeichert.</p>
+    <p role="status" id="edit-message"></p>
+    <div class="actions"><button type="button" class="secondary" id="edit-close">Abbrechen</button><button type="submit" id="edit-save">Speichern</button></div>
+  </form>
+</dialog>
+<dialog id="audit-view" class="entry-modal" aria-labelledby="audit-caption">
+  <div class="appointment-head"><h2 id="audit-caption">Änderungshistorie</h2><button id="audit-close" class="secondary" type="button">Schließen</button></div>
+  <p>Neueste Änderungen zuerst · Berliner Zeit</p>
+  <div id="audit-items"></div>
+  <p id="audit-message" role="status"></p>
+  <button id="audit-more" type="button" hidden>Ältere Änderungen laden</button>
+</dialog>
 <dialog id="appointments-dialog" aria-labelledby="appointments-add-title">
   <h2 id="appointments-add-title">Termin eintragen</h2>
   <form id="appointments-form">

@@ -49,6 +49,7 @@
   }
   async function load() {
     const current=++revision;
+    clearEditors();
     resetTimes();
     const owner=asAdmin ? appointmentAdminToken : staffLogin();
     const scope=asAdmin;
@@ -81,6 +82,7 @@
       }
       result=data;
       prepareTimes();
+      byId("audit-open").hidden=!asAdmin;
       byId("appointments-add").disabled=false;
       const count=Number(data.total);
       byId("appointments-total").textContent=String(count);
@@ -155,10 +157,15 @@
       const content=Object.assign(document.createElement("p"),{textContent:entry.note});
       details.append(summary,content);
       noteCell.append(details);
-    }else noteCell.textContent="—";
+    }else if(result.shared)noteCell.textContent="—";
+    if(asAdmin || !result.shared){
+      const edit=Object.assign(document.createElement("button"),{type:"button",className:"secondary entry-action",textContent:entry.note?"Notiz ändern":"+ Notiz"});
+      edit.onclick=()=>editEntry(entry,entry.status);
+      noteCell.append(edit);
+    }
     row.append(noteCell);
     const state=document.createElement("td");
-    const canEdit=asAdmin || !result.shared && entry.status==="Abgesagt";
+    const canEdit=asAdmin;
     if(entry.duplicate && asAdmin){
       row.classList.add("appointment-duplicate-row");
       state.append(Object.assign(document.createElement("span"),{className:"appointment-duplicate",textContent:"Dublette"}));
@@ -179,6 +186,12 @@
       const badge=Object.assign(document.createElement("span"),{className:"appointment-status",textContent:entry.status});
       badge.dataset.status=entry.status;
       state.append(badge);
+      if(!result.shared){
+        const cancelled=entry.status==="Abgesagt";
+        const change=Object.assign(document.createElement("button"),{type:"button",className:"secondary entry-action",textContent:cancelled?"Wieder öffnen":"Absagen"});
+        change.onclick=()=>editEntry(entry,cancelled?"Offen":"Abgesagt");
+        state.append(change);
+      }
     }
     if(asAdmin){
       const what=entry.duplicate ? "Dublette" : "Termin";
@@ -399,6 +412,7 @@
   window.addEventListener("portal-admin-session-ended",()=>{if(asAdmin)switchScope(false);});
   window.addEventListener("storage",event=>{if(["employee_portal_session",window.portalSession.sessionKey].includes(event.key))load();});
   window.addEventListener("pagehide",()=>{
+    clearEditors();
     if(!asAdmin)return;
     const ended=appointmentAdminToken;
     appointmentAdminToken="";
@@ -591,5 +605,96 @@
   byId("dt-back").onclick=()=>selectTime(false);
   byId("dt-open").onclick=()=>selectTime(true);
   dtMonth.onchange=byId("dt-refresh").onclick=readTimes;
+  const editBox=byId("edit-entry"),audit=byId("audit-view"),items=byId("audit-items");
+  const stageField=byId("edit-stage"),noteField=byId("edit-text"),editSave=byId("edit-save");
+  let editing=null,historyCursor=null,auditVersion=0;
+  function clearEditors(){
+    auditVersion++;
+    items.replaceChildren();
+    byId("audit-open").hidden=true;
+    if(audit.open)audit.close();
+    if(editBox.open)editBox.close();
+    editing=null;
+    noteField.value=byId("edit-customer").textContent="";
+  }
+  function editEntry(entry,stage){
+    if(!result || (!asAdmin && result.shared))return;
+    editing=entry;
+    byId("edit-customer").textContent=entry.customer+" · "+date(entry.appointment_day)+" · "+entry.appointment_time.slice(0,5)+" Uhr";
+    byId("edit-message").textContent="";
+    const choices=asAdmin?stages:[entry.status,entry.status==="Abgesagt"?"Offen":"Abgesagt"];
+    stageField.replaceChildren(...choices.map(value=>new Option(value,value)));
+    stageField.value=stage;
+    noteField.value=entry.note||"";
+    editSave.disabled=false;
+    editBox.showModal();
+    noteField.focus();
+  }
+  byId("edit-close").onclick=()=>editBox.close();
+  byId("edit-details").onsubmit=async event=>{
+    event.preventDefault();
+    if(!editing || editSave.disabled)return;
+    const entry=editing, version=revision,scope=asAdmin;
+    const note=noteField.value, next=stageField.value;
+    if(note===(entry.note||"") && next===entry.status){editBox.close();return;}
+    editSave.disabled=true;
+    byId("edit-message").textContent="Wird gespeichert …";
+    try{
+      await api("status",{id:entry.id,revision:entry.revision,status:next,note},scope);
+      if(version!==revision)return;
+      sheets.flush(scope,appointmentAdminToken);
+      await load();
+    }catch(error){
+      if(version!==revision || editing!==entry)return;
+      byId("edit-message").textContent=error.message;
+      editSave.disabled=false;
+    }
+  };
+  const timeLabel=new Intl.DateTimeFormat("de-DE",{dateStyle:"medium",timeStyle:"medium",timeZone:"Europe/Berlin"});
+  function logCard(log){
+    const card=document.createElement("article");
+    const add=(tag,value)=>card.append(Object.assign(document.createElement(tag),{textContent:value}));
+    add("strong",log.actor+" · "+timeLabel.format(new Date(log.changed_at)));
+    add("p",log.customer+" · "+date(log.appointment_day)+" · "+log.appointment_time.slice(0,5)+" Uhr · Terminiert von "+log.scheduler);
+    const c=log.changes;
+    if(c.created)add("div","Termin angelegt · "+c.created);
+    if(c.status)add("div","Status · "+c.status.join(" → "));
+    if(c.confirmed)add("div","Terminbestätigung versendet");
+    if(c.archived!=null)add("div",c.archived?"Termin gelöscht":"Termin wiederhergestellt");
+    for(const [key,title] of [["note","Notiz"],["email","E-Mail-Adresse"]]){
+      if(!c[key])continue;
+      const details=document.createElement("details");
+      details.append(Object.assign(document.createElement("summary"),{textContent:title+" geändert"}));
+      c[key].forEach((value,i)=>details.append(Object.assign(document.createElement("p"),{textContent:(i?"Nachher · ":"Vorher · ")+(value||"Leer")})));
+      card.append(details);
+    }
+    return card;
+  }
+  async function historyPage(){
+    if(!asAdmin || !audit.open)return;
+    const version=++auditVersion,more=byId("audit-more"),msg=byId("audit-message");
+    more.hidden=true;
+    msg.textContent="Historie wird geladen …";
+    try{
+      const data=await api("list",{view:"history",month:"",offset:0,before:historyCursor},true);
+      if(version!==auditVersion || !asAdmin || !audit.open)return;
+      const page=data.rows.slice(0,50);
+      items.append(...page.map(logCard));
+      msg.textContent=items.childElementCount?"":"Noch keine Änderungen erfasst.";
+      more.hidden=data.rows.length<=50;
+      if(page.length)historyCursor=page[page.length-1].seq;
+    }catch(error){if(version===auditVersion)msg.textContent=error.message;}
+  }
+  byId("audit-open").onclick=()=>{
+    if(!asAdmin)return;
+    items.replaceChildren();
+    historyCursor=null;
+    audit.showModal();
+    audit.scrollTop=0;
+    historyPage();
+  };
+  byId("audit-more").onclick=historyPage;
+  byId("audit-close").onclick=()=>audit.close();
+  audit.onclose=()=>{auditVersion++;items.replaceChildren();};
   load();
 })();
