@@ -49,6 +49,7 @@
   }
   async function load() {
     const current=++revision;
+    resetTimes();
     const owner=asAdmin ? appointmentAdminToken : staffLogin();
     const scope=asAdmin;
     byId("appointments-rows").replaceChildren();
@@ -79,6 +80,7 @@
         return load();
       }
       result=data;
+      prepareTimes();
       byId("appointments-add").disabled=false;
       const count=Number(data.total);
       byId("appointments-total").textContent=String(count);
@@ -413,5 +415,110 @@
   };
   window.addEventListener("focus",refreshVisible);
   setInterval(refreshVisible,45000);
+  const dt=byId("dt-form"), fields=dt.elements, dtMonth=byId("dt-month");
+  const feedback=byId("dt-feedback"), list=byId("dt-list"), summary=byId("dt-load");
+  let dtRead=0;
+  function selectTime(active){
+    byId("dt-panel").hidden=!active;
+    byId("appointment-content").hidden=active;
+    byId("appointments-add").hidden=status.hidden=active;
+    byId("dt-back").setAttribute("aria-pressed",String(!active));
+    byId("dt-open").setAttribute("aria-pressed",String(active));
+    if(active)readTimes();
+  }
+  function resetTimes(){
+    dtRead++;
+    selectTime(false);
+    byId('appointments-add').hidden=true;
+    byId("dt-open").disabled=true;
+    dt.reset();
+    fields.employee.replaceChildren();
+    fields.day.value=berlinDate.format(new Date());
+    dtMonth.value=fields.day.value.slice(0,7);
+    list.replaceChildren();
+    feedback.textContent=summary.textContent=byId("dt-duration").textContent="";
+    dt.querySelector("button").disabled=false;
+  }
+  function prepareTimes(){
+    const choose=asAdmin||result.shared;
+    byId("dt-person").hidden=fields.employee.disabled=!choose;
+    if(choose)fields.employee.replaceChildren(new Option("Name auswählen",""),
+      ...result.staff.map(p=>new Option(p.name,p.id)));
+    byId("dt-history").hidden=Boolean(result.shared);
+    byId("dt-hint").hidden=!result.shared;
+    byId("dt-title").textContent=asAdmin?"Ausfallzeiten im Team":"Meine Ausfallzeiten";
+    byId("dt-open").disabled=false;
+  }
+  const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3,5));
+  const duration=n=>Math.floor(n/60)+" Std. "+String(n%60).padStart(2,"0")+" Min.";
+  dt.oninput=()=>{
+    const diff=minutes(fields.ends.value)-minutes(fields.starts.value);
+    byId("dt-duration").textContent=fields.starts.value && fields.ends.value ?
+      diff>0 ? duration(diff) : "Das Ende muss nach dem Beginn liegen." : "";
+    feedback.textContent="";
+  };
+  async function timeRequest(period,entry=null){
+    const res=await fetch(window.SUPABASE_URL+"/rest/v1/rpc/portal_downtime_v1",{
+      method:"POST",headers:{apikey:window.SUPABASE_PUBLISHABLE_KEY,"Content-Type":"application/json"},
+      body:JSON.stringify({portal_token:asAdmin?appointmentAdminToken:staffLogin(),month_start:period+"-01",entry})
+    });
+    const data=await res.json();
+    if(!res.ok)throw Error(data.code==="P0001"?data.message:"Ausfallzeiten sind gerade nicht erreichbar.");
+    return data;
+  }
+  const dtError=err=>err instanceof TypeError || err instanceof SyntaxError ?
+    "Verbindung fehlgeschlagen. Bitte erneut versuchen." : err.message;
+  async function readTimes(){
+    const key=++dtRead;
+    list.replaceChildren();
+    if(!result || result.shared)return;
+    if(!/^\d{4}-\d{2}$/.test(dtMonth.value)){summary.textContent="Bitte Monat auswählen.";return;}
+    summary.textContent="Ausfallzeiten werden geladen …";
+    try{
+      const data=await timeRequest(dtMonth.value);
+      if(key!==dtRead)return;
+      let total=0;
+      for(const row of data.rows){
+        const span=minutes(row.ends)-minutes(row.starts);
+        total+=span;
+        const line=document.createElement("article");
+        for(const value of [date(row.day),row.name,row.starts+" – "+row.ends,duration(span),row.activity]){
+          const part=document.createElement("span");
+          part.textContent=value;
+          line.append(part);
+        }
+        list.append(line);
+      }
+      summary.textContent=data.rows.length?"Gesamtdauer · "+duration(total):"In diesem Monat gibt es noch keine Einträge.";
+    }catch(error){if(key===dtRead)summary.textContent=dtError(error);}
+  }
+  dt.onsubmit=async event=>{
+    event.preventDefault();
+    const button=dt.querySelector("button");
+    if(button.disabled || !result)return;
+    const entry=Object.fromEntries(new FormData(dt));
+    entry.activity=entry.activity.trim();
+    if(!entry.activity || entry.ends<=entry.starts){
+      feedback.textContent=!entry.activity?"Bitte beschreibe deine Tätigkeit.":"Das Ende muss nach dem Beginn liegen.";
+      return;
+    }
+    const current=revision;
+    entry.id=crypto.randomUUID();
+    button.disabled=true;
+    feedback.textContent="Wird gespeichert …";
+    try{
+      const data=await timeRequest(entry.day.slice(0,7),entry);
+      if(current!==revision)return;
+      if(!data.saved)throw Error("Speichern fehlgeschlagen.");
+      feedback.textContent="Gespeichert · "+date(entry.day)+" · "+entry.starts+" – "+entry.ends+" Uhr";
+      fields.starts.value=fields.ends.value=fields.activity.value=byId("dt-duration").textContent="";
+      dtMonth.value=entry.day.slice(0,7);
+      readTimes();
+    }catch(error){if(current===revision)feedback.textContent=dtError(error);}
+    finally{if(current===revision)button.disabled=false;}
+  };
+  byId("dt-back").onclick=()=>selectTime(false);
+  byId("dt-open").onclick=()=>selectTime(true);
+  dtMonth.onchange=byId("dt-refresh").onclick=readTimes;
   load();
 })();

@@ -206,3 +206,19 @@ select.appointment-status {min-width:9.5rem;}
 .appointment-status[data-status=Abgesagt],.appointment-status option[data-status=Abgesagt] {color:#ffd2c9;border-color:#b26d62;background:#4b2824;}
 .appointment-status[data-status=Verschoben],.appointment-status option[data-status=Verschoben] {color:#ecdcff;border-color:#9076ae;background:#3b2b50;}
 .appointment-status[data-status="Nicht erschienen"],.appointment-status option[data-status="Nicht erschienen"] {color:#fff0d6;border-color:#aa826b;background:#4c342d;}
+
+.dt-tabs,.dt-actions{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:1.2rem 0}
+.dt-tabs{padding-bottom:.9rem;border-bottom:1px solid var(--line)}
+.dt-tabs button[aria-pressed=false]{background:transparent;color:var(--gold);border:1px solid var(--line);box-shadow:none}
+#dt-form,#dt-list article{background:rgba(13,17,20,.75);border:1px solid var(--line);padding:clamp(.85rem,2vw,1.4rem);border-radius:1rem}
+.dt-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:1rem;margin-bottom:1rem}
+#dt-form label:not([hidden]){display:grid;gap:.45rem;min-width:0}
+#dt-form :is(input,textarea,select){width:100%;min-width:0;box-sizing:border-box}
+#dt-form textarea{resize:vertical;font:inherit;background:#141719;color:#fff;border:1px solid var(--line);padding:.8rem;border-radius:.65rem}
+#dt-form .dt-actions{margin-bottom:0}
+#dt-duration,#dt-feedback,#dt-list article span:nth-child(4){color:var(--gold);font-weight:bold}
+#dt-history .dt-actions{align-items:end}
+#dt-title{margin:0 auto 0 0}
+#dt-list article{display:grid;gap:.8rem;grid-template-columns:7rem minmax(8rem,1fr) 8rem 9rem 3fr;margin:.55rem 0;overflow-wrap:anywhere}
+#dt-list article span:last-child{white-space:pre-wrap}
+@media(max-width:950px){#dt-list article{grid-template-columns:1fr 1fr}#dt-list article span:last-child{grid-column:1/-1}}
