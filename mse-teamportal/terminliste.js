@@ -490,10 +490,10 @@
     block.className="dt-review";
     line.append(block);
     if(row.rate!=null){
-      block.textContent="✓ Genehmigt · "+row.rate.toLocaleString("de-DE")+" Termine/Stunde · Gutschrift +"+creditText(row.units);
+      block.textContent="✓ Genehmigt · "+row.rate.toLocaleString("de-DE")+" Termine/Stunde · +"+creditText(row.units)+" Terminpunkte";
       return;
     }
-    block.textContent="Offen";
+    block.textContent=row.removedAt?"Wieder offen · Terminpunkte vom Admin gelöscht am "+new Date(row.removedAt).toLocaleString("de-DE",{timeZone:"Europe/Berlin"}):"Offen";
     if(!asAdmin)return;
     const label=document.createElement("label"), input=document.createElement("input");
     label.textContent="Termine pro Stunde ";
@@ -516,7 +516,7 @@
       if(!confirm(row.name+" · "+date(row.day)+" · "+row.starts+" – "+row.ends+" Uhr\n"+preview.textContent+" für die Provision verbindlich genehmigen?"))return;
       input.disabled=button.disabled=true;
       try{
-        const answer=await timeRequest(dtMonth.value,{action:"approve",id:row.id,rate:rate()});
+        const answer=await timeRequest(dtMonth.value,{action:"approve",id:row.id,rate:rate(),version:row.version});
         if(key!==dtRead)return;
         if(!answer.saved)throw Error("Bitte aktualisieren und die Genehmigung prüfen.");
         feedback.textContent="Ausfallzeit genehmigt. Die Gutschrift ist in der Provision berücksichtigt.";
@@ -542,7 +542,7 @@
     const grid=byId("dt-totals");
     for(const p of [...people.values()].sort((a,b)=>a.name.localeCompare(b.name,"de"))){
       const card=document.createElement("div");
-      for(const value of [p.name,p.count+" × · "+duration(p.time),p.open+" offen · "+duration(p.approved)+" genehmigt","Gutschrift +"+creditText(p.units)+" Termine"]){
+      for(const value of [p.name,p.count+" × · "+duration(p.time),p.open+" offen · "+duration(p.approved)+" genehmigt","Gutschrift +"+creditText(p.units)+" Terminpunkte"]){
         const part=document.createElement("div");
         part.textContent=value;
         card.append(part);

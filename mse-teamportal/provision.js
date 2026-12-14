@@ -14,6 +14,65 @@ function commissionTier(count) {
     next:100+(Math.floor((count-100)/20)+1)*20,
   };
 }
+function pointLabel(units){
+  const n=units/6000;
+  return n.toLocaleString("de-DE",{maximumFractionDigits:4})+(n===1?" Terminpunkt":" Terminpunkte");
+}
+function renderPoints(own,admin){
+  const list=byId("point-entries");
+  list.replaceChildren();
+  byId("point-total").textContent=pointLabel(own.downtimeUnits||0);
+  const entries=own.pointEntries||[];
+  if(!entries.length)list.textContent="Für diesen Monat gibt es keine Gutschriften aus Ausfallzeiten.";
+  for(const entry of entries){
+    const row=document.createElement("article");
+    const info=document.createElement("div");
+    const period=entry.day.split("-").reverse().join(".")+" · "+entry.starts+" – "+entry.ends+" Uhr";
+    const title=document.createElement("strong");
+    title.textContent=period;
+    const activity=document.createElement("div");
+    activity.textContent=entry.activity;
+    const rateInfo=document.createElement("small");
+    rateInfo.textContent=pointLabel(entry.rate*6000)+" pro Stunde";
+    info.append(title,activity,rateInfo);
+    const points=document.createElement("strong");
+    points.textContent="+"+pointLabel(entry.units);
+    row.append(info,points);
+    if(admin){
+      const employee=adminPerson.value,month=byId("commission-month").value;
+      const button=document.createElement("button");
+      button.type="button";
+      button.className="secondary";
+      button.textContent="Punkte löschen";
+      button.setAttribute("aria-label",points.textContent+" vom "+period+" löschen");
+      button.onclick=async()=>{
+        const token=adminOnly();
+        if(!token || adminPanel.hidden || employee!==adminPerson.value || month!==byId("commission-month").value)return;
+        if(!confirm(own.name+" · "+period+"\n"+pointLabel(entry.units)+" aus der Provision löschen?\nDie Ausfallzeit wird wieder zur Prüfung geöffnet."))return;
+        button.disabled=true;
+        const feedback=byId("point-feedback");
+        feedback.textContent="Gutschrift wird entfernt …";
+        try{
+          const response=await fetch(window.SUPABASE_URL+"/rest/v1/rpc/portal_downtime_v1",{
+            method:"POST",headers:{apikey:window.SUPABASE_PUBLISHABLE_KEY,"Content-Type":"application/json"},
+            body:JSON.stringify({portal_token:token,month_start:month+"-01",entry:{action:"remove_credit",employee,id:entry.id,approvedAt:entry.approvedAt,version:entry.version}})
+          });
+          const data=await response.json();
+          if(!response.ok || !data.saved)throw Error(data.code==="P0001"?data.message:"Löschen fehlgeschlagen. Bitte neu laden.");
+          if(adminPanel.hidden || token!==adminOnly() || employee!==adminPerson.value || month!==byId("commission-month").value)return;
+          await loadCommissionDashboard();
+          if(!adminPanel.hidden && employee===adminPerson.value && month===byId("commission-month").value && token===adminOnly())
+            feedback.textContent="Gutschrift gelöscht. Die Ausfallzeit ist wieder offen.";
+        }catch(error){
+          if(button.isConnected)feedback.textContent=error instanceof TypeError?"Verbindung unterbrochen. Bitte neu laden und Punktestand prüfen.":error.message;
+          button.disabled=false;
+        }
+      };
+      row.append(button);
+    }
+    list.append(row);
+  }
+}
 function renderCommission(own) {
   const confirmed=own.count || 0;
   const booked=own.bookedCount ?? confirmed;
@@ -31,13 +90,13 @@ function renderCommission(own) {
   const credited=units/6000;
   const effective=(completed*6000+units)/6000;
   const fmt=n=>n.toLocaleString("de-DE",{maximumFractionDigits:4});
-  byId("commission-credit").textContent="Genehmigte Ausfallzeiten · +"+fmt(credited)+" Termine auf beide Provisionsstufen. Für die tatsächliche Provision zählen "+fmt(effective)+" Termine.";
+  byId("commission-credit").textContent=completed+" stattgefunden + "+fmt(credited)+" aus Ausfallzeiten = "+pointLabel(completed*6000+units)+" für die tatsächliche Provision.";
   const {amount,next}=commissionTier(effective);
   byId("commission-count").textContent=String(confirmed);
   byId("commission-booked").textContent=String(booked);
   byId("commission-possible-amount").textContent=commissionMoney.format(commissionTier((booked*6000+units)/6000).amount);
   byId("commission-amount").textContent=commissionMoney.format(amount);
-  byId("commission-next").textContent="Noch "+fmt(next-effective)+" Termine bis "+commissionMoney.format(commissionTier(next).amount);
+  byId("commission-next").textContent="Noch "+pointLabel(next*6000-completed*6000-units)+" bis "+commissionMoney.format(commissionTier(next).amount);
   const progress=byId("commission-progress");
   progress.max=next;
   progress.value=effective;
@@ -47,6 +106,8 @@ const privateFields=["commission-credit",
   "commission-rate","commission-next","commission-hours-status","commission-completed","commission-completion-rate",
 ];
 function hideCommission() {
+  byId("point-entries").replaceChildren();
+  byId("point-total").textContent=byId("point-feedback").textContent="";
   byId("commission-metrics").hidden=true;
   byId("commission-profile").hidden=true;
   privateFields.forEach(id=>{byId(id).textContent="";});
@@ -65,6 +126,7 @@ function showCommission(result,admin) {
   byId("commission-name").textContent=result.name;
   byId("commission-personal-hint").hidden=admin;
   renderCommission(result.rows[0]);
+  renderPoints(result.rows[0],admin);
   byId("commission-profile").hidden=false;
   byId("commission-metrics").hidden=false;
 }
