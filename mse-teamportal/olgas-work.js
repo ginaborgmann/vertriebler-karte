@@ -13,7 +13,8 @@
   let suggestions=[];
   let offset=0;
   let view="open";
-  const folders={open:"Offene Meldungen",reviewed:"Erledigte Meldungen",quality:"Gesprächsprüfungen"};
+  const folders={open:"Offene Meldungen",reviewed:"Erledigte Meldungen",quality:"Gesprächsprüfungen",checked:"Erledigte Gesprächsprüfungen"};
+  const conversations=()=>view==="quality" || view==="checked";
   let busy=false;
   let version=0;
   let suggestionsVersion=0;
@@ -42,7 +43,8 @@
       adminForm.hidden=true;
       byId("feedback-links").hidden=false;
       byId("feedback-folder-quality").textContent=folders.quality+" ("+result.qualityCount+")";
-      byId("feedback-quality-hint").hidden=view!=="quality";
+      byId("feedback-folder-checked").textContent=folders.checked+" ("+result.checkedCount+")";
+      byId("feedback-quality-hint").hidden=!conversations();
       byId("feedback-list-title").textContent=folders[view]+" ("+result.total+")";
       byId("feedback-reports").replaceChildren(...result.reports.map(renderReport));
       byId("feedback-link-list").replaceChildren(...result.links.map(renderLink));
@@ -73,14 +75,35 @@
     const details=[report.postal,date(report.appointment_day)].filter(Boolean).join(" · ");
     if(details)customer.append(node("small",details));
     const reason=node("td",report.reason);
-    if(view==="quality"){
+    if(conversations()){
       const why=(report.note||"").match(/Warum das Gespräch nachgehört werden sollte:\s*([^\r\n]+)/i);
       reason.append(node("small",report.reviewed_at?"Absage erledigt":"Absage offen"));
       if(why)reason.append(node("p","Prüfgrund · "+why[1].trim(),"note-text"));
     }
     if(report.hasScreenshot)reason.append(node("small","Screenshot angehängt"));
     const action=node("td","");
-    if(report.appointment_id)action.append(node("strong",report.outcome),button("Ansehen",()=>openReport(report)));
+    if(conversations()){
+      const done=Boolean(report.conversation_checked_at);
+      if(done)reason.append(node("small","Geprüft am "+receivedDate.format(new Date(report.conversation_checked_at))));
+      const change=button(done?"Wieder öffnen":"✓ Erledigt",async event=>{
+        const trigger=event.currentTarget;
+        trigger.disabled=true;
+        const previous=version;
+        try{
+          await get("review",{id:report.id,scope:"conversation",state:done?"reopen":"done"});
+          if(version!==previous)return;
+          await load();
+          if(!inbox.hidden)status.textContent=done?"Gesprächsprüfung wieder geöffnet.":"Nach „Erledigte Gesprächsprüfungen“ verschoben.";
+        }catch(error){
+          if(error.status===401 || error.status===403)await load();
+          else status.textContent=error.message;
+        }finally{trigger.disabled=false;}
+      });
+      const controls=node("div","","feedback-row-actions");
+      controls.style.flexWrap="wrap";
+      controls.append(button("Ansehen",()=>openReport(report)),change);
+      action.append(controls);
+    }else if(report.appointment_id)action.append(node("strong",report.outcome),button("Ansehen",()=>openReport(report)));
     else {
       const controls=node("div","","feedback-row-actions");
       controls.append(button(report.reviewed_at ? "Erneut prüfen" : "Prüfen",()=>openReport(report)));
@@ -129,7 +152,8 @@
     note.hidden=!report.note;
     byId("feedback-attachment").hidden=!report.hasScreenshot;
     resetScreenshot();
-    const reviewed=Boolean(report.appointment_id);
+    byId("feedback-review-title").textContent=conversations()?"Gesprächsprüfung":"Meldung prüfen";
+    const reviewed=conversations() || Boolean(report.appointment_id);
     search.hidden=reviewed;
     review.hidden=reviewed;
     dialog.showModal();
