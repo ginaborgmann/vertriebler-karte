@@ -5,7 +5,7 @@
 <title>Absagen · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=5">
 <script src="portal-access.js?v=8" defer></script>
-<script src="olgas-work.js?v=6" defer></script>
+<script src="olgas-work.js?v=7" defer></script>
 <link rel="stylesheet" href="mobile.css?v=1" media="screen and (max-width: 54rem)">
 </head>
 <body data-page="olgas-work" class="feedback-page">
@@ -24,10 +24,12 @@
       <div class="feedback-folders" role="group" aria-label="Meldungsordner">
         <button id="feedback-folder-open" class="secondary" type="button" aria-pressed="true">Offene Meldungen</button>
         <button id="feedback-folder-reviewed" class="secondary" type="button" aria-pressed="false">Erledigte Meldungen</button>
+        <button id="feedback-folder-quality" class="secondary" type="button" aria-pressed="false">Gesprächsprüfungen</button>
       </div>
       <button id="feedback-reload" class="secondary" type="button">Aktualisieren</button>
     </div>
     <h2 id="feedback-list-title">Offene Meldungen</h2>
+    <p id="feedback-quality-hint" class="muted" hidden>Hier stehen alle angeforderten Gesprächsprüfungen. Der Erledigt-Status bezieht sich auf die Absage.</p>
     <details id="feedback-links" class="confirmation-card" hidden>
       <summary>Meldelink für alle Vertriebler</summary>
       <p class="muted">Diesen Link kannst du an alle Vertriebler weitergeben. Er öffnet nur den Fragebogen.</p>

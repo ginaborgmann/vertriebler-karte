@@ -13,7 +13,7 @@
   let suggestions=[];
   let offset=0;
   let view="open";
-  const folders={open:"Offene Meldungen",reviewed:"Erledigte Meldungen"};
+  const folders={open:"Offene Meldungen",reviewed:"Erledigte Meldungen",quality:"Gesprächsprüfungen"};
   let busy=false;
   let version=0;
   let suggestionsVersion=0;
@@ -41,6 +41,8 @@
       }
       adminForm.hidden=true;
       byId("feedback-links").hidden=false;
+      byId("feedback-folder-quality").textContent=folders.quality+" ("+result.qualityCount+")";
+      byId("feedback-quality-hint").hidden=view!=="quality";
       byId("feedback-list-title").textContent=folders[view]+" ("+result.total+")";
       byId("feedback-reports").replaceChildren(...result.reports.map(renderReport));
       byId("feedback-link-list").replaceChildren(...result.links.map(renderLink));
@@ -71,6 +73,11 @@
     const details=[report.postal,date(report.appointment_day)].filter(Boolean).join(" · ");
     if(details)customer.append(node("small",details));
     const reason=node("td",report.reason);
+    if(view==="quality"){
+      const why=(report.note||"").match(/Warum das Gespräch nachgehört werden sollte:\s*([^\r\n]+)/i);
+      reason.append(node("small",report.reviewed_at?"Absage erledigt":"Absage offen"));
+      if(why)reason.append(node("p","Prüfgrund · "+why[1].trim(),"note-text"));
+    }
     if(report.hasScreenshot)reason.append(node("small","Screenshot angehängt"));
     const action=node("td","");
     if(report.appointment_id)action.append(node("strong",report.outcome),button("Ansehen",()=>openReport(report)));
