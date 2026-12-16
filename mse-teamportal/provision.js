@@ -23,7 +23,7 @@ function renderPoints(own,admin){
   list.replaceChildren();
   byId("point-total").textContent=pointLabel(own.downtimeUnits||0);
   const entries=own.pointEntries||[];
-  if(!entries.length)list.textContent="Für diesen Monat gibt es keine Gutschriften aus Ausfallzeiten.";
+  if(!entries.length)list.textContent="Für diesen Zeitraum gibt es keine Gutschriften aus Ausfallzeiten.";
   for(const entry of entries){
     const row=document.createElement("article");
     const info=document.createElement("div");
@@ -55,7 +55,7 @@ function renderPoints(own,admin){
         try{
           const response=await fetch(window.SUPABASE_URL+"/rest/v1/rpc/portal_downtime_v1",{
             method:"POST",headers:{apikey:window.SUPABASE_PUBLISHABLE_KEY,"Content-Type":"application/json"},
-            body:JSON.stringify({portal_token:token,month_start:month+"-01",entry:{action:"remove_credit",employee,id:entry.id,approvedAt:entry.approvedAt,version:entry.version}})
+            body:JSON.stringify({portal_token:token,month_start:entry.day.slice(0,7)+"-01",entry:{action:"remove_credit",employee,id:entry.id,approvedAt:entry.approvedAt,version:entry.version}})
           });
           const data=await response.json();
           if(!response.ok || !data.saved)throw Error(data.code==="P0001"?data.message:"Löschen fehlgeschlagen. Bitte neu laden.");
@@ -122,11 +122,21 @@ const adminStatus=byId("commission-admin-status");
 const adminOnly=()=>window.portalAdmin.token();
 const personalSession=()=>localStorage.getItem(sessionKey);
 
-function showCommission(result,admin) {
+const custom=byId("period-custom"),a=byId("period-a"),b=byId("period-b"),monthField=byId("commission-month");
+let autoCycle=true;
+function resetPeriod(){
+  autoCycle=true;custom.checked=false;a.value=b.value="";
+  loadCommissionDashboard();
+}
+function showCommission(result,admin,manual) {
+  const row=result.rows[0];
+  const fmt=value=>value.split("-").reverse().join(".");
+  byId("commission-period").textContent=(manual?"Freie Vorschau":"Abrechnungszeitraum")+" · "+fmt(row.periodStart)+" – "+fmt(row.periodEnd);
+  if(!manual){a.value=row.periodStart;b.value=row.periodEnd;}
   byId("commission-name").textContent=result.name;
   byId("commission-personal-hint").hidden=admin;
   renderCommission(result.rows[0]);
-  renderPoints(result.rows[0],admin);
+  renderPoints(result.rows[0],admin && !manual);
   byId("commission-profile").hidden=false;
   byId("commission-metrics").hidden=false;
 }
@@ -140,6 +150,11 @@ async function loadCommissionDashboard() {
   const credential=admin ? adminOnly() : personalSession();
   const personId=adminPerson.value;
   hideCommission();
+  const manual=admin && custom.checked;
+  byId("period-options").hidden=!(admin && personId && credential);
+  byId("period-link").href="mitarbeiter.html?provision="+encodeURIComponent(personId);
+  byId("period-dates").hidden=!manual;
+  monthField.disabled=manual;
   status.textContent="";
   login.hidden=admin || Boolean(credential);
   if (!await window.portalReady || revision!==commissionRevision) return;
@@ -149,10 +164,11 @@ async function loadCommissionDashboard() {
     return;
   }
   if(admin && !personId) return;
-  if(!month) {status.textContent="Wähle einen Monat aus.";return;}
+  if(manual && (!a.value || !b.value || a.value>b.value)){status.textContent="Bitte gültigen Beginn und Endtag auswählen.";return;}
+  if(!manual && !month) {status.textContent="Wähle einen Monat aus.";return;}
   status.textContent="Provision wird geladen …";
   try {
-    const result=admin
+    const result=manual ? await window.commissionSettings(credential,personId,{action:"preview",begins:a.value,ends:b.value}) : admin
       ? await window.portalCommission.adminRequest("preview",{month,personId},credential)
       : await window.portalCommission.request("list",{month});
     if(!current())return;
@@ -160,7 +176,13 @@ async function loadCommissionDashboard() {
       status.textContent="Die Provision konnte nicht geladen werden.";
       return;
     }
-    showCommission(result,admin);
+    const row=result.rows[0];
+    if(!manual && autoCycle && row.currentMonth && month!==row.currentMonth){
+      monthField.value=row.currentMonth;
+      return loadCommissionDashboard();
+    }
+    if(row.outsidePeriod){status.textContent="Dieser Monat liegt außerhalb des eingestellten Provisionszeitraums.";return;}
+    showCommission(result,admin,manual);
     status.textContent="";
   } catch(error) {
     if(!current())return;
@@ -199,12 +221,13 @@ function showAdminPanel(open) {
   adminStaff.hidden=true;
   adminPerson.replaceChildren(new Option("Mitarbeiter auswählen",""));
   adminStatus.textContent="";
-  loadCommissionDashboard();
+  resetPeriod();
   if(open)loadAdminStaff();
 }
 
 adminToggle.onclick=()=>showAdminPanel(adminPanel.hidden);
-adminPerson.onchange=loadCommissionDashboard;
+adminPerson.onchange=resetPeriod;
+custom.onchange=a.onchange=b.onchange=loadCommissionDashboard;
 adminForm.onsubmit=async event=>{
   event.preventDefault();
   const submit=adminForm.querySelector("button");
@@ -225,10 +248,10 @@ window.addEventListener("portal-admin-session-ended",()=>{
   adminStatus.textContent="Die Admin-Anmeldung ist abgelaufen. Melde dich erneut an.";
 });
 byId("commission-month").value=dateFormatter.format(new Date()).slice(0,7);
-byId("commission-month").onchange=loadCommissionDashboard;
+monthField.onchange=()=>{autoCycle=false;loadCommissionDashboard();};
 byId("commission-reload").onclick=loadCommissionDashboard;
 window.addEventListener("focus",loadCommissionDashboard);
-window.addEventListener("portal-signin",loadCommissionDashboard);
+window.addEventListener("portal-signin",resetPeriod);
 window.addEventListener("storage",event=>{if(event.key===sessionKey)loadCommissionDashboard();});
 window.addEventListener("pageshow",event=>{if(event.persisted)loadCommissionDashboard();});
 loadCommissionDashboard();

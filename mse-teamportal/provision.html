@@ -20,9 +20,16 @@
 #point-entries button{border:1px solid #f1a187;color:#ffd2c3;background:#481e18}
 </style>
 <script src="config.js?v=50" defer></script>
-<script src="provision.js?v=10" defer></script>
+<script src="commission-period.js?v=1" defer></script>
+<script src="provision.js?v=11" defer></script>
 <link rel="stylesheet" href="mobile.css?v=1" media="screen and (max-width: 54rem)">
-</head>
+<style>
+#period-options:not([hidden]),#period-dates:not([hidden]){display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:.7rem}
+#period-link,#commission-period{color:#ffda85;font-weight:700}
+#period-options label{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+#period-custom{width:1.15rem;height:1.15rem;accent-color:#edc56b}
+#commission-period{font-size:1.15rem;border-bottom:1px solid #e8ba6255;padding-bottom:.8rem}
+</style></head>
 <body data-page="provision" class="provision-page">
 <p id="portal-error" role="alert">Das Portal kann gerade nicht geladen werden. <a href="">Erneut versuchen</a></p>
 <header><nav aria-label="Portal"><a href="index.html">← Startseite</a><a href="terminliste.html">Terminliste</a><a href="arbeitsplan.html">Arbeitsplan</a><a href="kalender.html">Kalender &amp; Fahrzeiten</a></nav></header>
@@ -34,7 +41,7 @@
   <div class="commission-content">
   <div class="commission-heading">
     <div class="commission-month">
-      <label>Monat <input id="commission-month" type="month"></label>
+      <label>Startmonat <input id="commission-month" type="month"></label>
       <button id="commission-reload" class="secondary" type="button">Aktualisieren</button>
     </div>
     <button id="commission-admin-toggle" class="secondary" type="button" aria-controls="commission-admin" aria-expanded="false">Admin-Ansicht</button>
@@ -46,10 +53,19 @@
     </form>
     <div id="commission-admin-staff" hidden>
       <label>Provision ansehen <select id="commission-admin-person"><option value="">Mitarbeiter auswählen</option></select></label>
+      <div id="period-options" hidden>
+        <a id="period-link" href="mitarbeiter.html">⚙ Zeitraum in der Mitarbeiterverwaltung einstellen</a>
+        <label><input id="period-custom" type="checkbox"> Freien Zeitraum ansehen</label>
+        <div id="period-dates" hidden>
+          <label>Von <input type="date" id="period-a"></label>
+          <label>Bis einschließlich <input type="date" id="period-b"></label>
+          <small>Einmalige Vorschau unabhängig von den gespeicherten Grenzen.</small>
+        </div>
+      </div>
     </div>
     <p id="commission-admin-status" role="status"></p>
   </section>
-  <p class="muted">Die mögliche Provision basiert auf allen im Portal gelegten Terminen. Für die tatsächliche Provision zählen die Termine mit dem Status „Stattgefunden“. Maßgeblich ist der Buchungsmonat. Genehmigte Terminpunkte aus Ausfallzeiten zählen für beide Beträge im Monat der Ausfallzeit.</p>
+  <p class="muted">Die mögliche Provision basiert auf allen im Portal gelegten Terminen. Für die tatsächliche Provision zählen die Termine mit dem Status „Stattgefunden“. Es zählt der Tag, an dem der Termin gelegt wurde. Genehmigte Terminpunkte zählen am Tag der Ausfallzeit für beide Beträge.</p>
   <p class="muted">Die Stunden kommen aus den erfassten Ist-Zeiten im Arbeitsplan und werden ohne Pausenabzug angezeigt.</p>
   <p id="commission-status" role="status"></p>
 <section id="inline-account" class="confirmation-card" hidden>
@@ -62,6 +78,7 @@
       </form>
     </section>
   <div id="commission-metrics" hidden>
+    <p id="commission-period"></p>
     <div class="commission-payouts">
       <section class="commission-payout commission-payout-possible" aria-labelledby="commission-possible-title">
         <h2 id="commission-possible-title">Mögliche Provision</h2>

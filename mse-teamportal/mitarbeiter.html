@@ -6,9 +6,16 @@
 <title>Mitarbeiterverwaltung · My Solar Express</title>
 <link rel="stylesheet" href="mitarbeiter.css?v=1">
 <script src="portal-access.js?v=8" defer></script>
-<script src="mitarbeiter.js?v=5" defer></script>
+<script src="config.js?v=50" defer></script>
+<script src="commission-period.js?v=1" defer></script>
+<script src="mitarbeiter.js?v=6" defer></script>
 <link rel="stylesheet" href="mobile.css?v=1" media="screen and (max-width: 54rem)">
-</head>
+<style>
+#period-config:not([hidden]){display:grid;gap:.8rem;border:1px solid #d5ab5966;border-radius:1rem;padding:1rem;min-width:0;margin:0}
+#period-config legend,#period-example{color:var(--gold)}
+#period-config small{line-height:1.45;color:#d4d1c9}
+#period-config input{width:100%;min-width:0}
+</style></head>
 <body data-page="mitarbeiter">
 <header class="staff-nav">
   <a href="index.html">← Startseite</a>
@@ -62,11 +69,21 @@
   <div class="staff-modes" role="group" aria-label="Konto verwalten">
     <button class="secondary" type="button" data-mode="rename" aria-pressed="true">Name ändern</button>
     <button class="secondary" type="button" data-mode="reset_password" aria-pressed="false">Passwort zurücksetzen</button>
+    <button class="secondary" type="button" data-mode="commission" aria-pressed="false">Provision</button>
     <button class="secondary danger" type="button" data-mode="delete" aria-pressed="false">Konto löschen</button>
   </div>
   <form id="staff-edit" class="dialog-form">
     <label id="staff-edit-name">Vor- und Nachname<input name="name" maxlength="120" autocomplete="off"></label>
     <label id="staff-edit-password" hidden>Neues Passwort<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="72"></label>
+    <fieldset id="period-config" hidden disabled>
+      <legend>Provisionszeitraum</legend>
+      <label>Erster anrechenbarer Tag (optional)<input type="date" id="period-from" min="1900-01-01" max="9999-12-31"></label>
+      <label>Monatlicher Starttag (1 bis 31)<input id="period-day" type="number" min="1" max="31" required value="1"></label>
+      <label>Letzter anrechenbarer Tag (optional)<input type="date" id="period-to" min="1900-01-01" max="9999-12-31"></label>
+      <strong id="period-example" aria-live="polite"></strong>
+      <small>Das erste Datum legt den monatlichen Starttag fest. Du kannst ihn danach ändern. Fehlt der Starttag in einem Monat, gilt dessen letzter Tag. Leere Datumsfelder lassen den Zeitraum unbegrenzt.</small>
+      <small>Änderungen gelten auch für frühere Auswertungen. Die Einträge bleiben erhalten.</small>
+    </fieldset>
     <p id="staff-edit-hint" class="hint" hidden></p>
     <p id="staff-edit-status" class="feedback" role="status"></p>
     <div class="form-actions"><button type="button" class="secondary" data-close>Abbrechen</button><button id="staff-edit-submit" class="primary">Speichern</button></div>

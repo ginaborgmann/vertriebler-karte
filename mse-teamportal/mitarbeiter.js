@@ -86,6 +86,15 @@
     planners=result.planners;
     renderStaff();
     showAdmin(true);
+    const target=new URLSearchParams(location.search).get("provision");
+    const match=staff.find(p=>p.id===target);
+    if(match){
+      history.replaceState(null,"",location.pathname);
+      selectedPerson=match;
+      byId("staff-edit-title").textContent=match.name;
+      showMode("commission");
+      editDialog.showModal();
+    }
   }
 
   async function run(control,feedback,task) {
@@ -118,6 +127,25 @@
     return message;
   }
 
+  const config=byId("period-config"),day=byId("period-day"),from=byId("period-from"),to=byId("period-to");
+  let generation=0, settings=null;
+  function example(){
+    to.min=from.value||"1900-01-01";
+    const output=byId("period-example");
+    output.textContent="";
+    if(!day.validity.valid || !from.validity.valid || !to.validity.valid)return;
+    const date=from.value||new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"}).format(new Date());
+    const [y,m]=date.split("-").map(Number);
+    const iso=t=>new Date(t).toISOString().slice(0,10);
+    const start=i=>Math.min(Date.UTC(y,i,Number(day.value)),Date.UTC(y,i+1,0));
+    const i=iso(start(m-1))>date?m-2:m-1;
+    const a=from.value||iso(start(i)), b=iso(start(i+1)-86400000);
+    const fmt=v=>v.split("-").reverse().join(".");
+    output.textContent=to.value && to.value<a?"Ende der Anrechnung am "+fmt(to.value):
+      (from.value?"Erster Zeitraum":"Aktueller Zeitraum")+" · "+fmt(a)+" – "+fmt(to.value && to.value<b?to.value:b);
+  }
+  from.oninput=()=>{if(from.value)day.value=Number(from.value.slice(-2));example();};
+  day.oninput=to.oninput=example;
   function showMode(mode) {
     editMode=mode;
     const rename=mode==="rename";
@@ -137,7 +165,26 @@
       "Der Portalzugang wird gesperrt. Vorhandene Schichten, Termine und Provisionsbuchungen bleiben erhalten.";
     editSubmit.classList.toggle("danger",mode==="delete");
     editSubmit.textContent=rename ? "Name speichern" : reset ? "Neues Passwort speichern" : "Konto endgültig sperren";
-    byId("staff-edit-status").textContent="";
+    const feedback=byId("staff-edit-status");
+    feedback.textContent="";
+    const request=++generation;
+    settings=null;
+    config.hidden=config.disabled=mode!=="commission";
+    editSubmit.disabled=mode==="commission";
+    if(mode!=="commission")return;
+    hint.hidden=true;
+    editSubmit.textContent="Zeitraum speichern";
+    config.disabled=true;
+    byId("period-example").textContent="";
+    feedback.textContent="Einstellungen werden geladen …";
+    window.commissionSettings(admin.token(),selectedPerson.id,{action:"get"}).then(data=>{
+      if(request!==generation)return;
+      settings=data;
+      day.value=data.day;from.value=data.begins||"";to.value=data.ends||"";
+      config.disabled=editSubmit.disabled=false;
+      feedback.textContent="";
+      example();
+    }).catch(error=>{if(request===generation)feedback.textContent=error.message;});
   }
 
   for (const dialog of [createDialog,editDialog,linkDialog]) {
@@ -189,6 +236,13 @@
     const values={personId:id,...Object.fromEntries(new FormData(edit))};
     const feedback=byId("staff-edit-status");
     run(editSubmit,feedback,async()=>{
+      if(mode==="commission"){
+        if(!settings)throw Error("Bitte die Einstellungen erneut öffnen.");
+        const saved=await window.commissionSettings(admin.token(),id,{action:"save",day:Number(day.value),begins:from.value,ends:to.value,revision:settings.revision});
+        editDialog.close();
+        status.textContent="Provision für "+name+" gespeichert. Monatlicher Beginn am "+saved.day+".";
+        return "";
+      }
       const result=await admin.workforce(mode,values);
       if (mode==="reset_password") {
         edit.elements.password.value="";
