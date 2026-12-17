@@ -1529,8 +1529,8 @@ function bookingTimeProblem(day,start,end,now=Date.now()) {
   if (start<floorMinute(now)) return "Der gewählte Beginn am "+shortDate.format(calendarMidnight(day))+" um "+clock.format(start)+" Uhr liegt bereits in der Vergangenheit.";
   return "";
 }
-function bookingScheduleWarning(draft,start,end) {
-  const {day,calendar,proposal}=draft;
+function bookingScheduleWarning(draft,start) {
+  const {day,calendar}=draft;
   const work=workPeriod(day,calendar);
   const localStart=clock.format(start).split(":").reduce((minutes,value)=>minutes*60+Number(value),0);
   const name=adviserName(calendar);
@@ -1539,20 +1539,23 @@ function bookingScheduleWarning(draft,start,end) {
     const time=minute=>String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
     return "Der Terminstart liegt außerhalb der regulären Terminzeiten von "+name+" ("+time(work.start)+"–"+time(work.end)+" Uhr). Die Fahrzeit wurde für diese Uhrzeit nicht geprüft.";
   }
-  if(start<proposal.earliest || start>latestBookingStart(proposal) || end>bookingDeadline(proposal)){
-    return "Der Termin liegt außerhalb des vorgeschlagenen Zeitfensters für "+name+". Die Fahrzeiten passen für diese Uhrzeit möglicherweise nicht.";
-  }
+
   return "";
 }
 function updateBookingTimeAlert(open) {
   const draft=bookingDraft;
   const alert=byId("booking-time-alert");
-  if(!draft || draft.saved){alert.hidden=true;return true;}
+  const travel=byId("booking-travel-note");
+  if(!draft || draft.saved){alert.hidden=travel.hidden=true;return true;}
   const values=bookingForm.elements;
   const {start,end}=roundedBookingTimes(draft.day,values.start.value,values.end.value);
   const key=start+"|"+end;
   if(draft.approvedTime!==key)draft.approvedTime="";
-  const message=bookingTimeProblem(draft.day,start,end) ? "" : bookingScheduleWarning(draft,start,end);
+  const invalid=bookingTimeProblem(draft.day,start,end);
+  const message=invalid ? "" : bookingScheduleWarning(draft,start);
+  const slot=draft.proposal;
+  travel.hidden=Boolean(invalid || message || !slot ||
+    !(start<slot.earliest || start>latestBookingStart(slot) || end>bookingDeadline(slot)));
   alert.hidden=!message;
   if(!message)return true;
   const accepted=draft.approvedTime===key;
@@ -1827,7 +1830,7 @@ bookingForm.onsubmit=async event=>{
   const timeProblem=bookingTimeProblem(draft.day,start,end);
   if (timeProblem) {bookingStatus(timeProblem);return;}
   if (!updateBookingTimeAlert(true)) {bookingStatus("Bestätige die abweichende Uhrzeit, bevor du den Termin speicherst.");return;}
-  if(bookingScheduleWarning(draft,start,end))fields.set("agreedAlternateTime","yes");
+  if(bookingScheduleWarning(draft,start))fields.set("agreedAlternateTime","yes");
   if (fields.get("inviteCustomer") && !/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(String(fields.get("customerEmail")).trim())) {
     bookingStatus("Gib für die Google-Einladung genau eine gültige Kunden-E-Mail ein.");return;
   }
