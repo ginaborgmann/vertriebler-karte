@@ -120,7 +120,7 @@ function firstName(person) {
   return first==="fares" ? "faris" : first;
 }
 function personColor(person) {
-  if (typeof person.color==="string" && /^#[0-9a-f]{6}$/.test(person.color)) return person.color;
+  if (typeof person.color==="string" && /^#[0-9a-f]{6}$/i.test(person.color)) return person.color;
   const first = firstName(person);
   if (Object.hasOwn(defaultPersonColors,first)) return defaultPersonColors[first];
   const hash = [...person.name.toLocaleLowerCase("de")].reduce((value,char)=>(value*31+char.codePointAt(0))%personPalette.length,0);
@@ -386,6 +386,56 @@ function createWeekControl(date) {
   control.append(gear,menu);
   return control;
 }
+let highlightedWorker="";
+function workerIdentity(entry){
+  return entry.planner_employee_id || entry.employee_id ? personKey(entry) : "name:"+entry.name.trim();
+}
+function workerBadge(entry){
+  const words=entry.name.trim().split(/\s+/);
+  const initials=words.length>1 ? words[0].slice(0,1)+words.at(-1).slice(0,1) : words[0].slice(0,2);
+  const badge=node("span",initials.toLocaleUpperCase("de"),"worker-badge");
+  badge.setAttribute("aria-hidden","true");
+  const color=personColor(entry);
+  const lum=color.slice(1).match(/../g).reduce((sum,hex,i)=>{
+    const v=parseInt(hex,16)/255;
+    return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  },0);
+  badge.style.color=lum>.179?"#000":"#fff";
+  return badge;
+}
+function applyWorkerHighlight(){
+  for(const button of byId("worker-list").querySelectorAll("button")){
+    button.setAttribute("aria-pressed",String(button.dataset.worker===highlightedWorker));
+  }
+  for(const card of byId("days").querySelectorAll(".shift")){
+    const match=card.dataset.worker===highlightedWorker;
+    card.classList.toggle("worker-match",match);
+    card.classList.toggle("worker-muted",Boolean(highlightedWorker)&&!match);
+  }
+}
+function drawWorkerList(entries){
+  const list=byId("worker-list");
+  const people=new Map(entries.map(entry=>[workerIdentity(entry),entry]));
+  list.replaceChildren();
+  byId("worker-focus").hidden=people.size<2;
+  if(people.size<2 || !people.has(highlightedWorker))highlightedWorker="";
+  if(people.size<2)return;
+  for(const person of [null,...Array.from(people.values()).sort(comparePeople)]){
+    const button=node("button",null,"worker-choice");
+    button.type="button";
+    button.dataset.worker=person?workerIdentity(person):"";
+    if(person){
+      button.style.setProperty("--person-color",personColor(person));
+      button.append(workerBadge(person));
+    }
+    button.append(node("span",person?person.name:"Alle"));
+    button.onclick=()=>{
+      highlightedWorker=highlightedWorker===button.dataset.worker?"":button.dataset.worker;
+      applyWorkerHighlight();
+    };
+    list.append(button);
+  }
+}
 function drawCalendar(entries) {
   closeWeekMenu();
   const days = byId("days");
@@ -433,7 +483,10 @@ function drawCalendar(entries) {
       item.dataset.shift = label.startsWith("früh") ? "early" : label.startsWith("spät") ? "late" :
         label.startsWith("mittel") ? "middle" : label.startsWith("nacht") ? "night" : "";
       item.dataset.kind = entry.kind || "shift";
-      item.append(node("strong",entry.name,"shift-name"),node("small",entry.label));
+      item.dataset.worker=workerIdentity(entry);
+      const identity=node("span",null,"worker-heading");
+      identity.append(workerBadge(entry),node("strong",entry.name,"shift-name"));
+      item.append(identity,node("small",entry.label,"shift-type"));
       item.style.setProperty("--person-color",personColor(entry));
       if (entry.starts_at && entry.ends_at) {
         item.append(node("small",(adminToken ? "Geplant " : "")+rangeText(entry.starts_at,entry.ends_at)));
@@ -501,6 +554,8 @@ function drawCalendar(entries) {
     content.append(day);
   }
   days.replaceChildren(content);
+  drawWorkerList(entries);
+  applyWorkerHighlight();
 }
 async function moveShift(entry,destination,target) {
   const status = byId("plan-status");
@@ -522,6 +577,8 @@ async function loadPlan() {
   const plan = byId("plan");
   controls();
   visibleEntries = [];
+  byId("worker-focus").hidden=true;
+  byId("worker-list").replaceChildren();
   loadedMonth = "";
   syncExportControls();
   byId("time-balances").hidden = true;

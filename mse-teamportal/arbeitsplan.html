@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Arbeitsplan · My Solar Express</title>
-  <link rel="stylesheet" href="arbeitsplan.css?v=16">
+  <link rel="stylesheet" href="arbeitsplan.css?v=17">
   <script src="config.js?v=50" defer></script>
-  <script src="arbeitsplan.js?v=14" defer></script>
+  <script src="arbeitsplan.js?v=15" defer></script>
 <style>html:not([data-portal-ready]) body>*:not(#portal-error){visibility:hidden}#portal-error{display:none}html[data-portal-error] #portal-error{display:block;position:fixed;inset:1rem auto auto 1rem;padding:1rem;background:#202923;color:#fff;z-index:9999}</style>
 <script src="portal-access.js?v=6" defer></script>
 <link rel="stylesheet" href="mobile.css?v=1" media="screen and (max-width: 54rem)">
@@ -81,6 +81,10 @@
       <p id="marked-status" role="status"></p>
     </section>
     <p id="plan-status" role="status"></p>
+    <div id="worker-focus" hidden>
+      <span id="worker-heading">Person hervorheben</span>
+      <div id="worker-list" role="group" aria-labelledby="worker-heading"></div>
+    </div>
     <div class="weekdays" id="weekdays" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
     <div id="time-balances" class="time-balances" hidden></div>
     <div id="days" class="days"></div>
