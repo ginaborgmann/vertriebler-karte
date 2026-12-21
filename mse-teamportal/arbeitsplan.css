@@ -173,3 +173,8 @@ button:hover:not(:disabled){filter:brightness(1.16)}
  #worker-list .worker-choice{flex:none;min-height:44px}
  .days .worker-heading .shift-name{font-size:.98rem}
 }
+
+#actual-times .actual-toggle{display:flex;align-items:center;gap:.55rem;cursor:pointer;font-weight:650;min-height:2.25rem}
+#record-actual{width:1.2rem;height:1.2rem;margin:0;padding:0;accent-color:var(--gold);cursor:pointer;flex:none}
+#actual-remove{margin:.25rem 0;color:#ffda99;font-size:.89rem;line-height:1.45}
+#actual-times:has(#record-actual:checked){border-color:var(--gold)}

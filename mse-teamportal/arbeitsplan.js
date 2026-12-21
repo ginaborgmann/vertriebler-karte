@@ -645,8 +645,14 @@ function syncEntryFields() {
   byId("save-entry").textContent = seriesMode ? "Schichtserie speichern" : "Eintrag speichern";
   const showActual = isShift && !seriesMode;
   byId("actual-times").hidden = !showActual;
-  form.elements.actualStart.disabled = !showActual;
-  form.elements.actualEnd.disabled = !showActual;
+  const toggle = byId("record-actual");
+  toggle.disabled = !showActual;
+  const enabled = showActual && toggle.checked;
+  byId("actual-inputs").hidden = !enabled;
+  byId("actual-remove").hidden = !showActual || enabled || !(editing?.actual_start || editing?.actual_end);
+  form.elements.actualStart.disabled = !enabled;
+  form.elements.actualStart.required = enabled;
+  form.elements.actualEnd.disabled = !enabled;
   byId("delete-entry").hidden = !editing;
   if (seriesMode) updateSeriesPreview();
 }
@@ -699,6 +705,7 @@ function openEditor(iso,entry=null,series=false) {
   form.elements.label.value = entry?.kind==="shift" ? entry.label : "";
   form.elements.start.value = entry?.starts_at?.slice(0,5) || "";
   form.elements.end.value = entry?.ends_at?.slice(0,5) || "";
+  byId("record-actual").checked = Boolean(entry?.actual_start || entry?.actual_end);
   form.elements.actualStart.value = entry?.actual_start?.slice(0,5) || "";
   form.elements.actualEnd.value = entry?.actual_end?.slice(0,5) || "";
   byId("editor-title").textContent = seriesMode ? "Schichtserie eintragen" : entry ? "Eintrag bearbeiten" : "Eintrag hinzufügen";
@@ -712,6 +719,7 @@ function applyShiftPreset(form) {
   if (preset) [form.elements.start.value,form.elements.end.value] = preset;
 }
 byId("shift-form").elements.label.oninput = () => applyShiftPreset(byId("shift-form"));
+byId("record-actual").onchange = syncEntryFields;
 byId("entry-kind").onchange = syncEntryFields;
 byId("shift-form").elements.date.onchange = syncEntryFields;
 byId("shift-form").elements.lastDay.onchange = updateSeriesPreview;
@@ -845,8 +853,8 @@ byId("shift-form").onsubmit = async event => {
       label:values.get("label"),start:values.get("start"),end:values.get("end"),
     };
     if (!seriesMode && shift.kind==="shift") {
-      shift.actualStart = values.get("actualStart");
-      shift.actualEnd = values.get("actualEnd");
+      shift.actualStart = values.get("actualStart") ?? "";
+      shift.actualEnd = values.get("actualEnd") ?? "";
     }
     if (editing) { shift.id=editing.id; shift.revision=editing.revision; }
     if (seriesMode) {
