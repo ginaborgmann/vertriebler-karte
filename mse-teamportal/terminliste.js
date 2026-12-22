@@ -16,7 +16,7 @@
   const leadFilter=byId("appointments-filter-lead");
   let searchTimer;
   const api=(operation,entry,admin=asAdmin)=>window.portalAppointments(operation,entry,admin,appointmentAdminToken);
-  const stages=["Offen","Bestätigt","Stattgefunden","Abgesagt","Verschoben","Nicht erschienen"];
+  const stages=["Offen","Bestätigt","Stattgefunden","Abgesagt","Verschoben","Nicht erschienen","Technisch nicht möglich"];
   let appointmentAdminToken="";
   let asAdmin=false;
   let revision=0;

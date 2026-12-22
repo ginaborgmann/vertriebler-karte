@@ -242,3 +242,6 @@ dialog.entry-modal::backdrop{background:#030611ba}
 #audit-items summary{cursor:pointer;margin-top:.6rem}
 #audit-items details p{white-space:pre-wrap;padding:.6rem;background:#ffffff09}
 .dt-tabs [hidden]{display:none!important}
+
+.appointment-status[data-status="Technisch nicht möglich"],.appointment-status option[data-status="Technisch nicht möglich"]{background:#123a49;color:#b9f1ff;border-color:#64bed6}
+select.appointment-status[data-status="Technisch nicht möglich"]{min-width:14rem}

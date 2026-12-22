@@ -8,7 +8,7 @@
   const review=byId("feedback-review-form");
   const search=byId("feedback-search-form");
   const reviewStatus=byId("feedback-review-status");
-  const stageSet=["Abgesagt","Nicht erschienen","Verschoben"];
+  const stageSet=["Abgesagt","Nicht erschienen","Verschoben","Technisch nicht möglich"];
   let current;
   let suggestions=[];
   let offset=0;
@@ -145,7 +145,11 @@
   function openReport(report) {
     current=report;
     search.elements.search.value=report.customer;
+    review.elements.status.onchange=()=>{
+      document.getElementById("technical-outcome").hidden=review.elements.status.value!=="Technisch nicht möglich";
+    };
     review.elements.status.value=stageSet.includes(report.reason) ? report.reason : "Abgesagt";
+    review.elements.status.onchange();
     byId("feedback-review-summary").textContent=[report.customer,report.adviser,report.reason,report.postal,date(report.appointment_day)].filter(Boolean).join(" · ");
     const note=byId("feedback-review-note");
     note.textContent=report.note;

@@ -21,7 +21,7 @@
 </style>
 <script src="config.js?v=50" defer></script>
 <script src="commission-period.js?v=1" defer></script>
-<script src="provision.js?v=11" defer></script>
+<script src="provision.js?v=12" defer></script>
 <link rel="stylesheet" href="mobile.css?v=1" media="screen and (max-width: 54rem)">
 <style>
 #period-options:not([hidden]),#period-dates:not([hidden]){display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:.7rem}
@@ -65,7 +65,7 @@
     </div>
     <p id="commission-admin-status" role="status"></p>
   </section>
-  <p class="muted">Die mögliche Provision basiert auf allen im Portal gelegten Terminen. Für die tatsächliche Provision zählen die Termine mit dem Status „Stattgefunden“. Es zählt der Tag, an dem der Termin gelegt wurde. Genehmigte Terminpunkte zählen am Tag der Ausfallzeit für beide Beträge.</p>
+  <p class="muted">Die mögliche Provision basiert auf allen im Portal gelegten Terminen. Für die tatsächliche Provision zählen die Termine mit dem Status „Stattgefunden“ oder „Technisch nicht möglich“. Es zählt der Tag, an dem der Termin gelegt wurde. Genehmigte Terminpunkte zählen am Tag der Ausfallzeit für beide Beträge.</p>
   <p class="muted">Die Stunden kommen aus den erfassten Ist-Zeiten im Arbeitsplan und werden ohne Pausenabzug angezeigt.</p>
   <p id="commission-status" role="status"></p>
 <section id="inline-account" class="confirmation-card" hidden>
@@ -103,7 +103,7 @@
     <div class="commission-cards">
       <article class="confirmation-card"><span>Gelegte Termine</span><strong id="commission-booked"></strong></article>
       <article class="confirmation-card"><span>Bestätigungen versendet</span><strong id="commission-count"></strong></article>
-      <article class="confirmation-card"><span>Stattgefunden</span><strong id="commission-completed"></strong></article>
+      <article class="confirmation-card"><span>Gewertete Termine</span><strong id="commission-completed"></strong></article>
       <article class="confirmation-card"><span>Abschlussquote</span><strong id="commission-completion-rate"></strong></article>
       <article class="confirmation-card"><span>Ist-Stunden</span><strong id="commission-hours"></strong></article>
       <article class="confirmation-card"><span>Bestätigungen je Stunde</span><strong id="commission-rate"></strong></article>

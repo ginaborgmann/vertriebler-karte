@@ -90,7 +90,7 @@ function renderCommission(own) {
   const credited=units/6000;
   const effective=(completed*6000+units)/6000;
   const fmt=n=>n.toLocaleString("de-DE",{maximumFractionDigits:4});
-  byId("commission-credit").textContent=completed+" stattgefunden + "+fmt(credited)+" aus Ausfallzeiten = "+pointLabel(completed*6000+units)+" für die tatsächliche Provision.";
+  byId("commission-credit").textContent=completed+" gewertete Termine + "+fmt(credited)+" aus Ausfallzeiten = "+pointLabel(completed*6000+units)+" für die tatsächliche Provision.";
   const {amount,next}=commissionTier(effective);
   byId("commission-count").textContent=String(confirmed);
   byId("commission-booked").textContent=String(booked);

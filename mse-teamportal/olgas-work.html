@@ -5,7 +5,7 @@
 <title>Absagen · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34"><link rel="stylesheet" href="terminmeldungen.css?v=5">
 <script src="portal-access.js?v=8" defer></script>
-<script src="olgas-work.js?v=8" defer></script>
+<script src="olgas-work.js?v=9" defer></script>
 <link rel="stylesheet" href="mobile.css?v=1" media="screen and (max-width: 54rem)">
 </head>
 <body data-page="olgas-work" class="feedback-page">
@@ -64,7 +64,8 @@
   </form>
   <form id="feedback-review-form">
     <fieldset id="feedback-suggestions"><legend>Passende Termine</legend><div id="feedback-matches"></div></fieldset>
-    <label>Ergebnis <select name="status" required><option>Abgesagt</option><option>Nicht erschienen</option><option>Verschoben</option></select></label>
+    <label>Ergebnis <select name="status" required><option>Abgesagt</option><option>Nicht erschienen</option><option>Verschoben</option><option>Technisch nicht möglich</option></select></label>
+    <p id="technical-outcome" class="muted" hidden>Der Termin zählt für die Quote und Provision des Terminierers. Beim Vertriebler zählt er nur unter „Alle Termine“.</p>
     <p id="feedback-review-status" role="status"></p>
     <div class="actions"><button id="feedback-unmatched" class="secondary" type="button">Ohne Zuordnung ablegen</button><button id="feedback-approve" type="submit">Ergebnis übernehmen</button></div>
   </form>

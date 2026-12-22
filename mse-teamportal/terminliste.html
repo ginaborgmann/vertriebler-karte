@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminliste · My Solar Express</title>
 <link rel="stylesheet" href="kalender.css?v=34">
-<link rel="stylesheet" href="terminliste.css?v=16">
+<link rel="stylesheet" href="terminliste.css?v=17">
 <script src="portal-access.js?v=10" defer></script>
 <script src="portal-inline-login.js?v=1" defer></script>
 <script src="terminliste-sheets.js?v=4" defer></script>
 <script src="config.js?v=50" defer></script>
-<script src="terminliste.js?v=17" defer></script>
+<script src="terminliste.js?v=18" defer></script>
 <link rel="stylesheet" href="mobile.css?v=1" media="screen and (max-width: 54rem)">
 </head>
 <body data-page="terminliste" class="appointment-page">
@@ -57,7 +57,7 @@
         <details class="tracker-group" id="tracker-staff">
           <summary>Terminierer</summary>
           <div class="tracker-group-body">
-            <label>Status <select id="tracker-staff-outcome"><option value="all">Alle Termine</option><option value="held">Stattgefunden</option><option value="missed">Nicht stattgefunden</option></select></label>
+            <label>Status <select id="tracker-staff-outcome"><option value="all">Alle Termine</option><option value="held">Stattgefunden inkl. technisch nicht möglich</option><option value="missed">Nicht stattgefunden</option></select></label>
             <p id="tracker-staff-hint" class="muted" hidden>Hier zählen abgesagte Termine und Termine, zu denen der Kunde nicht erschienen ist.</p>
             <div class="tracker-team">
               <table class="appointment-table">
@@ -108,14 +108,14 @@
     <div class="appointment-toolbar">
       <label>Buchungsmonat <input id="appointments-month" type="month"></label>
       <label>Kunden und Termine suchen <input id="appointments-search" type="search" maxlength="120" placeholder="Name, PLZ, E-Mail, Telefon"></label>
-      <label>Status <select id="appointments-filter-status"><option value="">Alle Status</option><option>Offen</option><option>Bestätigt</option><option>Stattgefunden</option><option>Abgesagt</option><option>Verschoben</option><option>Nicht erschienen</option></select></label>
+      <label>Status <select id="appointments-filter-status"><option value="">Alle Status</option><option>Offen</option><option>Bestätigt</option><option>Stattgefunden</option><option>Abgesagt</option><option>Verschoben</option><option>Nicht erschienen</option><option>Technisch nicht möglich</option></select></label>
       <label>Leadquelle <select id="appointments-filter-lead"><option value="">Alle Leadquellen</option><option>Website</option><option>DAA</option><option>Wattfox</option><option>Betterbusiness</option><option>Interlead</option><option>Leadnodes</option><option>Aroundhome</option><option>Sonstige</option></select></label>
       <label class="appointment-all-months"><input id="appointments-all-months" type="checkbox"> Alle Monate</label>
       <button id="appointments-reload" class="secondary" type="button">Aktualisieren</button>
     </div>
     <div class="appointment-metrics" aria-label="Terminübersicht">
       <p><span>Terminiert</span><strong id="appointments-total"></strong></p>
-      <p><span>Stattgefunden</span><strong id="appointments-completed"></strong></p>
+      <p><span>Für Terminierer gewertet</span><strong id="appointments-completed"></strong></p>
       <p><span>Noch offen</span><strong id="appointments-open"></strong></p>
       <p><span>Quote</span><strong id="appointments-rate"></strong></p>
     </div>
