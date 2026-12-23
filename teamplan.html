@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Arbeitsplan · My Solar Express</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f1f7ff;background:#081621;font:15px/1.4 system-ui,sans-serif;color-scheme:dark}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#071926a8,#051422e0),url("mse-teamportal/arbeitsplan-bahnhofsuhr.jpg") center/cover}
+main{width:min(1480px,96%);margin:auto;padding:2rem 0 5rem}
+header,.row,.tools,.nav,.key{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+.brand{font-size:.76rem;letter-spacing:.18em;color:#ffda99;font-weight:700}
+h1{font:normal clamp(2.2rem,4vw,3.8rem) Georgia;margin:.4rem 0}
+h2{font-size:1.16rem;min-width:9.8em;text-align:center;margin:0}
+button,select{cursor:pointer;background:#163246;border:1px solid #9dbccd66;color:inherit;border-radius:.7rem;min-height:42px;padding:.45rem .8rem;font:inherit;font-weight:600;max-width:100%}
+button:hover,select:hover{border-color:#ffda99}button:focus-visible,select:focus-visible{outline:2px solid #ffda99}
+button:disabled{opacity:.5;cursor:default}
+#controls{position:sticky;top:0;z-index:2}.tools{justify-content:space-between;margin:1rem 0;padding:.75rem;border-radius:1rem;background:#0d2435f7;border:1px solid #7797ab55;box-shadow:0 .5rem 1rem #00101e42}
+.key,footer,#info{font-size:.84rem;color:#c9dbe6}.key span{padding:.3rem .6rem;border-radius:.45rem}
+#calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5rem;margin-top:1rem}
+.day{min-width:0;background:#0d2133c9;border:1px solid #91baca40;border-radius:.85rem;padding:.45rem}
+.weekend{background:#0b1722bd}.today{border-color:#f6cb82;box-shadow:0 0 0 1px #f6cb82}
+h3{margin:.12rem .2rem .55rem;font-size:.95rem;color:#c8dfef}
+.today h3,.holiday{color:#ffda99}.holiday{font-size:.82rem;margin:.25rem}
+article{border-left:4px solid var(--person);background:#263e51;padding:.42rem .5rem;border-radius:.5rem;overflow-wrap:anywhere;margin-top:.36rem}
+.early{background:#164448}.late{background:#353458}.away{background:#394454}
+strong{font-size:.91rem;display:block}small{display:block;color:#e3edf6;font-size:.78rem}
+time{font-variant-numeric:tabular-nums;font-size:.85rem;font-weight:600}
+.match{box-shadow:inset 0 0 0 1px var(--person),0 0 .45rem #c7f1ff33}
+.muted{opacity:.6;filter:saturate(.45)}.empty{color:#a7bac8;padding:.5rem}
+#info:empty{display:none}footer{margin-top:1rem}
+@media(max-width:1050px){#calendar{grid-template-columns:repeat(3,minmax(0,1fr))}.day{grid-column:auto!important}}
+@media(max-width:700px){#calendar{grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}main{padding-top:1rem}.tools{gap:.4rem;justify-content:center;padding:.5rem}.nav{justify-content:center;flex-wrap:nowrap;width:100%;gap:.3rem}.nav h2{flex:1;min-width:0;font-size:1rem}.tools .row{width:100%;gap:.35rem}select{flex:1;min-width:0}.day{padding:.32rem}article{padding:.42rem}.key{gap:.3rem}.key span{padding:.18rem .3rem}}
+@media(max-width:355px){#calendar{grid-template-columns:1fr}}
+</style>
+<script src="mse-teamportal/config.js?v=50"></script>
+</head>
+<body>
+<main>
+<header><div><div class="brand">MY SOLAR EXPRESS</div><h1>Arbeitsplan</h1></div><div class="key"><span class="early">Frühschicht</span><span class="late">Spätschicht</span><span class="away">Abwesend</span></div></header>
+<div id="controls" hidden>
+<div class="tools">
+<div class="nav"><button id="prev" aria-label="Vorheriger Monat">‹</button><h2 id="month"></h2><button id="next" aria-label="Nächster Monat">›</button><button id="today">Heute</button></div>
+<div class="row"><select id="who" aria-label="Person hervorheben"></select><label><input id="only" type="checkbox" disabled> Nur diese Person</label></div>
+</div></div>
+<p id="info" role="status">Arbeitsplan wird geladen …</p>
+<div id="calendar"></div>
+<footer class="row"><span id="stamp"></span><button id="refresh" hidden>Aktualisieren</button></footer>
+</main>
+<script>
+"use strict";
+function addDays(date,days) {
+  return new Date(date.getTime()+days*86400000);
+}
+function isoDay(date) { return date.toISOString().slice(0,10); }
+function mondayOf(date) { return addDays(date,-((date.getUTCDay()+6)%7)); }
+function easterSunday(year) {
+  const a=year%19, b=Math.floor(year/100), c=year%100;
+  const d=Math.floor(b/4), e=b%4, f=Math.floor((b+8)/25), g=Math.floor((b-f+1)/3);
+  const h=(19*a+b-d-g+15)%30, i=Math.floor(c/4), k=c%4;
+  const l=(32+2*e+2*i-h-k)%7, m=Math.floor((a+11*h+22*l)/451);
+  const day=h+l-7*m+114;
+  return new Date(Date.UTC(year,Math.floor(day/31)-1,day%31+1));
+}
+function holidaysForMonth(value) {
+  const year=Number(value.slice(0,4)), easter=easterSunday(year);
+  const holidays=[
+    [year+"-01-01","Neujahr"],[year+"-05-01","Tag der Arbeit"],
+    [year+"-10-03","Tag der Deutschen Einheit"],
+    [year+"-12-25","1. Weihnachtstag"],[year+"-12-26","2. Weihnachtstag"],
+    ...[[-2,"Karfreitag"],[1,"Ostermontag"],[39,"Christi Himmelfahrt"],[50,"Pfingstmontag"]]
+      .map(([days,name])=>[isoDay(addDays(easter,days)),name]),
+  ];
+  if (year>=2017) holidays.push([year+"-10-31","Reformationstag"]);
+  return new Map(holidays.filter(([date])=>date.startsWith(value)));
+}
+const personOrder = ["faris","fatma","sascha"];
+const defaultPersonColors = {faris:"#72d7e8",fatma:"#f5a6c8",sascha:"#ffd183",olga:"#a4df9f"};
+const personPalette = ["#9fc9f7","#e8b8fb","#f7ac93","#82dfc4","#e0dc90","#dcbda7"];
+function firstName(person) {
+  const first = person.name.trim().toLocaleLowerCase("de").match(/^[\p{L}\p{M}]+/u)?.[0] || "";
+  return first==="fares" ? "faris" : first;
+}
+function personColor(person) {
+  if (typeof person.color==="string" && /^#[0-9a-f]{6}$/i.test(person.color)) return person.color;
+  const first = firstName(person);
+  if (Object.hasOwn(defaultPersonColors,first)) return defaultPersonColors[first];
+  const hash = [...person.name.toLocaleLowerCase("de")].reduce((value,char)=>(value*31+char.codePointAt(0))%personPalette.length,0);
+  return personPalette[hash];
+}
+function comparePeople(a,b) {
+  const rank = person=>{ const index=personOrder.indexOf(firstName(person)); return index===-1 ? personOrder.length : index; };
+  return rank(a)-rank(b) || a.name.localeCompare(b.name,"de",{sensitivity:"base"});
+}
+
+const $=id=>document.getElementById(id);
+const key=location.hash.slice(1);
+const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"}).format(new Date());
+const fmt=(date,opts)=>new Intl.DateTimeFormat("de-DE",{timeZone:"UTC",...opts}).format(date);
+let month="",entries=[],revision=0,busy=false;
+function element(type,text,cls=""){
+ const el=document.createElement(type);el.className=cls;el.textContent=text;return el;
+}
+function draw(){
+ const fragment=document.createDocumentFragment(), current=today(), holidays=holidaysForMonth(month);
+ const selected=$("who").value;
+ $("only").disabled=!selected;
+ if(!selected)$("only").checked=false;
+ const date=new Date(month+"-01T00:00:00Z");
+ $("month").textContent=fmt(date,{month:"long",year:"numeric"});
+ for(;isoDay(date).startsWith(month);date.setUTCDate(date.getUTCDate()+1)){
+   const day=isoDay(date),dow=(date.getUTCDay()+6)%7;
+   const box=element("section","","day"+(dow>4?" weekend":"")+(day===current?" today":""));
+   if(date.getUTCDate()===1)box.style.gridColumnStart=dow+1;
+   if(day===current)box.id="current";
+   box.append(element("h3",fmt(date,{weekday:"short",day:"2-digit",month:"2-digit"})+(day===current?" · Heute":"")));
+   if(holidays.has(day))box.append(element("div",holidays.get(day),"holiday"));
+   const shifts=entries.filter(e=>e.day===day&&(!$("only").checked||selected===e.name)).sort(comparePeople);
+   for(const e of shifts){
+     const type=!e.start?"away":/^früh/i.test(e.label)?"early":/^spät/i.test(e.label)?"late":"";
+     const card=element("article","",type+(selected?(selected===e.name?" match":" muted"):""));
+     card.style.setProperty("--person",personColor(e));
+     card.append(element("strong",e.name),element("small",e.label));
+     if(e.start&&e.end)card.append(element("time",e.start+" – "+e.end));
+     box.append(card);
+   }
+   if(!shifts.length)box.append(element("div","–","empty"));
+   fragment.append(box);
+ }
+ $("calendar").replaceChildren(fragment);
+}
+async function load(target,scroll=false,silent=false){
+ if(silent&&busy)return;
+ const version=++revision;
+ if(!/^[a-f0-9]{64}$/.test(key)){$("info").textContent="Öffne bitte den vollständigen Freigabelink für den Arbeitsplan.";return;}
+ busy=true;
+ if(!silent)$("info").textContent="Arbeitsplan wird geladen …";
+ try{
+   const response=await fetch(window.SUPABASE_URL+"/rest/v1/rpc/team_plan_read_v1",{
+     method:"POST",cache:"no-store",credentials:"omit",headers:{"Content-Type":"application/json",apikey:window.SUPABASE_PUBLISHABLE_KEY},
+     body:JSON.stringify({link_key:key,plan_month:target?target+"-01":null})
+   });
+   const data=await response.json();
+   if(version!==revision)return;
+   if(!response.ok)throw Error(data.code==="42501"?"Der Freigabelink ist ungültig oder abgelaufen.":"Arbeitsplan konnte nicht geladen werden.");
+   month=data.month;entries=data.entries;
+   const selector=$("who"),previous=selector.value;
+   const names=[...new Set(entries.slice().sort(comparePeople).map(e=>e.name))];
+   selector.replaceChildren(new Option("Ganzes Team",""),...names.map(n=>new Option(n,n)));
+   if(names.includes(previous))selector.value=previous;
+   $("controls").hidden=false;
+   $("info").textContent=entries.length?"":"Für diesen Monat sind noch keine Schichten eingetragen.";
+   draw();
+   $("stamp").textContent="Nur Ansicht · Stand "+new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr";
+   if(scroll&&$("current"))window.scrollTo({top:$("current").getBoundingClientRect().top+scrollY-$("controls").offsetHeight-15});
+ }catch(error){
+   if(version!==revision)return;
+   entries=[];$("calendar").replaceChildren();$("who").replaceChildren();$("stamp").textContent="";
+   $("controls").hidden=true;$("info").textContent=error.message.startsWith("Der Freigabelink")?error.message:"Arbeitsplan konnte nicht geladen werden. Bitte erneut versuchen.";
+ }finally{if(version===revision){busy=false;$("refresh").hidden=false;}}
+}
+function move(step){const d=new Date(month+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+step);load(isoDay(d).slice(0,7));window.scrollTo(0,0)}
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);$("today").onclick=()=>load(today().slice(0,7),true);
+$("who").onchange=$("only").onchange=draw;
+$("refresh").onclick=()=>load(month);
+window.addEventListener("hashchange",()=>location.reload());
+window.addEventListener("pageshow",e=>{if(e.persisted)load(month)});
+setInterval(()=>{if(!document.hidden&&month)load(month,false,true)},60000);
+load(null);
+</script>
+</body></html>
